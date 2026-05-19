@@ -9,6 +9,13 @@ metadata:
 
 Use this skill to help entry-level Market Lab users build a source-labeled watchlist for domestic market scenarios. Keep the output as research and observation, not financial advice or a buy/sell command.
 
+## Runtime Entry Points
+
+- Codex: `.agents/skills/china-stock-selection`
+- Claude Code: `.claude/skills/china-stock-selection`
+- OpenClaw / generic agents: `skills/china-stock-selection`
+- Keep the script logic canonical in `.agents/skills/china-stock-selection/scripts`; the other roots provide runtime-compatible wrappers.
+
 ## Core Rules
 
 - Work from data first: use `src/data/stock-index.json`, `public/data/*.csv`, and the data refresh flow in `docs/development/data-pipeline.md`.
