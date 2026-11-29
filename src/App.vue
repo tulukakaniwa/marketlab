@@ -1,5 +1,5 @@
 <script setup>
-import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { Activity } from 'lucide-vue-next'
 import TopBar from './components/TopBar.vue'
 import ChartWorkspace from './components/ChartWorkspace.vue'
@@ -15,19 +15,17 @@ import { APP_SURFACES, useAppSurface } from './composables/useAppSurface.js'
 import { useTheme } from './composables/useTheme.js'
 import { usePanelResize } from './composables/usePanelResize.js'
 import { usePortfolioRotation } from './composables/usePortfolioRotation.js'
-import { inferTdpy } from './domain/market-data/tdpy.js'
+import { useWorkbenchBoot } from './composables/useWorkbenchBoot.js'
 import { isIntradayChartStrategyId } from './domain/strategy-planning/chartStrategyCatalog.js'
-import stockIndex from './data/stock-index.json'
 
 const RecommendedPoolPage = defineAsyncComponent(() => import('./components/RecommendedPoolPage.vue'))
 const EthDecisionReplay = defineAsyncComponent(() => import('./components/eth-replay/EthDecisionReplay.vue'))
+const FormulaStudioPage = defineAsyncComponent(() => import('./components/formula-studio/FormulaStudioPage.vue'))
 const AlignedImpactChart = defineAsyncComponent(() => import('./components/market-impact/AlignedImpactChart.vue'))
 const MarketImpactResearchDialog = defineAsyncComponent(
   () => import('./components/market-impact/MarketImpactResearchDialog.vue'),
 )
 const PortfolioRotationDialog = defineAsyncComponent(() => import('./components/PortfolioRotationDialog.vue'))
-
-const QUICK_SYMBOLS = ['BTCUSDT', 'ETHUSDT', 'NVDA', '600519', '0700.HK']
 
 const lab = useLabStore()
 const impactMap = useImpactChartOverlay(lab)
@@ -67,13 +65,7 @@ watch(aligned.active, (active) => {
   if (active && aligned.live.value) closeImpactResearch()
 })
 
-const allSamples = computed(() => {
-  const curated = new Map(lab.marketSamples.map((s) => [s.symbol, s]))
-  for (const s of stockIndex) {
-    if (!curated.has(s.symbol)) curated.set(s.symbol, s)
-  }
-  return [...curated.values()]
-})
+const { allSamples, quickSamples } = useWorkbenchBoot({ lab, lastSampleId })
 const rotation = usePortfolioRotation(allSamples)
 
 function jumpToRotationSymbol(symbol) {
@@ -100,32 +92,6 @@ function jumpToRotationSymbol(symbol) {
   }
   rotation.closeRotation()
 }
-
-const quickSamples = computed(() =>
-  QUICK_SYMBOLS.map((sym) => allSamples.value.find((s) => s.symbol === sym)).filter(Boolean),
-)
-
-onMounted(() => {
-  if (!lab.rows.length && allSamples.value.length) {
-    const saved = lastSampleId.value ? allSamples.value.find((item) => item.id === lastSampleId.value) : null
-    if (saved && inferTdpy(saved).basis !== 'crypto') {
-      lab.loadSample(saved)
-      return
-    }
-    if (typeof lab.loadCryptoMarket === 'function') {
-      const cryptoSymbol = saved?.symbol && inferTdpy(saved).basis === 'crypto' ? saved.symbol : 'BTCUSDT'
-      const bootInterval = lab.activeInterval === '1d' ? '15m' : lab.activeInterval
-      lastSampleId.value = `crypto-${cryptoSymbol}-${bootInterval}`
-      lab.loadCryptoMarket({ symbol: cryptoSymbol, interval: bootInterval })
-      return
-    }
-    const fallback = saved ?? allSamples.value.find((item) => item.symbol === 'BTCUSDT') ?? allSamples.value[0]
-    if (fallback) {
-      lastSampleId.value = fallback.id
-      lab.loadSample(fallback)
-    }
-  }
-})
 
 const effectiveLeftOpen = computed(
   () => !aligned.active.value && (isCompact.value ? mobileLeftOpen.value : lab.leftPanelOpen),
@@ -235,6 +201,10 @@ function showImpactOnChart() {
     @back="navigateSurface(APP_SURFACES.WORKBENCH)"
   />
   <EthDecisionReplay v-else-if="surface === APP_SURFACES.ETH_REPLAY" @back="navigateSurface(APP_SURFACES.WORKBENCH)" />
+  <FormulaStudioPage
+    v-else-if="surface === APP_SURFACES.FORMULA_STUDIO"
+    @back="navigateSurface(APP_SURFACES.WORKBENCH)"
+  />
   <div
     v-else
     class="app-root"
@@ -274,6 +244,7 @@ function showImpactOnChart() {
       @open-portfolio-rotation="rotation.openRotation"
       @open-eth-replay="navigateSurface(APP_SURFACES.ETH_REPLAY)"
       @open-recommended-pool="navigateSurface(APP_SURFACES.RECOMMENDED_POOL)"
+      @open-formula-studio="navigateSurface(APP_SURFACES.FORMULA_STUDIO)"
       @set-interval="lab.setIntradayInterval"
       @load-crypto-pair="onLoadCryptoPair"
       @refresh-crypto="lab.refreshCryptoFeed"

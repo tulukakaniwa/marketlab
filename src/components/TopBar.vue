@@ -57,6 +57,7 @@ const emit = defineEmits([
   'open-portfolio-rotation',
   'open-eth-replay',
   'open-recommended-pool',
+  'open-formula-studio',
   'set-interval',
   'load-crypto-pair',
   'refresh-crypto',
@@ -78,6 +79,10 @@ function openEthReplay() {
 }
 function openRecommendedPool() {
   emit('open-recommended-pool')
+  closeOverflow()
+}
+function openFormulaStudio() {
+  emit('open-formula-studio')
   closeOverflow()
 }
 function toggleThemeFromOverflow() {
@@ -195,6 +200,7 @@ function pctSign(v) {
 
     <div class="tb-actions tb-desktop-only">
       <nav class="tb-nav-pills" aria-label="研究视图切换">
+        <button class="tb-nav-pill" type="button" @click="openFormulaStudio">3D 公式沙盘</button>
         <button class="tb-nav-pill" type="button" @click="openPortfolioRotation">组合轮动</button>
         <button class="tb-nav-pill" type="button" @click="openImpactResearch">冲击研究</button>
         <a class="tb-nav-pill" href="?surface=eth-replay" @click.prevent="openEthReplay">ETH 回放</a>
@@ -239,6 +245,7 @@ function pctSign(v) {
         </button>
         <div v-if="overflowOpen" class="tb-overflow-menu" @click.stop>
           <div class="tb-overflow-section">专项视图</div>
+          <button class="tb-overflow-item" type="button" @click="openFormulaStudio">3D 公式沙盘</button>
           <button class="tb-overflow-item" type="button" @click="openPortfolioRotation">跨市场组合轮动</button>
           <button class="tb-overflow-item" type="button" @click="openImpactResearch">ETH 市场冲击研究</button>
           <a class="tb-overflow-item" href="?surface=eth-replay" @click.prevent="openEthReplay">ETH 分钟决策回放</a>
