@@ -103,7 +103,8 @@ export function evaluateIntradayLpState({
   const anchorMid = v24 && v8 ? 0.5 * (v24 + v8) : (v24 ?? v8 ?? mark)
   const anchorDivergence = v24 && v8 ? Math.abs(v24 - v8) / anchorMid : 0
   const bandHalfWidth = (high - low) / (2 * bandCost)
-  const hystScale = currentlyInLp && frontier.hysteresisBuffer > 0 ? 1 + frontier.hysteresisBuffer : 1
+  const safeHyst = currentlyInLp && frontier.hysteresisBuffer > 0 ? Math.min(frontier.hysteresisBuffer, 0.25) : 0
+  const hystScale = 1 + safeHyst
   const convergenceCap = (positive(maxAnchorDivergence) ?? Math.min(0.5 * bandHalfWidth, 0.025)) * hystScale
   const anchorsConverged = anchorDivergence <= convergenceCap
   const frontierFields = {

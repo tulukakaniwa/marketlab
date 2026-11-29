@@ -335,4 +335,69 @@ describe('Lean-style mechanical algebraic invariants (M5a)', () => {
     for (let i = 0; i < T; i += 1)
       expect(rotShock.equityCurve[i].equity).toBeCloseTo(rotPrefix.equityCurve[i].equity, 12)
   })
+
+  it('5. Woodbury leaderIndex asymmetric missingness, T=5 M=60, zero-return rank=0 & mixed-sign weights', () => {
+    const M = 60
+    const T = 5
+    const extremeSmallSample = estimateCausalFactorModel(makeFactorReturnPanel(M, T), { maxRank: 2, minSamples: 5 })
+    expect(extremeSmallSample?.status).toBe('ready')
+    const exSig = extremeSmallSample.operator.materializeCovariance()
+    const exPre = extremeSmallSample.operator.materializePrecision()
+    let exErr = 0
+    for (let i = 0; i < M; i += 1) {
+      for (let j = 0; j < M; j += 1) {
+        let prod = 0
+        for (let l = 0; l < M; l += 1) prod += exSig[i][l] * exPre[l][j]
+        exErr = Math.max(exErr, Math.abs(prod - (i === j ? 1 : 0)))
+      }
+    }
+    expect(exErr).toBeLessThan(1e-10)
+
+    const asymPanel = makeFactorReturnPanel(10, 32).map((item, idx) => ({
+      symbol: item.symbol,
+      returns: item.returns.map((v, t) => {
+        if (idx === 0 && (t === 3 || t === 11 || t === 21)) return null
+        if (idx % 2 === 1 && t % 5 === 0) return Number.NaN
+        if (idx === 4 && t > 2 && t < 10) return undefined
+        return v
+      }),
+    }))
+    const asym = estimateCausalFactorModel(asymPanel, { maxRank: 2, leaderIndex: 0, lookback: 32 })
+    expect(asym?.status).toBe('ready')
+    expect(asym.rank).toBe(2)
+    const aSig = asym.operator.materializeCovariance()
+    const aPre = asym.operator.materializePrecision()
+    let maxIdErr = 0
+    let maxSymErr = 0
+    for (let i = 0; i < 10; i += 1) {
+      for (let j = 0; j < 10; j += 1) {
+        maxSymErr = Math.max(maxSymErr, Math.abs(aPre[i][j] - aPre[j][i]))
+        let prod = 0
+        for (let l = 0; l < 10; l += 1) prod += aSig[i][l] * aPre[l][j]
+        maxIdErr = Math.max(maxIdErr, Math.abs(prod - (i === j ? 1 : 0)))
+      }
+    }
+    expect(maxIdErr).toBeLessThan(1e-10)
+    expect(maxSymErr).toBeLessThan(1e-12)
+    expect(asym.operator.quadraticForm([1, -0.5, 0.25, 0, -1, 0.3, 0.1, -0.2, 0.4, -0.8])).toBeGreaterThan(0)
+
+    const zeroModel = estimateCausalFactorModel(
+      Array.from({ length: 4 }, (_, i) => ({ symbol: `Z${i}`, returns: new Array(20).fill(0) })),
+      { maxRank: 2 },
+    )
+    expect(zeroModel?.status).toBe('ready')
+    expect(zeroModel.rank).toBe(0)
+
+    const mixedAdj = computeWoodburyMarginalAdjustment({
+      candidateIndex: 2,
+      activeWeights: [0.6, -0.5, 0, 0.2, -0.1, 0, 0, 0, 0, 0],
+      baseScore: 0.025,
+      factorModel: asym,
+    })
+    expect(Number.isFinite(mixedAdj.adjustedScore)).toBe(true)
+    expect(mixedAdj.overlapCorrelation).toBeGreaterThanOrEqual(-1)
+    expect(mixedAdj.overlapCorrelation).toBeLessThanOrEqual(1)
+    expect(mixedAdj.penaltyMultiplier).toBeGreaterThanOrEqual(0.1)
+    expect(mixedAdj.penaltyMultiplier).toBeLessThanOrEqual(1)
+  })
 })

@@ -211,4 +211,55 @@ describe('Frontier 2025-2026 microstructure & IEEE-754 invariants (M5a)', () => 
       }
     }
   })
+
+  it('5c. Caps hysteresis convergence inflation on zero/tiny curvature & handles ultra-narrow/non-finite skew', () => {
+    const outOfRangeZeroCurv = evaluateIntradayLpState({
+      markPrice: 2800,
+      utc24hVwap: 3000,
+      funding8hVwap: 3400,
+      deltaLow: 2920,
+      deltaHigh: 3080,
+      barVol: 0.005,
+      rebalanceCost: 0.001,
+      currentlyInLp: true,
+    })
+    expect(outOfRangeZeroCurv.hysteresisBuffer).toBeGreaterThan(1)
+    expect(outOfRangeZeroCurv.anchorsConverged).toBe(false)
+
+    const wideBandSmallCurv = evaluateIntradayLpState({
+      markPrice: 3000,
+      utc24hVwap: 3000,
+      funding8hVwap: 3150,
+      deltaLow: 1000,
+      deltaHigh: 9000,
+      barVol: 0.005,
+      rebalanceCost: 0.002,
+      currentlyInLp: true,
+    })
+    expect(wideBandSmallCurv.anchorsConverged).toBe(false)
+
+    const mark = 100
+    const floor = mark * 0.997
+    const stop = floor * 0.9999
+    const narrowRungs = deriveSqrtPriceLadderRungs({ signalClose: mark, floorPrice: floor, side: 'buy' })
+    const extremeSkew = fundingCrowdingLadderSkew({
+      markPrice: mark,
+      stopPrice: stop,
+      rungs: narrowRungs,
+      fundingCrowding: 10,
+    })
+    expect(extremeSkew).not.toBeNull()
+    expect(extremeSkew.skewFraction).toBeCloseTo(0.5, 12)
+    expect(stop).toBeLessThan(extremeSkew.rungs[2].limitPrice)
+    expect(extremeSkew.rungs[2].limitPrice).toBeLessThan(extremeSkew.rungs[1].limitPrice)
+    expect(extremeSkew.rungs[1].limitPrice).toBeLessThan(extremeSkew.rungs[0].limitPrice)
+    expect(extremeSkew.rungs[0].limitPrice).toBeLessThan(mark)
+
+    expect(
+      fundingCrowdingLadderSkew({ markPrice: mark, stopPrice: stop, rungs: narrowRungs, fundingCrowding: NaN }),
+    ).toBeNull()
+    expect(
+      fundingCrowdingLadderSkew({ markPrice: mark, stopPrice: stop, rungs: narrowRungs, fundingCrowding: Infinity }),
+    ).toBeNull()
+  })
 })
