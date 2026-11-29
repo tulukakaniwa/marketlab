@@ -49,6 +49,7 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           if (!id.includes('node_modules')) return
+          if (id.includes('/three/')) return 'vendor-three'
           if (id.includes('/@luxalgo/vela/')) return 'vendor-charts-vela'
           if (id.includes('/pinets/') || id.includes('/@luxalgo/vela-pinets/')) return 'vendor-pinets'
           if (id.includes('/hqchart/') || id.includes('/jquery/')) return 'vendor-charts-hq'

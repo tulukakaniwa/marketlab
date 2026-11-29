@@ -21,9 +21,10 @@ const FORBIDDEN_IMPORTS = [
   { pattern: /\bfrom\s+['"]hqchart(?:\/[^'"]*)?['"]/, label: 'hqchart' },
   { pattern: /\bfrom\s+['"]@luxalgo\/vela(?:-pinets)?(?:\/[^'"]*)?['"]/, label: 'vela' },
   { pattern: /\bfrom\s+['"]pinets(?:\/[^'"]*)?['"]/, label: 'pinets' },
+  { pattern: /\bfrom\s+['"]three(?:\/[^'"]*)?['"]/, label: 'three' },
   { pattern: /\bfrom\s+['"]jquery(?:\/[^'"]*)?['"]/, label: 'jquery' },
   {
-    pattern: /\bimport\(\s*['"](?:vue|pinia|lightweight-charts|hqchart|@luxalgo\/vela|pinets|jquery)/,
+    pattern: /\bimport\(\s*['"](?:vue|pinia|lightweight-charts|hqchart|@luxalgo\/vela|pinets|three|jquery)/,
     label: 'dynamic-ui-lib',
   },
 ]
