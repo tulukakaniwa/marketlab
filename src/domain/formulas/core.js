@@ -14,6 +14,16 @@ export {
   riskSurface,
 } from './options.js'
 export { resolveAnnualBars } from './deltaBandOperators.js'
+export {
+  computeWoodburyMarginalAdjustment,
+  estimateCausalFactorModel,
+  solveWoodburyPrecision,
+} from './lowRankPrecision.js'
+export {
+  frictionAdjustedCurvatureBleed,
+  fundingCrowdingLadderSkew,
+  impulseRebalanceBuffer,
+} from './frontierMicrostructure.js'
 export { buildOptionPortfolio, optionLegsFromTemplate, normalizeOptionLegs } from './optionPortfolio.js'
 export {
   hedgedLpPortfolioCurve,

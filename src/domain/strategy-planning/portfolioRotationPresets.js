@@ -117,6 +117,87 @@ export function scoreRotationCandidate(signal, feeRate = 0.001) {
   return Math.max(0, (expectedUpside - 2 * safeFee) / horizonBars)
 }
 
+export function buildAlignedCausalReturnMatrix(prepared, allDates) {
+  return prepared.map((asset) => {
+    const returns = new Array(allDates.length).fill(null)
+    for (let dIdx = 0; dIdx < allDates.length; dIdx += 1) {
+      const barIdx = asset.indexByDate.get(allDates[dIdx])
+      if (barIdx !== undefined && barIdx > 0) {
+        const cur = asset.rows[barIdx]?.close
+        const prev = asset.rows[barIdx - 1]?.close
+        if (Number.isFinite(cur) && Number.isFinite(prev) && cur > 0 && prev > 0) {
+          returns[dIdx] = Math.log(cur / prev)
+        }
+      }
+    }
+    return { symbol: asset.symbol, returns }
+  })
+}
+
+export function buildWoodburyDiagnostics({
+  enabled,
+  factorModel,
+  prepared,
+  openPositions,
+  totalEquity,
+  rerankedCount = 0,
+}) {
+  if (!enabled || !factorModel || factorModel.status !== 'ready') {
+    return {
+      enabled: Boolean(enabled),
+      status: 'unavailable',
+      rank: 0,
+      assetCount: prepared.length,
+      sampleCount: 0,
+      factorNames: [],
+      factorVarianceShare: null,
+      idiosyncraticVarianceShare: null,
+      portfolioBarVol: null,
+      effectiveDiversificationRatio: null,
+      rerankedCount,
+      precisionAdjustedScores: [],
+    }
+  }
+  const M = prepared.length
+  let weights = prepared.map((asset) => {
+    const pos = openPositions.get(asset.symbol)
+    return pos && totalEquity > 0 ? (pos.shares * asset.lastClose) / totalEquity : 0
+  })
+  const wSum = weights.reduce((s, x) => s + Math.abs(x), 0)
+  if (!(wSum > 1e-12)) weights = new Array(M).fill(1 / M)
+
+  const decomp = factorModel.operator.decomposeVariance(weights)
+  const portfolioBarVol = decomp?.portfolioVol ?? null
+  let weightedAssetVol = 0
+  for (let i = 0; i < M; i += 1) {
+    weightedAssetVol += Math.abs(weights[i]) * Math.sqrt(Math.max(0, decomp.assetTotalVars[i]))
+  }
+  const effectiveDiversificationRatio = portfolioBarVol > 1e-12 ? weightedAssetVol / portfolioBarVol : 1
+  const precisionAdjustedScores = factorModel.assetBreakdown.map((b, i) => ({
+    symbol: b.symbol,
+    loading1: b.loadings[0] ?? 0,
+    loading2: b.loadings[1] ?? 0,
+    idiosyncraticVar: b.idiosyncraticVar,
+    precisionDiag: factorModel.operator.precisionDiag[i],
+    rSquared: b.rSquared,
+  }))
+
+  return {
+    enabled: true,
+    status: 'ready',
+    rank: factorModel.rank,
+    assetCount: factorModel.assetCount,
+    sampleCount: factorModel.sampleCount,
+    factorNames: factorModel.factorNames,
+    factorVarianceShare: factorModel.factorVarianceShare,
+    idiosyncraticVarianceShare: factorModel.idiosyncraticVarianceShare,
+    portfolioBarVol,
+    effectiveDiversificationRatio,
+    rerankedCount,
+    precisionAdjustedScores,
+  }
+}
+
 export function summarizePortfolioRotation({
   prepared,
   closedTrades,
@@ -126,6 +207,7 @@ export function summarizePortfolioRotation({
   avgUtilization,
   maxSlots,
   feeRate,
+  woodburyDiagnostics = null,
 }) {
   const finalEquity = equityCurve.at(-1)?.equity ?? 1
   const totalNetReturn = finalEquity - 1
@@ -224,6 +306,7 @@ export function summarizePortfolioRotation({
     attribution,
     activeHoldings,
     recentTrades: closedTrades.slice(-32).reverse(),
+    woodburyDiagnostics,
   }
 }
 
@@ -256,6 +339,7 @@ export function emptyPortfolioResult() {
     attribution: [],
     activeHoldings: [],
     recentTrades: [],
+    woodburyDiagnostics: null,
   }
 }
 

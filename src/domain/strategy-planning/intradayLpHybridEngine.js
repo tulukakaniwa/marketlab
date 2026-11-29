@@ -1,4 +1,4 @@
-import { getDeltaBandCurvatureBleed, resolveAnnualBars } from '../formulas/deltaBandOperators.js'
+import { resolveAnnualBars } from '../formulas/deltaBandOperators.js'
 import { uniswapV3Inventory } from '../formulas/lp.js'
 import { buildFormulaPath } from '../formula-research/path/formulaPath.js'
 import { buildCostPath, buildMarketStatePath } from '../market-data/cost.js'
@@ -12,10 +12,12 @@ import {
   finalizeLpTrade,
   markLpRaw,
   resolveHybridDeltaCorridor,
+  resolveHybridPreSettlementExit,
   resolveLpExitReason,
+  resolveLpFrontierMetrics,
   resolvePerBarFundingCarry,
 } from './intradayLpHybridHelpers.js'
-import { buildCausalSlotImpliedVolQuantiles, shouldExitPreSettlementDecay } from './intradayStrategySignals.js'
+import { buildCausalSlotImpliedVolQuantiles } from './intradayStrategySignals.js'
 import { checkSpotExit, finalizeSpotTrade } from './makerLadderExecution.js'
 
 const LP_CARRY_BLEED_MULTIPLIER = 1.15
@@ -46,6 +48,8 @@ export function evaluateIntradayLpState({
   slotVolumeRatio = 1,
   lpFeeTier = 0.0005,
   barRange = null,
+  arbFriction = 0,
+  rebalanceCost = 0,
 } = {}) {
   const mark = positive(markPrice)
   const low = positive(deltaLow)
@@ -58,6 +62,11 @@ export function evaluateIntradayLpState({
       carryToBleedRatio: null,
       netCarryPerBar: 0,
       curvatureBleedPerBar: null,
+      rawCurvatureBleedPerBar: null,
+      bleedAttenuationFactor: 1,
+      deadzoneRatio: 0,
+      gammaNorm: 0,
+      hysteresisBuffer: 0,
       anchorDivergence: null,
       anchorsConverged: false,
       lpInventory: null,
@@ -66,14 +75,18 @@ export function evaluateIntradayLpState({
 
   const bandCost = Math.sqrt(low * high)
   const bandRatio = Math.sqrt(high / low)
-  const resolvedBleed =
-    curvatureBleedPerBar !== null &&
-    curvatureBleedPerBar !== undefined &&
-    Number.isFinite(curvatureBleedPerBar) &&
-    curvatureBleedPerBar >= 0
-      ? Number(curvatureBleedPerBar)
-      : (getDeltaBandCurvatureBleed({ price: mark, cost: bandCost, ratio: bandRatio, barVol, annualVol, barsPerYear })
-          ?.bleedRatePerBar ?? null)
+  const frontier = resolveLpFrontierMetrics({
+    mark,
+    bandCost,
+    bandRatio,
+    curvatureBleedPerBar,
+    barVol,
+    annualVol,
+    barsPerYear,
+    arbFriction,
+    rebalanceCost,
+  })
+  const resolvedBleed = frontier.effectiveBleed
 
   const volMult = Math.max(0.5, Math.min(Number(slotVolumeRatio) || 1, 3))
   const rangeTurnover = positive(barRange) ? Math.min(2, positive(barRange) / Math.max(high - low, mark * 1e-6)) : 0.5
@@ -90,8 +103,16 @@ export function evaluateIntradayLpState({
   const anchorMid = v24 && v8 ? 0.5 * (v24 + v8) : (v24 ?? v8 ?? mark)
   const anchorDivergence = v24 && v8 ? Math.abs(v24 - v8) / anchorMid : 0
   const bandHalfWidth = (high - low) / (2 * bandCost)
-  const convergenceCap = positive(maxAnchorDivergence) ?? Math.min(0.5 * bandHalfWidth, 0.025)
+  const hystScale = currentlyInLp && frontier.hysteresisBuffer > 0 ? 1 + frontier.hysteresisBuffer : 1
+  const convergenceCap = (positive(maxAnchorDivergence) ?? Math.min(0.5 * bandHalfWidth, 0.025)) * hystScale
   const anchorsConverged = anchorDivergence <= convergenceCap
+  const frontierFields = {
+    rawCurvatureBleedPerBar: frontier.rawBleed,
+    bleedAttenuationFactor: frontier.attenuationFactor,
+    deadzoneRatio: frontier.deadzoneRatio,
+    gammaNorm: frontier.gammaNorm,
+    hysteresisBuffer: frontier.hysteresisBuffer,
+  }
 
   if (
     mark >= high ||
@@ -104,6 +125,7 @@ export function evaluateIntradayLpState({
       carryToBleedRatio,
       netCarryPerBar,
       curvatureBleedPerBar: resolvedBleed,
+      ...frontierFields,
       anchorDivergence,
       anchorsConverged,
       lpInventory: null,
@@ -118,6 +140,7 @@ export function evaluateIntradayLpState({
       carryToBleedRatio,
       netCarryPerBar,
       curvatureBleedPerBar: resolvedBleed,
+      ...frontierFields,
       anchorDivergence,
       anchorsConverged,
       lpInventory: null,
@@ -135,6 +158,7 @@ export function evaluateIntradayLpState({
       carryToBleedRatio,
       netCarryPerBar,
       curvatureBleedPerBar: resolvedBleed,
+      ...frontierFields,
       anchorDivergence,
       anchorsConverged,
       lpInventory,
@@ -148,6 +172,7 @@ export function evaluateIntradayLpState({
     carryToBleedRatio,
     netCarryPerBar,
     curvatureBleedPerBar: resolvedBleed,
+    ...frontierFields,
     anchorDivergence,
     anchorsConverged,
     lpInventory: null,
@@ -181,6 +206,8 @@ export function evaluateIntradayLpHybrid({
   lpWalls = null,
   gammaWalls = null,
   source = null,
+  arbFriction = 0,
+  rebalanceCost = 0,
 } = {}) {
   const annualBars = resolveAnnualBars({ barsPerYear, tradingDaysPerYear })
   const resolvedStates =
@@ -263,6 +290,8 @@ export function evaluateIntradayLpHybrid({
       slotVolumeRatio: micro?.slotVolumeRatio ?? 1,
       lpFeeTier: poolFeeTier,
       barRange: expectedBarRange,
+      arbFriction,
+      rebalanceCost,
     })
 
     let barStop = null
@@ -272,7 +301,14 @@ export function evaluateIntradayLpHybrid({
       barStop = lpPos.lowerPrice
       barTarget = lpPos.upperPrice
       const heldSessions = index - lpPos.entryIndex + 1
-      const exitReason = resolveLpExitReason({ lpPos, row, market, lpState, heldSessions })
+      const exitReason = resolveLpExitReason({
+        lpPos,
+        row,
+        market,
+        lpState,
+        heldSessions,
+        hysteresisBuffer: lpState.hysteresisBuffer,
+      })
 
       if (exitReason) {
         const closedLp = finalizeLpTrade(
@@ -308,33 +344,7 @@ export function evaluateIntradayLpHybrid({
           : spotPos.stopPrice
       barTarget = spotPos.targetPrice ?? spotPos.displayTarget ?? null
 
-      let spotExit = null
-      if (spotPos.leg === 'session-squeeze-breakout' && index > spotPos.entryIndex) {
-        const minsToSettle = Number.isFinite(micro?.hoursToNextFundingSettlement)
-          ? micro.hoursToNextFundingSettlement * 60
-          : null
-        const momentum = positive(prevRow?.close) ? (row.close - prevRow.close) / prevRow.close : 0
-        if (
-          shouldExitPreSettlementDecay({
-            entryPrice: spotPos.entryPrice,
-            currentClose: row.close,
-            costAnchor: market?.costAnchor,
-            atr: market?.atr,
-            atrPercent: micro?.deseasonalizedAtrPct ?? market?.atrPercent,
-            costBandHalfWidth: micro?.costBandHalfWidth,
-            minutesToSettlement: minsToSettle,
-            momentum,
-          })
-        ) {
-          spotExit = {
-            exitIndex: index,
-            exitDate: row.date,
-            exitPrice: row.close,
-            reason: '结算前动量衰减平仓',
-            heldSessions: index - spotPos.entryIndex + 1,
-          }
-        }
-      }
+      let spotExit = resolveHybridPreSettlementExit({ spotPos, index, row, prevRow, market, micro })
       if (!spotExit) spotExit = checkSpotExit(spotPos, row, market, index)
       if (spotExit) {
         const closedSpot = finalizeSpotTrade(spotPos, spotExit)
@@ -366,6 +376,8 @@ export function evaluateIntradayLpHybrid({
       strategyTarget: barTarget,
       strategyEquity: currentEquity * 100,
       costAnchor: costPath[index]?.anchor ?? null,
+      bleedAttenuationFactor: lpState.bleedAttenuationFactor,
+      hysteresisBuffer: lpState.hysteresisBuffer,
     }
 
     if (

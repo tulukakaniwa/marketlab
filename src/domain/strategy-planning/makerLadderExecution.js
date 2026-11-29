@@ -1,4 +1,3 @@
-import { FIRST_PASSAGE_LIMITS, solveFirstPassage } from '../market-model/firstPassage.js'
 import {
   DEFAULT_MAKER_RISK_BUDGET,
   FEE_BARRIER_MULTIPLIER,
@@ -10,6 +9,8 @@ import {
   deriveSqrtPriceLadderRungs,
   evaluateFeeBarrier,
   interpolateSqrtRungs,
+  resolveCrowdingSkewedRungs,
+  resolveRungFirstPassage,
 } from './makerLadderRules.js'
 
 export {
@@ -49,11 +50,14 @@ export function evaluateSqrtMakerLadder({
   riskBudget = DEFAULT_RISK_BUDGET,
   causalState = null,
   horizonSessions = null,
+  fundingCrowding = null,
+  crowdingScale = 0.001,
+  maxCrowdingSkew = 0.5,
 } = {}) {
   const safeSide = side === 'sell' ? 'sell' : 'buy'
   const resolvedFloor = positive(floorPrice) ?? positive(deltaLow) ?? positive(stopPrice)
   const resolvedCeiling = positive(ceilingPrice) ?? positive(deltaHigh) ?? positive(stopPrice)
-  const rungs = deriveSqrtPriceLadderRungs({
+  const baseRungs = deriveSqrtPriceLadderRungs({
     startPrice,
     endPrice,
     signalClose,
@@ -64,16 +68,26 @@ export function evaluateSqrtMakerLadder({
     minStepBps,
     side: safeSide,
   })
-  if (!rungs.length) {
+  if (!baseRungs.length) {
     return { status: 'invalid-input', rungs: [], feeBarrier: null, passed: false, executionAuthority: 'none' }
   }
-  const weightedLimitEntry = rungs.reduce((sum, rung) => sum + rung.limitPrice * rung.weight, 0)
+  const baseWeightedEntry = baseRungs.reduce((sum, rung) => sum + rung.limitPrice * rung.weight, 0)
   const clampedStop = clampStopPrice({
     side: safeSide,
-    entryPrice: weightedLimitEntry,
+    entryPrice: baseWeightedEntry,
     candidateStop: positive(stopPrice) ?? (safeSide === 'sell' ? resolvedCeiling : resolvedFloor),
     maxRiskDistance,
   })
+  const { rungs, skewFraction } = resolveCrowdingSkewedRungs({
+    rungs: baseRungs,
+    markPrice: positive(signalClose) ?? baseRungs[0].limitPrice,
+    stopPrice: clampedStop,
+    side: safeSide,
+    fundingCrowding,
+    crowdingScale,
+    maxSkew: maxCrowdingSkew,
+  })
+  const weightedLimitEntry = rungs.reduce((sum, rung) => sum + rung.limitPrice * rung.weight, 0)
   const resolvedMakerFeeFactor =
     Number.isFinite(makerFeeFactor) && makerFeeFactor >= 0 ? makerFeeFactor : MAKER_FEE_DISCOUNT_FACTOR
   const effectiveMakerFeeRate =
@@ -93,10 +107,6 @@ export function evaluateSqrtMakerLadder({
     stopPrice: clampedStop,
   })
 
-  const discreteHorizon = positive(horizonSessions)
-    ? Math.max(1, Math.min(FIRST_PASSAGE_LIMITS.maxSessions, Math.ceil(horizonSessions)))
-    : null
-  const causalReady = causalState?.status === 'ready' && positive(causalState?.markPrice) !== null
   const evaluatedRungs = rungs.map((rung) => {
     const rungFeeBarrier = positive(targetPrice)
       ? evaluateFeeBarrier({
@@ -107,66 +117,13 @@ export function evaluateSqrtMakerLadder({
           roundtripFeeRate,
         })
       : null
-    let passage = {
-      passageStatus: 'unavailable',
-      fillBeforeTargetProb: null,
-      targetBeforeFillProb: null,
-      neitherProb: null,
-      medianSessionsToFill: null,
-    }
-    if (causalReady && discreteHorizon && positive(targetPrice)) {
-      const spot = causalState.markPrice
-      const tol = Math.max(spot, 1) * 1e-9
-      if (safeSide === 'buy' && rung.limitPrice >= spot - tol) {
-        passage = {
-          passageStatus: 'ready',
-          fillBeforeTargetProb: 1,
-          targetBeforeFillProb: 0,
-          neitherProb: 0,
-          medianSessionsToFill: 0,
-        }
-      } else if (safeSide === 'sell' && rung.limitPrice <= spot + tol) {
-        passage = {
-          passageStatus: 'ready',
-          fillBeforeTargetProb: 1,
-          targetBeforeFillProb: 0,
-          neitherProb: 0,
-          medianSessionsToFill: 0,
-        }
-      } else if (safeSide === 'buy' && rung.limitPrice < spot && spot < targetPrice) {
-        const fp = solveFirstPassage({
-          state: causalState,
-          lowerPrice: rung.limitPrice,
-          upperPrice: targetPrice,
-          horizonSessions: discreteHorizon,
-        })
-        if (fp.status === 'ready') {
-          passage = {
-            passageStatus: 'ready',
-            fillBeforeTargetProb: fp.lowerProbability,
-            targetBeforeFillProb: fp.upperProbability,
-            neitherProb: fp.survivalProbability,
-            medianSessionsToFill: fp.conditionalMedianSessions.lower,
-          }
-        }
-      } else if (safeSide === 'sell' && targetPrice < spot && spot < rung.limitPrice) {
-        const fp = solveFirstPassage({
-          state: causalState,
-          lowerPrice: targetPrice,
-          upperPrice: rung.limitPrice,
-          horizonSessions: discreteHorizon,
-        })
-        if (fp.status === 'ready') {
-          passage = {
-            passageStatus: 'ready',
-            fillBeforeTargetProb: fp.upperProbability,
-            targetBeforeFillProb: fp.lowerProbability,
-            neitherProb: fp.survivalProbability,
-            medianSessionsToFill: fp.conditionalMedianSessions.upper,
-          }
-        }
-      }
-    }
+    const passage = resolveRungFirstPassage({
+      rung,
+      side: safeSide,
+      causalState,
+      horizonSessions,
+      targetPrice,
+    })
     return {
       ...rung,
       makerFeeRate: effectiveMakerFeeRate,
@@ -209,6 +166,7 @@ export function evaluateSqrtMakerLadder({
     probabilityWeightedEntryPrice,
     expectedGrossReturn,
     expectedNetReturn,
+    fundingCrowdingSkewFraction: skewFraction,
     executionAuthority: 'none',
   }
 }
@@ -228,6 +186,9 @@ export function resolveMakerLadderEntry({
   minRewardRiskRatio = MIN_REWARD_RISK_RATIO,
   minFeeMultiplier = FEE_BARRIER_MULTIPLIER,
   minStepBps = 0,
+  fundingCrowding = null,
+  crowdingScale = 0.001,
+  maxCrowdingSkew = 0.5,
 }) {
   if (!signal || signal.side !== 'buy' || !row) return null
   const signalClose = positive(signal.signalClose)
@@ -244,13 +205,22 @@ export function resolveMakerLadderEntry({
 
   const rawFloor = positive(signal.floorPrice) ?? positive(signal.deltaLow) ?? effectiveStop
   const floorCandidate = Math.max(effectiveStop, Math.min(rawFloor, signalClose * (1 - 1e-6)))
-  const rungs = deriveSqrtPriceLadderRungs({
+  const baseRungs = deriveSqrtPriceLadderRungs({
     signalClose,
     floorPrice: floorCandidate,
     minStepBps: positive(signal.minStepBps) ?? minStepBps,
     side: 'buy',
   })
-  if (!rungs.length || row.low <= effectiveStop) return null
+  if (!baseRungs.length || row.low <= effectiveStop) return null
+  const { rungs, skewFraction } = resolveCrowdingSkewedRungs({
+    rungs: baseRungs,
+    markPrice: signalClose,
+    stopPrice: effectiveStop,
+    side: 'buy',
+    fundingCrowding: fundingCrowding ?? signal.fundingCrowding ?? null,
+    crowdingScale,
+    maxSkew: maxCrowdingSkew,
+  })
 
   let filledWeight = 0
   let costSum = 0
@@ -311,6 +281,7 @@ export function resolveMakerLadderEntry({
     filledLadderFraction: filledWeight,
     breakevenLocked: false,
     feeDrag: resolvedMakerFee,
+    ...(skewFraction > 0 ? { fundingCrowdingSkewFraction: skewFraction } : {}),
   }
 }
 

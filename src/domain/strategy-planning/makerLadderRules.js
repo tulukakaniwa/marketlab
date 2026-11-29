@@ -1,3 +1,6 @@
+import { FIRST_PASSAGE_LIMITS, solveFirstPassage } from '../market-model/firstPassage.js'
+import { fundingCrowdingLadderSkew } from '../formulas/frontierMicrostructure.js'
+
 export const MAKER_LADDER_WEIGHTS = Object.freeze([0.25, 0.35, 0.4])
 export const MAKER_FEE_DISCOUNT_FACTOR = 0.675
 export const FEE_BARRIER_MULTIPLIER = 6
@@ -120,7 +123,7 @@ export function interpolateSqrtRungs({ startPrice, endPrice, weights = MAKER_LAD
     const sqrtP = (1 - t) * sqrtStart + t * sqrtEnd
     return {
       level: idx + 1,
-      limitPrice: sqrtP * sqrtP,
+      limitPrice: idx === 0 ? pStart : idx === count - 1 ? pEnd : sqrtP * sqrtP,
       weight,
     }
   })
@@ -155,6 +158,101 @@ export function deriveSqrtPriceLadderRungs({
   const lowerBound = positive(endPrice) ?? positive(floorPrice) ?? positive(deltaLow)
   if (!upperBound || !lowerBound || !(upperBound > lowerBound)) return []
   return interpolateSqrtRungs({ startPrice: upperBound, endPrice: lowerBound, weights })
+}
+
+export function resolveCrowdingSkewedRungs({
+  rungs,
+  markPrice,
+  stopPrice,
+  side = 'buy',
+  fundingCrowding = null,
+  crowdingScale = 0.001,
+  maxSkew = 0.5,
+} = {}) {
+  if (
+    side !== 'buy' ||
+    !Number.isFinite(fundingCrowding) ||
+    fundingCrowding <= 0 ||
+    !Array.isArray(rungs) ||
+    !rungs.length ||
+    !Number.isFinite(stopPrice) ||
+    stopPrice <= 0 ||
+    stopPrice >= rungs.at(-1).limitPrice ||
+    !Number.isFinite(markPrice) ||
+    markPrice < rungs[0].limitPrice
+  ) {
+    return { rungs, skewFraction: 0 }
+  }
+  const skewed = fundingCrowdingLadderSkew({
+    markPrice,
+    stopPrice,
+    rungs,
+    fundingCrowding,
+    crowdingScale,
+    maxSkew,
+  })
+  return skewed ? { rungs: skewed.rungs, skewFraction: skewed.skewFraction } : { rungs, skewFraction: 0 }
+}
+
+export function resolveRungFirstPassage({ rung, side, causalState, horizonSessions, targetPrice }) {
+  const unavailable = {
+    passageStatus: 'unavailable',
+    fillBeforeTargetProb: null,
+    targetBeforeFillProb: null,
+    neitherProb: null,
+    medianSessionsToFill: null,
+  }
+  const discreteHorizon = positive(horizonSessions)
+    ? Math.max(1, Math.min(FIRST_PASSAGE_LIMITS.maxSessions, Math.ceil(horizonSessions)))
+    : null
+  const causalReady = causalState?.status === 'ready' && positive(causalState?.markPrice) !== null
+  if (!causalReady || !discreteHorizon || !positive(targetPrice)) return unavailable
+
+  const spot = causalState.markPrice
+  const tol = Math.max(spot, 1) * 1e-9
+  if ((side === 'buy' && rung.limitPrice >= spot - tol) || (side === 'sell' && rung.limitPrice <= spot + tol)) {
+    return {
+      passageStatus: 'ready',
+      fillBeforeTargetProb: 1,
+      targetBeforeFillProb: 0,
+      neitherProb: 0,
+      medianSessionsToFill: 0,
+    }
+  }
+  if (side === 'buy' && rung.limitPrice < spot && spot < targetPrice) {
+    const fp = solveFirstPassage({
+      state: causalState,
+      lowerPrice: rung.limitPrice,
+      upperPrice: targetPrice,
+      horizonSessions: discreteHorizon,
+    })
+    if (fp.status === 'ready') {
+      return {
+        passageStatus: 'ready',
+        fillBeforeTargetProb: fp.lowerProbability,
+        targetBeforeFillProb: fp.upperProbability,
+        neitherProb: fp.survivalProbability,
+        medianSessionsToFill: fp.conditionalMedianSessions.lower,
+      }
+    }
+  } else if (side === 'sell' && targetPrice < spot && spot < rung.limitPrice) {
+    const fp = solveFirstPassage({
+      state: causalState,
+      lowerPrice: targetPrice,
+      upperPrice: rung.limitPrice,
+      horizonSessions: discreteHorizon,
+    })
+    if (fp.status === 'ready') {
+      return {
+        passageStatus: 'ready',
+        fillBeforeTargetProb: fp.upperProbability,
+        targetBeforeFillProb: fp.lowerProbability,
+        neitherProb: fp.survivalProbability,
+        medianSessionsToFill: fp.conditionalMedianSessions.upper,
+      }
+    }
+  }
+  return unavailable
 }
 
 function positive(value) {

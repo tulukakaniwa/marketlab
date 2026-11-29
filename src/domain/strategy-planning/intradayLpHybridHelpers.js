@@ -1,7 +1,13 @@
 import { estimateCumulativeFundingProxy } from '../formulas/core.js'
+import { getDeltaBandCurvature, getDeltaBandCurvatureBleed, resolveAnnualBars } from '../formulas/deltaBandOperators.js'
+import { frictionAdjustedCurvatureBleed, impulseRebalanceBuffer } from '../formulas/frontierMicrostructure.js'
 import { uniswapV3Inventory } from '../formulas/lp.js'
 import { getDeltaBands } from '../formulas/options.js'
-import { detectIntradayPinSniperSignalAt, detectSqueezeBreakoutSignalAt } from './intradayStrategySignals.js'
+import {
+  detectIntradayPinSniperSignalAt,
+  detectSqueezeBreakoutSignalAt,
+  shouldExitPreSettlementDecay,
+} from './intradayStrategySignals.js'
 import { clampStopPrice, evaluateFeeBarrier, openTrendAtOpen, resolveMakerLadderEntry } from './makerLadderExecution.js'
 
 const LP_ALLOCATION_WEIGHT = 0.55
@@ -110,12 +116,84 @@ export function openNeutralLp(action, row, index) {
   }
 }
 
-export function resolveLpExitReason({ lpPos, row, market, lpState, heldSessions }) {
+export function resolveLpFrontierMetrics({
+  mark,
+  bandCost,
+  bandRatio,
+  curvatureBleedPerBar = null,
+  barVol = null,
+  annualVol = null,
+  barsPerYear = null,
+  arbFriction = 0,
+  rebalanceCost = 0,
+}) {
+  let sigmaBar = null
+  if (Number.isFinite(barVol) && barVol >= 0) {
+    sigmaBar = Number(barVol)
+  } else if (Number.isFinite(annualVol) && annualVol >= 0) {
+    const annualBars = resolveAnnualBars({ barsPerYear })
+    if (annualBars) sigmaBar = Number(annualVol) / Math.sqrt(annualBars)
+  }
+
+  const hasExplicitBleed =
+    curvatureBleedPerBar !== null &&
+    curvatureBleedPerBar !== undefined &&
+    Number.isFinite(curvatureBleedPerBar) &&
+    curvatureBleedPerBar >= 0
+  const rawBleed = hasExplicitBleed
+    ? Number(curvatureBleedPerBar)
+    : (getDeltaBandCurvatureBleed({ price: mark, cost: bandCost, ratio: bandRatio, barVol, annualVol, barsPerYear })
+        ?.bleedRatePerBar ?? null)
+
+  if (rawBleed === null) {
+    return {
+      rawBleed: null,
+      effectiveBleed: null,
+      deadzoneRatio: 0,
+      attenuationFactor: 1,
+      gammaNorm: 0,
+      hysteresisBuffer: 0,
+    }
+  }
+
+  const safeFriction = Number.isFinite(arbFriction) && arbFriction > 0 ? Number(arbFriction) : 0
+  const friction =
+    safeFriction > 0 && Number.isFinite(sigmaBar)
+      ? frictionAdjustedCurvatureBleed({ curvatureBleed: rawBleed, sigmaBar, arbFriction: safeFriction })
+      : null
+  const curvature = getDeltaBandCurvature({ price: mark, cost: bandCost, ratio: bandRatio })
+  const safeRebal = Number.isFinite(rebalanceCost) && rebalanceCost > 0 ? Number(rebalanceCost) : 0
+  const rawBandValue =
+    Number.isFinite(bandRatio) && bandRatio > 1
+      ? (2 * Math.sqrt(mark * bandCost * bandRatio) - mark - bandCost) / (bandRatio - 1)
+      : null
+  const impulse = Number.isFinite(curvature)
+    ? impulseRebalanceBuffer({
+        price: mark,
+        curvature,
+        referenceValue: curvature < 0 && Number.isFinite(rawBandValue) && rawBandValue > 0 ? rawBandValue : mark,
+        rebalanceCost: safeRebal,
+      })
+    : null
+
+  return {
+    rawBleed,
+    effectiveBleed: friction ? friction.effectiveBleed : rawBleed,
+    deadzoneRatio: friction?.deadzoneRatio ?? 0,
+    attenuationFactor: friction?.attenuationFactor ?? 1,
+    gammaNorm: impulse?.gammaNorm ?? 0,
+    hysteresisBuffer: impulse?.hysteresisBuffer ?? 0,
+  }
+}
+
+export function resolveLpExitReason({ lpPos, row, market, lpState, heldSessions, hysteresisBuffer = 0 }) {
   if (lpState.withdrawLp && lpState.mode === 'breakout-trend') return '破上轨撤池切趋势'
   if (row.close >= lpPos.upperPrice) return '出上界撤池'
+  const safeHyst = Number.isFinite(hysteresisBuffer) && hysteresisBuffer > 0 ? Math.min(hysteresisBuffer, 0.25) : 0
+  const softCostLow = market && positive(market.costLow) ? market.costLow * (1 - safeHyst) : null
   if (
     row.close <= lpPos.lowerPrice ||
-    (market && row.close < market.costLow) ||
+    (softCostLow !== null && row.close < softCostLow) ||
     (lpState.withdrawLp && lpState.mode === 'pin-sniper')
   ) {
     return '破下轨撤池'
@@ -304,6 +382,35 @@ export function dispatchFlatHybridSignal({
     }
   }
   return null
+}
+
+export function resolveHybridPreSettlementExit({ spotPos, index, row, prevRow, market, micro }) {
+  if (spotPos.leg !== 'session-squeeze-breakout' || index <= spotPos.entryIndex) return null
+  const minsToSettle = Number.isFinite(micro?.hoursToNextFundingSettlement)
+    ? micro.hoursToNextFundingSettlement * 60
+    : null
+  const momentum = positive(prevRow?.close) ? (row.close - prevRow.close) / prevRow.close : 0
+  if (
+    !shouldExitPreSettlementDecay({
+      entryPrice: spotPos.entryPrice,
+      currentClose: row.close,
+      costAnchor: market?.costAnchor,
+      atr: market?.atr,
+      atrPercent: micro?.deseasonalizedAtrPct ?? market?.atrPercent,
+      costBandHalfWidth: micro?.costBandHalfWidth,
+      minutesToSettlement: minsToSettle,
+      momentum,
+    })
+  ) {
+    return null
+  }
+  return {
+    exitIndex: index,
+    exitDate: row.date,
+    exitPrice: row.close,
+    reason: '结算前动量衰减平仓',
+    heldSessions: index - spotPos.entryIndex + 1,
+  }
 }
 
 function positive(value) {

@@ -1,4 +1,5 @@
 import { clamp, normalCdf, normalPdf } from './probability.js'
+import { frictionAdjustedCurvatureBleed, impulseRebalanceBuffer } from './frontierMicrostructure.js'
 import { resolveAnnualBarsBasis } from '../market-data/tdpy.js'
 
 export function resolveAnnualBars({ barsPerYear, tradingDaysPerYear } = {}) {
@@ -36,9 +37,21 @@ export function getDeltaBandCurvatureBleed({
   annualVol = null,
   barsPerYear = null,
   tradingDaysPerYear = null,
+  arbFriction = 0,
+  rebalanceCost = 0,
+  referenceValue = null,
 } = {}) {
   const curvature = getDeltaBandCurvature({ price, cost, ratio })
   if (curvature === null) return null
+  if (!Number.isFinite(arbFriction) || arbFriction < 0) return null
+  if (!Number.isFinite(rebalanceCost) || rebalanceCost < 0) return null
+  if (
+    referenceValue !== null &&
+    referenceValue !== undefined &&
+    (!Number.isFinite(referenceValue) || referenceValue <= 0)
+  ) {
+    return null
+  }
 
   let sigmaBar
   let barVolSource
@@ -59,6 +72,26 @@ export function getDeltaBandCurvatureBleed({
   const dollarConvexity = curvature * price * price
   const bleedPerBar = 0.5 * absCurvature * price * price * sigmaBar * sigmaBar
   const bleedRatePerBar = bleedPerBar / price
+  const friction = frictionAdjustedCurvatureBleed({
+    curvatureBleed: bleedPerBar,
+    sigmaBar,
+    arbFriction,
+  })
+  const rawBandValue = (2 * Math.sqrt(price * cost * ratio) - price - cost) / (ratio - 1)
+  const resolvedRef =
+    referenceValue !== null && referenceValue !== undefined
+      ? referenceValue
+      : curvature < 0 && Number.isFinite(rawBandValue) && rawBandValue > 0
+        ? rawBandValue
+        : price
+  const impulse = impulseRebalanceBuffer({
+    price,
+    curvature,
+    referenceValue: resolvedRef,
+    rebalanceCost,
+  })
+  const effectiveBleedPerBar = friction ? friction.effectiveBleed : bleedPerBar
+
   return {
     status: 'ok',
     inRange: curvature < 0,
@@ -72,6 +105,13 @@ export function getDeltaBandCurvatureBleed({
     barVolSource,
     bleedPerBar,
     bleedRatePerBar,
+    arbFriction,
+    deadzoneRatio: friction?.deadzoneRatio ?? 0,
+    bleedAttenuationFactor: friction?.attenuationFactor ?? 1,
+    effectiveBleedPerBar,
+    effectiveBleedRatePerBar: effectiveBleedPerBar / price,
+    gammaNorm: impulse?.gammaNorm ?? 0,
+    hysteresisBuffer: impulse?.hysteresisBuffer ?? 0,
     claimClass: 'exact-identity',
     executionAuthority: 'none',
   }
