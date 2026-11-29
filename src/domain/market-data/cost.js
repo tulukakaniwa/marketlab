@@ -2,6 +2,7 @@
 // 不使用模块级可变状态，确保不同样本/不同入口调用之间不会互相污染。
 
 import { buildMarketModelContext, DELTA_ANCHOR_SOURCES, MARKET_MODEL_VERSION } from './modelVersion.js'
+import { resolveAnnualBarsBasis } from './tdpy.js'
 
 const PREFIX_CAUSAL_PATH = Symbol('market-lab-prefix-causal-state-path')
 
@@ -19,13 +20,15 @@ export function deriveWindows(n, override = {}) {
   return { cost, recent, vol }
 }
 
-export function buildMarketState(rows, tradingDaysPerYear) {
-  if (!Array.isArray(rows) || rows.length < 2 || !validTdpy(tradingDaysPerYear)) return null
-  return buildMarketStatePath(rows, tradingDaysPerYear).at(-1)
+export function buildMarketState(rows, tradingDaysPerYearOrOptions) {
+  const { barsPerYear } = resolveAnnualBarsBasis(tradingDaysPerYearOrOptions)
+  if (!Array.isArray(rows) || rows.length < 2 || !Number.isFinite(barsPerYear) || barsPerYear <= 0) return null
+  return buildMarketStatePath(rows, tradingDaysPerYearOrOptions).at(-1)
 }
 
-export function buildMarketStatePath(rows, tradingDaysPerYear, windows = null) {
-  if (!Array.isArray(rows) || rows.length < 2 || !validTdpy(tradingDaysPerYear)) return []
+export function buildMarketStatePath(rows, tradingDaysPerYearOrOptions, windows = null) {
+  const { barsPerYear: annualBars } = resolveAnnualBarsBasis(tradingDaysPerYearOrOptions)
+  if (!Array.isArray(rows) || rows.length < 2 || !Number.isFinite(annualBars) || annualBars <= 0) return []
   const returns = rows.map((row, index) => (index > 0 ? Math.log(row.close / rows[index - 1].close) : 0))
   const trueRanges = rows.map((row, index) => {
     if (index === 0) return 0
@@ -48,7 +51,7 @@ export function buildMarketStatePath(rows, tradingDaysPerYear, windows = null) {
     peakDrawdown = Math.min(peakDrawdown, peak > 0 ? (last.close - peak) / peak : 0)
     const returnWindow = windowValues(returns, Math.max(1, index - w.vol + 1), index + 1)
     const returnBasis = returnWindow.length >= 5 ? returnWindow : windowValues(returns, 1, index + 1)
-    const annualVol = standardDeviation(returnBasis) * Math.sqrt(tradingDaysPerYear)
+    const annualVol = standardDeviation(returnBasis) * Math.sqrt(annualBars)
     const atr = average(windowValues(trueRanges, Math.max(1, index - w.recent + 1), index + 1))
     const cost = rollingCost(rows, index, w)
     const previousCost = index >= w.recent ? rollingCost(rows, index - w.recent, w) : cost
@@ -60,7 +63,7 @@ export function buildMarketStatePath(rows, tradingDaysPerYear, windows = null) {
       modelContext: buildMarketModelContext({
         windowSpec,
         deltaAnchorSource: DELTA_ANCHOR_SOURCES.adaptiveCostAnchor,
-        tradingDaysPerYear,
+        tradingDaysPerYear: annualBars,
         observationDate: last.date,
       }),
       markPrice: last.close,
@@ -82,7 +85,8 @@ export function buildMarketStatePath(rows, tradingDaysPerYear, windows = null) {
       momentum20: momentumSlow,
       costSlope5: costSlopeRecent,
       windowSpec,
-      tradingDaysPerYear,
+      barsPerYear: annualBars,
+      tradingDaysPerYear: annualBars,
       maxDrawdown: peakDrawdown,
       rows: index + 1,
       asOfDate: last.date,
@@ -150,8 +154,9 @@ function momentumAt(rows, index, window) {
   return previous > 0 ? (current - previous) / previous : 0
 }
 
-export function buildCostPath(rows, windows = null, tradingDaysPerYear = null) {
+export function buildCostPath(rows, windows = null, tradingDaysPerYearOrOptions = null) {
   if (!Array.isArray(rows) || rows.length === 0) return []
+  const { barsPerYear: annualBars } = resolveAnnualBarsBasis(tradingDaysPerYearOrOptions)
   return rows.map((row, index) => {
     const w = windows ?? deriveWindows(index + 1)
     const cost = rollingCost(rows, index, w)
@@ -166,7 +171,7 @@ export function buildCostPath(rows, windows = null, tradingDaysPerYear = null) {
       modelContext: buildMarketModelContext({
         windowSpec,
         deltaAnchorSource: DELTA_ANCHOR_SOURCES.adaptiveCostAnchor,
-        tradingDaysPerYear,
+        tradingDaysPerYear: annualBars,
         observationDate: row.date,
       }),
       date: row.date,
@@ -225,8 +230,4 @@ function standardDeviation(values) {
   const mean = average(values)
   const variance = values.reduce((sum, value) => sum + Math.pow(value - mean, 2), 0) / Math.max(values.length - 1, 1)
   return Math.sqrt(variance)
-}
-
-function validTdpy(value) {
-  return Number.isFinite(value) && value > 0
 }

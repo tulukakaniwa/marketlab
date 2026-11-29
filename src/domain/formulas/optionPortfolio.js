@@ -1,4 +1,5 @@
 import { bachelierCarryOption, bachelierOption, blackScholes } from './options.js'
+import { resolveAnnualBars } from './deltaBandOperators.js'
 import { defineLegacyAliasContract } from './legacyAliases.js'
 
 const DEFAULT_STEPS = 80
@@ -16,6 +17,7 @@ export function buildOptionPortfolio({
   iv,
   riskFreeRate = 0,
   dividendYield = 0,
+  barsPerYear,
   tradingDaysPerYear,
   legs = [],
   contractMultiplier = 1,
@@ -25,14 +27,13 @@ export function buildOptionPortfolio({
   volatilitySource = 'scenario-unspecified',
   volatilitySourceVerified = false,
 }) {
+  const annualBars = resolveAnnualBars({ barsPerYear, tradingDaysPerYear })
   if (
-    ![entryPrice, timeToExpirySessions, iv, riskFreeRate, dividendYield, tradingDaysPerYear, contractMultiplier].every(
-      Number.isFinite,
-    )
+    annualBars === null ||
+    ![entryPrice, timeToExpirySessions, iv, riskFreeRate, dividendYield, contractMultiplier].every(Number.isFinite)
   )
     return null
-  if (entryPrice <= 0 || timeToExpirySessions <= 0 || iv <= 0 || tradingDaysPerYear <= 0 || contractMultiplier <= 0)
-    return null
+  if (entryPrice <= 0 || timeToExpirySessions <= 0 || iv <= 0 || contractMultiplier <= 0) return null
 
   const normalized = normalizeOptionLegs(legs)
   if (!normalized.length) return null
@@ -47,7 +48,7 @@ export function buildOptionPortfolio({
         iv,
         riskFreeRate,
         dividendYield,
-        tradingDaysPerYear,
+        tradingDaysPerYear: annualBars,
         contractMultiplier,
       }),
     )
@@ -80,7 +81,7 @@ export function buildOptionPortfolio({
           iv,
           riskFreeRate,
           dividendYield,
-          tradingDaysPerYear,
+          tradingDaysPerYear: annualBars,
           contractMultiplier,
         }),
       0,
@@ -94,6 +95,7 @@ export function buildOptionPortfolio({
     volatilitySource,
     volatilitySourceVerified: volatilitySourceVerified === true,
     isMarketIv,
+    barsPerYear: annualBars,
     legs: pricedLegs,
     points,
     ...totals,

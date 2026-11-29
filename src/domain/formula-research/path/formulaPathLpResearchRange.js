@@ -1,3 +1,5 @@
+import { resolveAnnualBars } from '../../formulas/core.js'
+
 /**
  * Build a display-only LP research interval from the same dynamic horizon and
  * volatility wave already used by GetDelta.
@@ -12,11 +14,12 @@ export function deriveFormulaPathLpResearchRange({
   deltaBands,
   horizon,
   iv,
+  barsPerYear,
   tradingDaysPerYear,
   deltaAvailability,
 } = {}) {
   const anchor = positive(bandAnchor)
-  const wave = resolveWave({ deltaBands, horizon, iv, tradingDaysPerYear })
+  const wave = resolveWave({ deltaBands, horizon, iv, barsPerYear, tradingDaysPerYear })
   const ratio = positive(deltaBands?.rT) ?? (wave ? Math.pow((1 + wave) / (1 - wave), 2) : null)
   const factor = ratio ? Math.sqrt(ratio) : null
   if (!anchor || !Number.isFinite(factor) || factor <= 1) {
@@ -66,14 +69,14 @@ function unavailableStatus(deltaAvailability) {
     : 'missing-input'
 }
 
-function resolveWave({ deltaBands, horizon, iv, tradingDaysPerYear }) {
+function resolveWave({ deltaBands, horizon, iv, barsPerYear, tradingDaysPerYear }) {
   const direct = positive(deltaBands?.wave)
   if (direct && direct < 1) return direct
   const sessions = positive(horizon?.modelHorizonSessions)
   const sigma = positive(iv)
-  const tdpy = positive(tradingDaysPerYear)
-  if (!sessions || !sigma || !tdpy) return null
-  const wave = sigma * Math.sqrt(sessions / (tdpy * 2 * Math.PI))
+  const annualBars = resolveAnnualBars({ barsPerYear, tradingDaysPerYear })
+  if (!sessions || !sigma || !annualBars) return null
+  const wave = sigma * Math.sqrt(sessions / (annualBars * 2 * Math.PI))
   return Number.isFinite(wave) && wave > 0 && wave < 1 ? wave : null
 }
 

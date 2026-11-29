@@ -1,6 +1,7 @@
-import { deviationScore } from '../formulas/core.js'
+import { deviationScore, normalCdf, resolveAnnualBars } from '../formulas/core.js'
+import { clampStopPrice } from './makerLadderRules.js'
 import { ensureExecutableProfile } from './orderPlanProfile.js'
-import { clamp, erfApprox, formatPrice, pctFmt, positive } from './orderPlanUtils.js'
+import { clamp, formatPrice, pctFmt, positive } from './orderPlanUtils.js'
 import { strategyProfiles } from './strategyProfile.js'
 
 export function buildEntryTiming(market, bands, profile = strategyProfiles.balanced, inputs = {}) {
@@ -54,11 +55,15 @@ export function buildEntryTiming(market, bands, profile = strategyProfiles.balan
     })
   }
 
+  const annualBars = resolveAnnualBars({
+    barsPerYear: inputs.barsPerYear,
+    tradingDaysPerYear: inputs.tradingDaysPerYear,
+  })
   const missingFormulaInputs = [
     formulaHorizonSessions ? null : 'formula-derived-horizon',
     hasFormulaBinding ? null : 'side-target-horizon-binding',
     positive(inputs.iv) ? null : 'volatility',
-    positive(inputs.tradingDaysPerYear) ? null : 'trading-days-per-year',
+    annualBars ? null : 'trading-days-per-year',
     bands ? null : 'delta-band',
   ].filter(Boolean)
   if (missingFormulaInputs.length) {
@@ -82,7 +87,8 @@ export function buildEntryTiming(market, bands, profile = strategyProfiles.balan
     costDistance: market.costDistance,
     annualVol: market.annualVol,
     formulaHorizonSessions,
-    tradingDaysPerYear: inputs.tradingDaysPerYear,
+    barsPerYear: annualBars,
+    tradingDaysPerYear: annualBars,
   })
   const periodVol = deviation?.periodVol
   const zScore = deviation?.z ?? null
@@ -105,7 +111,8 @@ export function buildEntryTiming(market, bands, profile = strategyProfiles.balan
   }
   const zAbs = Math.abs(zScore)
 
-  const signalStrength = clamp(zAbs < 8 ? 1 - 2 * (1 - (0.5 + 0.5 * erfApprox(zAbs / Math.sqrt(2)))) : 1, 0, 1)
+  const phi = normalCdf(zAbs)
+  const signalStrength = clamp(phi !== null ? 2 * phi - 1 : 1, 0, 1)
 
   // Dynamic edge: actual distance from cost, normalized by ATR
   const minEdge = Math.max(atr * executableProfile.edgeAtr, executableProfile.minEdge)
@@ -125,8 +132,6 @@ export function buildEntryTiming(market, bands, profile = strategyProfiles.balan
   const costTrendLabel =
     market.costSlopeRecent < -slopeThresh ? '↓降' : market.costSlopeRecent > slopeThresh ? '↑升' : '→平'
 
-  const confHigh = Math.max(0.6, 1 - atr * 12)
-  const confMid = Math.max(0.3, 1 - atr * 24)
   const baseFacts = {
     regime: regimeLabel,
     zScore,
@@ -175,18 +180,27 @@ export function buildEntryTiming(market, bands, profile = strategyProfiles.balan
     })
   }
   if (belowCost && buyEdge >= minEdge) {
-    const atrBuffer = Math.max(atr * 1.5, 0.015)
-    const fallbackLongStop = market.markPrice * (1 - atrBuffer)
     const rawLongStop =
-      positive(bands?.long?.low) && bands.long.low < market.markPrice ? bands.long.low : fallbackLongStop
+      positive(bands?.long?.low) && bands.long.low < market.markPrice
+        ? bands.long.low
+        : positive(market.costLow) && market.costLow < market.markPrice
+          ? market.costLow
+          : null
+    const longStop = clampStopPrice({
+      side: 'buy',
+      entryPrice: market.markPrice,
+      candidateStop: rawLongStop,
+      maxRiskDistance: positive(inputs.maxRiskDistance) ?? 0.12,
+      minStopBuffer: positive(inputs.minStopBuffer) ?? 0.001,
+    })
     return activeTiming({
       state: '低于成本带',
       side: 'buy',
-      action: signalStrength > confHigh ? '条件满足' : signalStrength > confMid ? '条件部分满足' : '条件观察',
+      action: zAbs >= 1.5 ? '条件满足' : zAbs >= 0.5 ? '条件部分满足' : '条件观察',
       reason: buildReason(),
       signalStrength,
       edge: buyEdge,
-      stop: Math.min(rawLongStop, market.markPrice * 0.995),
+      stop: longStop,
       target: positive(inputs.horizonTargetPrice) ?? market.costLow,
       ...withFacts(baseFacts, {
         triggeredConditions: [
@@ -209,18 +223,27 @@ export function buildEntryTiming(market, bands, profile = strategyProfiles.balan
     })
   }
   if (aboveCost && sellEdge >= minEdge) {
-    const atrBuffer = Math.max(atr * 1.5, 0.015)
-    const fallbackShortStop = market.markPrice * (1 + atrBuffer)
     const rawShortStop =
-      positive(bands?.short?.high) && bands.short.high > market.markPrice ? bands.short.high : fallbackShortStop
+      positive(bands?.short?.high) && bands.short.high > market.markPrice
+        ? bands.short.high
+        : positive(market.costHigh) && market.costHigh > market.markPrice
+          ? market.costHigh
+          : null
+    const shortStop = clampStopPrice({
+      side: 'sell',
+      entryPrice: market.markPrice,
+      candidateStop: rawShortStop,
+      maxRiskDistance: positive(inputs.maxRiskDistance) ?? 0.12,
+      minStopBuffer: positive(inputs.minStopBuffer) ?? 0.001,
+    })
     return activeTiming({
       state: '高于成本带',
       side: 'sell',
-      action: signalStrength > confHigh ? '条件满足' : '条件部分满足',
+      action: zAbs >= 1.5 ? '条件满足' : '条件部分满足',
       reason: buildReason(),
       signalStrength,
       edge: sellEdge,
-      stop: Math.max(rawShortStop, market.markPrice * 1.005),
+      stop: shortStop,
       target: positive(inputs.horizonTargetPrice) ?? market.costHigh,
       ...withFacts(baseFacts, {
         triggeredConditions: ['价格高于成本带', '溢价幅度达到策略档位阈值'],
@@ -270,19 +293,27 @@ function withFacts(baseFacts, patch = {}) {
 }
 
 function formulaGateState({ formulaHorizonSessions, hasFormulaBinding, inputs, bands }) {
+  const annualBars = resolveAnnualBars({
+    barsPerYear: inputs.barsPerYear,
+    tradingDaysPerYear: inputs.tradingDaysPerYear,
+  })
   if (!formulaHorizonSessions) return '周期门禁未通过'
   if (!hasFormulaBinding) return '方向与目标未绑定'
   if (!positive(inputs.iv)) return '波动待估计'
-  if (!positive(inputs.tradingDaysPerYear)) return '交易会话口径缺失'
+  if (!annualBars) return '交易会话口径缺失'
   if (!bands) return '价格带待生成'
   return '公式门禁未通过'
 }
 
 function formulaGateReason({ formulaHorizonSessions, hasFormulaBinding, inputs, bands }) {
+  const annualBars = resolveAnnualBars({
+    barsPerYear: inputs.barsPerYear,
+    tradingDaysPerYear: inputs.tradingDaysPerYear,
+  })
   if (!formulaHorizonSessions) return horizonReasonText(inputs.horizonReason)
   if (!hasFormulaBinding) return '方向、结构目标、成本锚和半衰期尚未形成同一周期绑定，默认挂单保持关闭。'
   if (!positive(inputs.iv)) return '缺少有效波动率口径，无法生成同周期 GetDelta 价格带。'
-  if (!positive(inputs.tradingDaysPerYear)) return '缺少市场年交易会话基准，无法把年化波动换算到公式周期。'
+  if (!annualBars) return '缺少市场年交易会话基准，无法把年化波动换算到公式周期。'
   if (!bands) return '当前公式参数无法生成有限 GetDelta 价格带，默认挂单保持关闭。'
   return '公式门禁尚未满足，默认挂单保持关闭。'
 }

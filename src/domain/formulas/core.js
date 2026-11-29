@@ -6,12 +6,14 @@ export {
   bachelierOption,
   blackScholes,
   getDeltaBandCurvature,
+  getDeltaBandCurvatureBleed,
   getDeltaBandSlope,
   getDeltaBandValue,
   getDeltaBands,
   invertDeltaBand,
   riskSurface,
 } from './options.js'
+export { resolveAnnualBars } from './deltaBandOperators.js'
 export { buildOptionPortfolio, optionLegsFromTemplate, normalizeOptionLegs } from './optionPortfolio.js'
 export {
   hedgedLpPortfolioCurve,
@@ -57,12 +59,14 @@ export {
   DEFAULT_DYNAMIC_HOLDING_PROFILES,
   deriveDrawdownFeatures,
   deriveDynamicHoldingState,
+  deriveFiniteQuantileHorizon,
   deriveRecoveryHorizon,
   deriveRunupFeatures,
   deriveShortHoldWindow,
   deriveStructuralHoldWindow,
 } from './shortHold.js'
 
+import { computePeriodVolatilityZ } from './recoveryHorizonAudit.js'
 import { inverseNormalCdf, normalCdf } from './probability.js'
 import { defineLegacyAliasContract } from './legacyAliases.js'
 
@@ -110,11 +114,24 @@ export function fundingRate({ perpTwap, spotTwap, hours }) {
   }
 }
 
-export function deviationScore({ costDistance, annualVol, formulaHorizonSessions = null, tradingDaysPerYear }) {
-  if (![costDistance, annualVol, formulaHorizonSessions, tradingDaysPerYear].every(Number.isFinite)) return null
-  if (annualVol <= 0 || formulaHorizonSessions <= 0 || tradingDaysPerYear <= 0) return null
-  const periodVol = annualVol * Math.sqrt(formulaHorizonSessions / tradingDaysPerYear)
-  const z = periodVol > 0 ? costDistance / periodVol : 0
+export function deviationScore({
+  costDistance,
+  annualVol,
+  formulaHorizonSessions = null,
+  horizonBars = null,
+  barsPerYear = null,
+  tradingDaysPerYear = null,
+} = {}) {
+  const resolvedHorizon = horizonBars !== undefined && horizonBars !== null ? horizonBars : formulaHorizonSessions
+  const volZ = computePeriodVolatilityZ({
+    costDistance,
+    annualVol,
+    horizonBars: resolvedHorizon,
+    barsPerYear,
+    tradingDaysPerYear,
+  })
+  if (!volZ) return null
+  const { annualBars, periodVol, zScore: z } = volZ
   const phi = normalCdf(Math.abs(z))
   const absoluteZPercentile = phi !== null ? Math.max(0.5, Math.min(1, phi)) : 0.5
   const deviationPercentile = Math.max(0, Math.min(1, 2 * absoluteZPercentile - 1))
@@ -125,7 +142,9 @@ export function deviationScore({ costDistance, annualVol, formulaHorizonSessions
     absoluteZPercentile,
     deviationPercentile,
     twoSidedTailProbability,
-    formulaHorizonSessions,
+    formulaHorizonSessions: resolvedHorizon,
+    horizonBars: resolvedHorizon,
+    barsPerYear: annualBars,
     inputSemantics: 'canonical-formula-horizon-sessions',
     probabilitySemantics: 'normal-reference-extremeness-not-mean-reversion-probability',
     regime: costDistance < 0 ? '折价' : costDistance > 0 ? '溢价' : '平价',
@@ -170,10 +189,12 @@ export function meanReversionHalfLife({ costDistanceSeries }) {
     arCoefficient,
     arDecayRatePerStep,
     halfLifeSessions,
+    halfLifeBars: halfLifeSessions,
     evidenceScale,
     halfLifeToEvidenceScale,
     speed,
     isMeanReverting,
+    isMonotonicDecay: decayMode === 'monotonic-decay',
     decayMode,
     sampleSize: valid.length,
     periodNote: `基于 ${valid.length} 个已闭合交易会话样本，半衰 ${halfLifeSessions !== null ? Math.round(halfLifeSessions) : '不可定义'} 个交易会话`,

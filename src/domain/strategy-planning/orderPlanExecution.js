@@ -1,9 +1,8 @@
 import { deriveRecoveryHorizon, resolveExitTargetReturn } from '../formulas/core.js'
+import { MAKER_LADDER_WEIGHTS, computeConstantRiskWeight, interpolateSqrtRungs } from './makerLadderRules.js'
 import { bindPositionHorizon } from './orderPlanHorizonBinding.js'
 import { ensureExecutableProfile } from './orderPlanProfile.js'
 import { fmt, pctFmt } from './orderPlanUtils.js'
-
-const LADDER_WEIGHTS = [0.2, 0.3, 0.5]
 
 export function buildPositionPlan(timing, bands, account, profile, market, executableInputs = {}) {
   const executableProfile = ensureExecutableProfile(profile, market)
@@ -41,7 +40,7 @@ export function buildPositionPlan(timing, bands, account, profile, market, execu
       rule: '失效线未位于入场方向的风险侧，模拟挂单保持关闭。',
     }
   }
-  const stopDistance = Math.max(directionalStopGap / market.markPrice, 0.001)
+  const stopDistance = directionalStopGap / market.markPrice
   const signalStrength = timing.signalStrength ?? 0
   const sizingCapital = Math.max(account.equity ?? account.capital ?? 0, 0)
   const riskBudgetPct =
@@ -50,7 +49,12 @@ export function buildPositionPlan(timing, bands, account, profile, market, execu
   const exposureCap =
     sizingCapital *
     (executableProfile.exposureMin + (executableProfile.exposureMax - executableProfile.exposureMin) * signalStrength)
-  const buyCap = Math.min(account.cash, exposureCap, riskBudget / stopDistance)
+  const constantRiskWeight = computeConstantRiskWeight({
+    riskBudget: riskBudgetPct,
+    entryPrice: market.markPrice,
+    stopPrice: timing.stop,
+  })
+  const buyCap = Math.min(account.cash, exposureCap, sizingCapital * constantRiskWeight)
   const sellCap = Math.min(account.base * market.markPrice, exposureCap)
   const maxNotional = timing.side === 'buy' ? buyCap : sellCap
   const addToPrice = timing.side === 'buy' ? (bands?.long.low ?? timing.stop) : (bands?.short.high ?? timing.stop)
@@ -99,20 +103,22 @@ export function buildPositionPlan(timing, bands, account, profile, market, execu
 
 export function buildExecutionPlan(position, bands, account, market) {
   if (!position?.side || position.maxNotional <= 0 || !bands) return emptyPlan()
-  const prices =
-    position.side === 'buy'
-      ? uniqueSorted([market.markPrice, (market.markPrice + position.addToPrice) / 2, position.addToPrice], 'desc')
-      : uniqueSorted([market.markPrice, (market.markPrice + position.addToPrice) / 2, position.addToPrice], 'asc')
-  const primaryOrders = prices
-    .map((price, index) =>
+  const rawRungs = interpolateSqrtRungs({
+    startPrice: market.markPrice,
+    endPrice: position.addToPrice,
+    weights: MAKER_LADDER_WEIGHTS,
+  })
+  const uniqueRungs = deduplicateRungs(rawRungs, position.side === 'buy' ? 'desc' : 'asc')
+  const primaryOrders = uniqueRungs
+    .map((rung, index) =>
       orderRow({
         side: position.side,
-        price,
+        price: rung.limitPrice,
         targetPrice: position.targetPrice,
         exitTargetReturn: position.exitTargetReturn,
         stopPrice: position.stopPrice,
         horizonBinding: position.horizonBinding,
-        notional: position.maxNotional * LADDER_WEIGHTS[index],
+        notional: position.maxNotional * rung.weight,
         role: orderRole(position.side, index),
         reason: position.rule,
       }),
@@ -242,9 +248,13 @@ function orderRole(side, index) {
   return side === 'sell' ? `模拟卖出 ${index + 1}` : `模拟买入 ${index + 1}`
 }
 
-function uniqueSorted(values, direction) {
-  const sorted = values
-    .filter((value) => Number.isFinite(value) && value > 0)
-    .sort((a, b) => (direction === 'desc' ? b - a : a - b))
-  return sorted.filter((value, index) => index === 0 || Math.abs(value - sorted[index - 1]) > 1e-9)
+function deduplicateRungs(rungs, direction) {
+  const sorted = rungs
+    .filter((rung) => Number.isFinite(rung.limitPrice) && rung.limitPrice > 0)
+    .sort((a, b) => (direction === 'desc' ? b.limitPrice - a.limitPrice : a.limitPrice - b.limitPrice))
+  const unique = sorted.filter(
+    (rung, index) => index === 0 || Math.abs(rung.limitPrice - sorted[index - 1].limitPrice) > 1e-9,
+  )
+  const weightSum = unique.reduce((sum, rung) => sum + rung.weight, 0)
+  return weightSum > 0 ? unique.map((rung) => ({ ...rung, weight: rung.weight / weightSum })) : []
 }

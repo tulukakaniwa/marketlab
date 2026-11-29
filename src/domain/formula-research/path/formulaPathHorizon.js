@@ -1,4 +1,4 @@
-import { deriveRecoveryHorizon, meanReversionHalfLife } from '../../formulas/core.js'
+import { deriveRecoveryHorizon, meanReversionHalfLife, resolveAnnualBars } from '../../formulas/core.js'
 
 /**
  * Resolve a research horizon from information available at `index` only.
@@ -7,11 +7,15 @@ import { deriveRecoveryHorizon, meanReversionHalfLife } from '../../formulas/cor
  * particular, user-entered holding-day and formula-horizon values cannot
  * override this prefix-derived path.
  */
-export function resolveFormulaPathHorizon({ rows, index, costPath, costDistancePath, tdpy } = {}) {
+export function resolveFormulaPathHorizon({ rows, index, costPath, costDistancePath, barsPerYear, tdpy } = {}) {
   if (!Array.isArray(rows) || !rows.length || !Array.isArray(costPath) || !Array.isArray(costDistancePath)) {
     return unavailablePrefix('missing-formula-path-prefix')
   }
 
+  const annualBars = resolveAnnualBars({ barsPerYear, tradingDaysPerYear: tdpy })
+  if (barsPerYear !== undefined && barsPerYear !== null && annualBars === null) {
+    return unavailablePrefix('invalid-bars-per-year')
+  }
   const pointIndex = resolvePointIndex(index, rows.length)
   const row = rows[pointIndex]
   const costPoint = costPath[pointIndex]
@@ -22,7 +26,7 @@ export function resolveFormulaPathHorizon({ rows, index, costPath, costDistanceP
   const targetSource = side === 'long' ? 'adaptive-cost-lower' : 'adaptive-cost-upper'
   const meanReversion = meanReversionHalfLife({
     costDistanceSeries: costDistancePath.slice(0, pointIndex + 1),
-    tradingDaysPerYear: tdpy,
+    tradingDaysPerYear: annualBars,
   })
   const monotonic = isPositiveMonotonicMeanReversion(meanReversion)
   const cycleStart = resolveCycleStart({ rows, costPath, pointIndex, costPoint, side, targetPrice, anchorPrice })

@@ -85,6 +85,35 @@ function parseIntervalMinutes(normalizedInterval) {
   return match[2] === 'h' ? amount * 60 : amount
 }
 
+export function resolveIntervalMinutes(interval) {
+  const normalized = normalizeInterval(interval)
+  if (!normalized || normalized === '1d') return null
+  return parseIntervalMinutes(normalized)
+}
+
+export function resolveAnnualBarsBasis(arg) {
+  if (typeof arg === 'number') {
+    const value = Number.isFinite(arg) && arg > 0 ? arg : null
+    return { barsPerYear: value, tradingDaysPerYear: value }
+  }
+  if (arg && typeof arg === 'object') {
+    const explicitBars =
+      arg.barsPerYear !== undefined && arg.barsPerYear !== null
+        ? Number.isFinite(arg.barsPerYear) && arg.barsPerYear > 0
+          ? arg.barsPerYear
+          : null
+        : undefined
+    const explicitTdpy =
+      Number.isFinite(arg.tradingDaysPerYear) && arg.tradingDaysPerYear > 0 ? arg.tradingDaysPerYear : null
+    const barsPerYear = explicitBars !== undefined ? explicitBars : explicitTdpy
+    return {
+      barsPerYear,
+      tradingDaysPerYear: explicitTdpy ?? barsPerYear,
+    }
+  }
+  return { barsPerYear: null, tradingDaysPerYear: null }
+}
+
 export function resolveBarsPerDay({ sample, market, symbol, basis, interval } = {}) {
   const normalizedInterval = normalizeInterval(interval ?? sample?.interval ?? sample?.timeframe)
   const hasExplicitBasis = typeof basis === 'string' && Object.hasOwn(MARKET_SESSION_MINUTES, basis)

@@ -3,12 +3,20 @@ import {
   deviationScore,
   deriveDrawdownFeatures,
   deriveDynamicHoldingState,
+  resolveAnnualBars,
 } from '../formulas/core.js'
 import { deriveRunupFeatures } from '../formulas/shortHoldHelpers.js'
 
 export const DYNAMIC_HOLDING_GATE_VERSION = 'dynamic-holding-candidate-v1'
 
-export function buildDynamicHoldingGate({ market, rows = [], formulaPoint, tradingDaysPerYear, profiles } = {}) {
+export function buildDynamicHoldingGate({
+  market,
+  rows = [],
+  formulaPoint,
+  barsPerYear,
+  tradingDaysPerYear,
+  profiles,
+} = {}) {
   const candidateProfiles = profiles ?? DEFAULT_DYNAMIC_HOLDING_PROFILES
   const formulaState = formulaPoint?.fieldStates?.formulaHorizonSessions
   const horizon = formulaPoint?.fieldStates?.formulaHorizonSessions?.context
@@ -17,11 +25,13 @@ export function buildDynamicHoldingGate({ market, rows = [], formulaPoint, tradi
   const halfLifeSessions = positive(horizon?.halfLifeSessions ?? horizon?.meanReversion?.halfLifeSessions)
   const cycleStartPrice = positive(horizon?.cycleStartPrice)
   const firstBandTarget = side === 'short' ? market?.costHigh : market?.costLow
+  const annualBars = resolveAnnualBars({ barsPerYear, tradingDaysPerYear })
   const deviation = deviationScore({
     costDistance: market?.costDistance,
     annualVol: market?.annualVol,
     formulaHorizonSessions,
-    tradingDaysPerYear: positive(tradingDaysPerYear),
+    barsPerYear: annualBars,
+    tradingDaysPerYear: annualBars,
   })
 
   if (![deviation?.z, halfLifeSessions, cycleStartPrice, market?.costAnchor, firstBandTarget].every(Number.isFinite)) {

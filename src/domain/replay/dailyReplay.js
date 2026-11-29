@@ -1,3 +1,4 @@
+import { resolveAnnualBars } from '../formulas/core.js'
 import { buildMarketStatePath, isPrefixCausalMarketStatePath } from '../market-data/cost.js'
 import { buildFormulaPath } from '../formula-research/path/formulaPath.js'
 import { buildDecisionGraph, resolveProfile, scaleProfileToMarket } from '../strategy-planning/orderPlan.js'
@@ -26,7 +27,10 @@ export {
 
 export function buildDailyReplay(rows, input, marketStates = null) {
   if (!Array.isArray(rows) || rows.length < 3) return emptyReplay()
-  const tdpy = positive(input?.tradingDaysPerYear)
+  const tdpy = resolveAnnualBars({
+    barsPerYear: input?.barsPerYear,
+    tradingDaysPerYear: input?.tradingDaysPerYear,
+  })
   if (tdpy === null) return { ...emptyReplay(), status: 'missing-trading-days-per-year' }
   const capital = Math.max(Number(input.capital) || 0, 0)
   const initialBaseNotional = Math.max(Number(input.baseNotional) || 0, 0)
@@ -237,11 +241,6 @@ function feeRate(input) {
   if (input?.replayFeeRate === null || input?.replayFeeRate === undefined || input?.replayFeeRate === '') return null
   const value = Number(input.replayFeeRate)
   return Number.isFinite(value) && value >= 0 ? value : null
-}
-
-function positive(value) {
-  const next = Number(value)
-  return Number.isFinite(next) && next > 0 ? next : null
 }
 
 function emptyCandidateAudit() {

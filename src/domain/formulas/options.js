@@ -1,8 +1,14 @@
 import { normalCdf, normalPdf } from './probability.js'
 import { defineLegacyAliasContract } from './legacyAliases.js'
-import { bachelierCarryOption, getDeltaBandCurvature, invertDeltaBand } from './deltaBandOperators.js'
+import {
+  bachelierCarryOption,
+  getDeltaBandCurvature,
+  getDeltaBandCurvatureBleed,
+  invertDeltaBand,
+  resolveAnnualBars,
+} from './deltaBandOperators.js'
 
-export { bachelierCarryOption, getDeltaBandCurvature, invertDeltaBand }
+export { bachelierCarryOption, getDeltaBandCurvature, getDeltaBandCurvatureBleed, invertDeltaBand }
 
 const OPTION_GREEK_LEGACY_CONTRACT = defineLegacyAliasContract({
   delta: 'optionDelta',
@@ -31,12 +37,24 @@ export const GET_DELTA_SOURCE = {
   status: 'implemented',
 }
 
-export function getDeltaBands({ entryPrice, formulaHorizonSessions, iv, deltaSlope, z = 1, tradingDaysPerYear }) {
+export function getDeltaBands({
+  entryPrice,
+  formulaHorizonSessions,
+  horizonBars,
+  iv,
+  deltaSlope,
+  z = 1,
+  barsPerYear,
+  tradingDaysPerYear,
+} = {}) {
   const d = deltaSlope
-  if (![entryPrice, formulaHorizonSessions, iv, d, z, tradingDaysPerYear].every(Number.isFinite)) return null
-  if (entryPrice <= 0 || formulaHorizonSessions <= 0 || iv <= 0 || z <= 0 || tradingDaysPerYear <= 0) return null
+  const resolvedHorizon = horizonBars !== undefined && horizonBars !== null ? horizonBars : formulaHorizonSessions
+  const annualBars = resolveAnnualBars({ barsPerYear, tradingDaysPerYear })
+  if (annualBars === null || ![entryPrice, resolvedHorizon, iv, d, z].every(Number.isFinite)) return null
+  if (entryPrice <= 0 || resolvedHorizon <= 0 || iv <= 0 || z <= 0) return null
 
-  const timeScale = Math.sqrt(formulaHorizonSessions / (tradingDaysPerYear * 2 * Math.PI))
+  const tau = resolvedHorizon / (annualBars * 2 * Math.PI)
+  const timeScale = Math.sqrt(tau)
   const wave = iv * timeScale
   if (!Number.isFinite(wave) || wave >= 1) return null
 
@@ -56,10 +74,14 @@ export function getDeltaBands({ entryPrice, formulaHorizonSessions, iv, deltaSlo
     cost: shortCost,
     low: shortCost * shortRatio,
   }
+  const barVol = iv / Math.sqrt(annualBars)
   const longCurvature = getDeltaBandCurvature({ price: entryPrice, cost: long.cost, ratio: longRatio })
+  const longBleed = getDeltaBandCurvatureBleed({ price: entryPrice, cost: long.cost, ratio: longRatio, barVol })
   const shortRemainingLongSlope = getDeltaBandSlope({ price: entryPrice, cost: short.cost, ratio: longRatio })
   const shortMirrorPayoff = getDeltaBandValue({ price: entryPrice, cost: short.cost, ratio: longRatio })
   const shortCurvature = getDeltaBandCurvature({ price: entryPrice, cost: short.cost, ratio: longRatio })
+  const shortBleed = getDeltaBandCurvatureBleed({ price: entryPrice, cost: short.cost, ratio: longRatio, barVol })
+  const resolvedTdpy = Number.isFinite(tradingDaysPerYear) && tradingDaysPerYear > 0 ? tradingDaysPerYear : annualBars
 
   return {
     sourceId: GET_DELTA_SOURCE.id,
@@ -67,11 +89,16 @@ export function getDeltaBands({ entryPrice, formulaHorizonSessions, iv, deltaSlo
     status: GET_DELTA_SOURCE.status,
     variables: {
       P: entryPrice,
-      T: formulaHorizonSessions,
+      T: resolvedHorizon,
+      horizonBars: resolvedHorizon,
       s: iv,
       d,
-      tradingDaysPerYear,
+      barsPerYear: annualBars,
+      tradingDaysPerYear: resolvedTdpy,
     },
+    tau,
+    barsPerYear: annualBars,
+    barVol,
     timeScale,
     wave,
     rT: rawRatio,
@@ -82,6 +109,8 @@ export function getDeltaBands({ entryPrice, formulaHorizonSessions, iv, deltaSlo
       payoffAtEntry: getDeltaBandValue({ price: entryPrice, cost: long.cost, ratio: longRatio }),
       curvatureAtEntry: longCurvature,
       dollarConvexityAtEntry: Number.isFinite(longCurvature) ? entryPrice * entryPrice * longCurvature : null,
+      curvatureBleedPerBar: longBleed?.bleedPerBar ?? null,
+      curvatureBleedRatePerBar: longBleed?.bleedRatePerBar ?? null,
     },
     short: {
       ...short,
@@ -91,6 +120,8 @@ export function getDeltaBands({ entryPrice, formulaHorizonSessions, iv, deltaSlo
       unhedgedMirrorValueAtEntry: shortMirrorPayoff,
       curvatureAtEntry: shortCurvature,
       dollarConvexityAtEntry: Number.isFinite(shortCurvature) ? entryPrice * entryPrice * shortCurvature : null,
+      curvatureBleedPerBar: shortBleed?.bleedPerBar ?? null,
+      curvatureBleedRatePerBar: shortBleed?.bleedRatePerBar ?? null,
     },
   }
 }
@@ -123,15 +154,16 @@ export function blackScholes({
   riskFreeRate = 0,
   dividendYield = 0,
   type = 'put',
+  barsPerYear,
   tradingDaysPerYear,
 }) {
-  const time = timeToExpirySessions / tradingDaysPerYear
+  const annualBars = resolveAnnualBars({ barsPerYear, tradingDaysPerYear })
   if (
-    ![entryPrice, strikePrice, timeToExpirySessions, iv, riskFreeRate, dividendYield, tradingDaysPerYear].every(
-      Number.isFinite,
-    )
+    annualBars === null ||
+    ![entryPrice, strikePrice, timeToExpirySessions, iv, riskFreeRate, dividendYield].every(Number.isFinite)
   )
     return null
+  const time = timeToExpirySessions / annualBars
   if (entryPrice <= 0 || strikePrice <= 0 || time <= 0 || iv <= 0) return null
 
   const sqrtT = Math.sqrt(time)
@@ -155,7 +187,7 @@ export function blackScholes({
   const rhoCall = (strikePrice * time * Math.exp(-riskFreeRate * time) * nd2) / 100
   const rhoPut = (-strikePrice * time * Math.exp(-riskFreeRate * time) * normalCdf(-d2)) / 100
   const optionThetaAnnual = isPut ? thetaAnnualPut : thetaAnnualCall
-  const optionThetaPerSession = optionThetaAnnual / tradingDaysPerYear
+  const optionThetaPerSession = optionThetaAnnual / annualBars
   const optionVegaPerPct = (entryPrice * Math.exp(-dividendYield * time) * normalPdf(d1) * sqrtT) / 100
   const optionRhoPerPct = isPut ? rhoPut : rhoCall
 
@@ -179,6 +211,7 @@ export function blackScholes({
     rho: optionRhoPerPct,
     ...OPTION_GREEK_LEGACY_CONTRACT,
     dividendYield,
+    barsPerYear: annualBars,
     touchProbabilityProxy: Math.min(0.999, Math.abs((isPut ? nd1 - 1 : nd1) * 2)),
     touchProbabilityStatus: 'delta-based-proxy-not-calibrated-hitting-probability',
   }
@@ -191,12 +224,13 @@ export function asianOption({
   iv,
   riskFreeRate = 0,
   type = 'put',
+  barsPerYear,
   tradingDaysPerYear,
 }) {
-  if (![entryPrice, strikePrice, timeToExpirySessions, iv, riskFreeRate, tradingDaysPerYear].every(Number.isFinite))
+  const annualBars = resolveAnnualBars({ barsPerYear, tradingDaysPerYear })
+  if (annualBars === null || ![entryPrice, strikePrice, timeToExpirySessions, iv, riskFreeRate].every(Number.isFinite))
     return null
-  if (entryPrice <= 0 || strikePrice <= 0 || timeToExpirySessions <= 0 || iv <= 0 || tradingDaysPerYear <= 0)
-    return null
+  if (entryPrice <= 0 || strikePrice <= 0 || timeToExpirySessions <= 0 || iv <= 0) return null
   const sigmaGeo = iv / Math.sqrt(3)
   const b = 0.5 * (riskFreeRate - (sigmaGeo * sigmaGeo) / 2)
   const option = blackScholes({
@@ -207,7 +241,8 @@ export function asianOption({
     riskFreeRate,
     dividendYield: riskFreeRate - b,
     type,
-    tradingDaysPerYear,
+    barsPerYear: annualBars,
+    tradingDaysPerYear: annualBars,
   })
   if (!option) return null
   return {
@@ -226,14 +261,17 @@ export function bachelierOption({
   normalVol,
   riskFreeRate = 0,
   type = 'put',
+  barsPerYear,
   tradingDaysPerYear,
 }) {
-  const time = timeToExpirySessions / tradingDaysPerYear
+  const annualBars = resolveAnnualBars({ barsPerYear, tradingDaysPerYear })
   if (
-    ![entryPrice, strikePrice, timeToExpirySessions, normalVol, riskFreeRate, tradingDaysPerYear].every(Number.isFinite)
+    annualBars === null ||
+    ![entryPrice, strikePrice, timeToExpirySessions, normalVol, riskFreeRate].every(Number.isFinite)
   )
     return null
-  if (timeToExpirySessions <= 0 || normalVol <= 0 || time <= 0 || tradingDaysPerYear <= 0) return null
+  const time = timeToExpirySessions / annualBars
+  if (timeToExpirySessions <= 0 || normalVol <= 0 || time <= 0) return null
   const std = normalVol * Math.sqrt(time)
   if (std <= 0) return null
   const d = (entryPrice - strikePrice) / std
@@ -262,6 +300,7 @@ export function bachelierOption({
     thetaDaily: null,
     ...BACHELIER_GREEK_LEGACY_CONTRACT,
     normalVol,
+    barsPerYear: annualBars,
     note: 'research-only: Bachelier normal-vol option approximation',
   }
 }
@@ -275,21 +314,16 @@ export function riskSurface({
   bandLow,
   bandHigh,
   steps = 40,
+  barsPerYear,
   tradingDaysPerYear,
 }) {
+  const annualBars = resolveAnnualBars({ barsPerYear, tradingDaysPerYear })
   if (
-    ![entryPrice, strikePrice, timeToExpirySessions, iv, bandLow, bandHigh, tradingDaysPerYear].every(Number.isFinite)
+    annualBars === null ||
+    ![entryPrice, strikePrice, timeToExpirySessions, iv, bandLow, bandHigh].every(Number.isFinite)
   )
     return null
-  if (
-    entryPrice <= 0 ||
-    timeToExpirySessions <= 0 ||
-    iv <= 0 ||
-    bandLow <= 0 ||
-    bandLow >= bandHigh ||
-    tradingDaysPerYear <= 0
-  )
-    return null
+  if (entryPrice <= 0 || timeToExpirySessions <= 0 || iv <= 0 || bandLow <= 0 || bandLow >= bandHigh) return null
   const points = []
   for (let i = 0; i <= steps; i += 1) {
     const price = bandLow + ((bandHigh - bandLow) * i) / steps
@@ -300,7 +334,8 @@ export function riskSurface({
       iv,
       riskFreeRate,
       type: 'call',
-      tradingDaysPerYear,
+      barsPerYear: annualBars,
+      tradingDaysPerYear: annualBars,
     })
     if (
       option &&
@@ -321,5 +356,5 @@ export function riskSurface({
       })
     }
   }
-  return { points, entryPrice, strikePrice, bandLow, bandHigh }
+  return { points, entryPrice, strikePrice, bandLow, bandHigh, barsPerYear: annualBars }
 }
