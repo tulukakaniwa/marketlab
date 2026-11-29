@@ -84,8 +84,37 @@ export function buildVelaResearchGroups(model, prefix) {
     })
 }
 
-export function buildVelaHostOutput({ rows, markers, costPath, overlays, priceScaleHints = [] }, prefix) {
+export function resolveBarDurationMs(rows = [], interval = null) {
+  if (interval !== undefined && interval !== null && String(interval).trim() !== '') {
+    const raw = String(interval).trim()
+    if (['1d', '1D', 'D', 'day', 'daily', '1日'].includes(raw)) return 86400000
+    const intraday = /^([1-9]\d*)(m|h)?$/.exec(raw)
+    if (intraday) return Number(intraday[1]) * (intraday[2] === 'h' ? 3600000 : 60000)
+  }
+  if (
+    Array.isArray(rows) &&
+    rows.length > 0 &&
+    rows.every((row) => typeof row?.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(row.date))
+  ) {
+    return 86400000
+  }
+  if (Array.isArray(rows) && rows.length >= 2) {
+    let minDelta = Infinity
+    for (let i = 1; i < rows.length; i += 1) {
+      const delta = toVelaTime(rows[i]?.date) - toVelaTime(rows[i - 1]?.date)
+      if (Number.isFinite(delta) && delta > 0 && delta < minDelta) minDelta = delta
+    }
+    if (Number.isFinite(minDelta) && minDelta < Infinity) return minDelta
+  }
+  return 86400000
+}
+
+export function buildVelaHostOutput(
+  { rows, markers, costPath, overlays, priceScaleHints = [], interval = null, timeframe = null },
+  prefix,
+) {
   const costByDate = new Map(costPath.map((point) => [point.date, point]))
+  const barDurationMs = resolveBarDurationMs(rows, timeframe ?? interval)
   const backgrounds = overlays.regime
     ? rows.flatMap((row, index) => {
         const cost = costByDate.get(row.date)
@@ -101,7 +130,7 @@ export function buildVelaHostOutput({ rows, markers, costPath, overlays, priceSc
             id: `${prefix}:regime:${index}`,
             paneId: '',
             from: toVelaTime(row.date),
-            to: rows[index + 1] ? toVelaTime(rows[index + 1].date) : toVelaTime(row.date) + 86400000,
+            to: rows[index + 1] ? toVelaTime(rows[index + 1].date) : toVelaTime(row.date) + barDurationMs,
             color,
           },
         ]

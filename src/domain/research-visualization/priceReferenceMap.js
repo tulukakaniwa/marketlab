@@ -1,4 +1,5 @@
 import { buildVolumePriceProfile } from './volumePriceProfile.js'
+import { isValidBarDate, parseBarDateMs } from '../market-data/barDate.js'
 
 export const PRICE_REFERENCE_MAP_LIMITS = Object.freeze({
   lookbackSessions: 60,
@@ -43,13 +44,14 @@ export function* iteratePriceReferenceMap({ rows, observationIndex = null } = {}
   if (!Number.isInteger(index) || index < 0 || index >= rows.length) {
     return emptyMap('invalid-data', 'invalid-observation-index')
   }
-  let lastOrderedDate = null
+  let lastOrderedMs = null
   let windowRows = []
   const path = []
   for (let position = 0; position <= index; position += 1) {
     const row = rows[position]
-    const reason = invalidReason(row, lastOrderedDate)
-    if (validDate(row?.date) && (lastOrderedDate === null || row.date > lastOrderedDate)) lastOrderedDate = row.date
+    const reason = invalidReason(row, lastOrderedMs)
+    const rowMs = parseBarDateMs(row?.date)
+    if (Number.isFinite(rowMs) && (lastOrderedMs === null || rowMs > lastOrderedMs)) lastOrderedMs = rowMs
     if (reason) {
       windowRows = []
       const point = pointMetadata(row, position, 'invalid-data', { reason })
@@ -144,9 +146,9 @@ function pointMetadata(row, index, status, extra = {}) {
   }
 }
 
-function invalidReason(row, lastOrderedDate) {
-  if (!validDate(row?.date)) return 'invalid-session-date'
-  if (lastOrderedDate !== null && row.date <= lastOrderedDate) return 'non-increasing-session-date'
+function invalidReason(row, lastOrderedMs) {
+  if (!isValidBarDate(row?.date)) return 'invalid-session-date'
+  if (lastOrderedMs !== null && parseBarDateMs(row.date) <= lastOrderedMs) return 'non-increasing-session-date'
   if (row.isClosed === false || row.closed === false) return 'unclosed-session'
   if (['open', 'high', 'low', 'close'].some((key) => !Number.isFinite(row[key]) || row[key] <= 0))
     return 'invalid-ohlc-price'
@@ -155,12 +157,6 @@ function invalidReason(row, lastOrderedDate) {
   }
   if (!Number.isFinite(row.volume) || row.volume < 0) return 'invalid-volume'
   return null
-}
-
-function validDate(value) {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
-  const timestamp = Date.parse(`${value}T00:00:00.000Z`)
-  return Number.isFinite(timestamp) && new Date(timestamp).toISOString().slice(0, 10) === value
 }
 
 function emptyMap(status, reason) {

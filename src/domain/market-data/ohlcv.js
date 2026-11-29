@@ -188,24 +188,23 @@ export const marketSamples = [
   },
 ]
 
-export function parseCsvText(text) {
+export function parseCsvText(text, options = {}) {
   const trimmed = String(text ?? '').trim()
   if (!trimmed) return []
   const firstLine = trimmed.split(/\r?\n/, 1)[0]
-  if (/^\d/.test(firstLine) && firstLine.split(',').length >= 6) return parseBinanceKlines(trimmed)
-  return parseOhlcv(csvParse(trimmed))
+  if (/^\d/.test(firstLine) && firstLine.split(',').length >= 6) return parseBinanceKlines(trimmed, options)
+  return parseOhlcv(csvParse(trimmed), options)
 }
 
-export function parseBinanceKlines(text) {
-  return String(text ?? '')
+export function parseBinanceKlines(text, options = {}) {
+  const parsed = String(text ?? '')
     .trim()
     .split(/\r?\n/)
     .map((line) => {
       const cols = line.split(',')
-      const rawTimestamp = Number(cols[0])
-      const timestamp = rawTimestamp > 9999999999999 ? Math.floor(rawTimestamp / 1000) : rawTimestamp
+      const timestamp = normalizeEpochMs(Number(cols[0]))
       return {
-        date: new Date(timestamp).toISOString().slice(0, 10),
+        date: Number.isFinite(timestamp) ? new Date(timestamp).toISOString().slice(0, 10) : '',
         timestamp,
         open: numberValue(cols[1]),
         high: numberValue(cols[2]),
@@ -216,12 +215,42 @@ export function parseBinanceKlines(text) {
     })
     .filter(isValidOhlcv)
     .sort((a, b) => a.timestamp - b.timestamp)
+  return formatSeriesDates(parsed, options, false)
 }
 
-export function parseOhlcv(rows) {
-  return rows
+export function normalizeBinanceKlines(klines, options = {}) {
+  if (!Array.isArray(klines)) return []
+  const byTimestamp = new Map()
+  for (const cols of klines) {
+    if (!Array.isArray(cols) || cols.length < 6) continue
+    const timestamp = normalizeEpochMs(Number(cols[0]))
+    const rawCloseTime = Number(cols[6])
+    const closeTime = Number.isFinite(rawCloseTime) ? normalizeEpochMs(rawCloseTime) : Number.NaN
+    const quoteVolume = numberValue(cols[7])
+    const row = {
+      date: Number.isFinite(timestamp) ? new Date(timestamp).toISOString().slice(0, 10) : '',
+      timestamp,
+      open: numberValue(cols[1]),
+      high: numberValue(cols[2]),
+      low: numberValue(cols[3]),
+      close: numberValue(cols[4]),
+      volume: numberValue(cols[5]),
+      ...(Number.isFinite(closeTime) && closeTime > timestamp ? { closeTime } : {}),
+      ...(Number.isFinite(quoteVolume) && quoteVolume >= 0 ? { amount: quoteVolume } : {}),
+    }
+    if (!isValidOhlcv(row)) continue
+    byTimestamp.set(timestamp, row)
+  }
+  const sorted = [...byTimestamp.values()].sort((a, b) => a.timestamp - b.timestamp)
+  return formatSeriesDates(sorted, options, false)
+}
+
+export function parseOhlcv(rows, options = {}) {
+  let hasExplicitTimeOfDay = false
+  const parsed = rows
     .map((row) => {
       const rawDate = pick(row, ['date', 'time', 'datetime', 'timestamp', 'Date', 'Time', 'Datetime'])
+      if (hasTimeOfDayToken(rawDate)) hasExplicitTimeOfDay = true
       const timestamp = parseTimestamp(rawDate)
       const amountKey = ['amount', 'Amount', '成交额'].find((key) => Object.hasOwn(row, key))
       return {
@@ -238,6 +267,7 @@ export function parseOhlcv(rows) {
     })
     .filter(isValidOhlcv)
     .sort((a, b) => a.timestamp - b.timestamp)
+  return formatSeriesDates(parsed, options, hasExplicitTimeOfDay)
 }
 
 /**
@@ -306,12 +336,54 @@ function numberValue(value) {
   return raw ? Number(raw) : Number.NaN
 }
 
+function normalizeEpochMs(numeric) {
+  if (!Number.isFinite(numeric)) return Number.NaN
+  if (numeric > 9999999999999) return Math.floor(numeric / 1000)
+  return numeric
+}
+
+function hasTimeOfDayToken(value) {
+  if (typeof value !== 'string') return false
+  const raw = value.trim()
+  return /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(raw)
+}
+
+function resolveIsIntraday(rows, options = {}, hasExplicitTimeOfDay = false) {
+  const rawInterval = options?.interval
+  if (rawInterval !== undefined && rawInterval !== null && String(rawInterval).trim() !== '') {
+    const normalized = String(rawInterval).trim()
+    if (['1d', '1D', 'D', 'day', 'daily', '1日'].includes(normalized)) return false
+    if (/^([1-9]\d*)(m|h)?$/i.test(normalized)) return true
+  }
+  if (!rows.length) return false
+  if (hasExplicitTimeOfDay) return true
+  if (rows.some((row) => ((row.timestamp % 86400000) + 86400000) % 86400000 !== 0)) return true
+  for (let i = 1; i < rows.length; i += 1) {
+    const delta = rows[i].timestamp - rows[i - 1].timestamp
+    if (delta > 0 && delta < 86400000) return true
+  }
+  return false
+}
+
+function formatSeriesDates(rows, options = {}, hasExplicitTimeOfDay = false) {
+  const isIntraday = resolveIsIntraday(rows, options, hasExplicitTimeOfDay)
+  return rows.map((row) => ({
+    ...row,
+    date: isIntraday ? new Date(row.timestamp).toISOString() : new Date(row.timestamp).toISOString().slice(0, 10),
+  }))
+}
+
 function parseTimestamp(value) {
   const raw = String(value ?? '').trim()
+  if (!raw) return Number.NaN
   const numeric = Number(raw)
   if (Number.isFinite(numeric)) {
+    if (numeric > 9999999999999) return Math.floor(numeric / 1000)
     if (numeric > 1000000000000) return numeric
     if (numeric > 1000000000) return numeric * 1000
+  }
+  if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?$/.test(raw)) {
+    return Date.parse(`${raw.replace(' ', 'T')}Z`)
   }
   return new Date(raw).getTime()
 }

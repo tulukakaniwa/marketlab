@@ -280,4 +280,26 @@ describe('statistical regression center', () => {
     expect(buildStatisticalCenterSnapshot({ rows: [] }).value).toBeNull()
     expect(buildStatisticalCenterSnapshot({ rows, observationIndex: 80 }).reason).toBe('invalid-observation-index')
   })
+
+  it('accepts intraday UTC ISO bar dates and full-token availableAt proofs while rejecting invalid ISO dates', () => {
+    const startMs = Date.UTC(2026, 9, 23, 0, 0)
+    const intraday = observations('stationary', { length: 120 }).map((row, i) => {
+      const dateIso = new Date(startMs + i * 900_000).toISOString()
+      return {
+        date: dateIso,
+        availableAt: `${dateIso}:close`,
+        close: row.close,
+      }
+    })
+    const snap = buildStatisticalCenterSnapshot({ rows: intraday })
+    expect(snap.status).toBe('ready')
+    expect(snap.availableAt).toBe(`${intraday.at(-1).date}:close`)
+
+    const badDate = buildStatisticalCenterSnapshot({
+      rows: [{ date: '2025-02-30T12:00:00.000Z', close: 100 }],
+      lookback: 24,
+      minObservations: 20,
+    })
+    expect(badDate).toMatchObject({ status: 'invalid-data', reason: 'invalid-session-date' })
+  })
 })

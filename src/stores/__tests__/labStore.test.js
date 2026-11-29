@@ -213,4 +213,45 @@ describe('useLabStore（v3 重写后契约）', () => {
     lab.resetRightPanelW()
     expect(lab.rightPanelW).toBe(240)
   })
+
+  it('scales effectiveBarsPerYear and GetDelta/formulaPath on intraday crypto while keeping effectiveTdpy compatible', async () => {
+    const lab = useLabStore()
+    const startMs = Date.UTC(2026, 9, 23, 0, 0)
+    const csv1h = [
+      'date,open,high,low,close,volume',
+      ...Array.from({ length: 48 }, (_, i) => {
+        const dt = new Date(startMs + i * 3_600_000).toISOString()
+        const close = 0.25 + Math.sin(i / 4) * 0.015
+        return `${dt},${close},${close + 0.004},${close - 0.004},${close},10000`
+      }),
+    ].join('\n')
+
+    lab.importText(csv1h, 'DOGE-1h')
+    await new Promise((r) => setTimeout(r, 20))
+    lab.source = {
+      ...lab.source,
+      id: 'crypto-DOGEUSDT-1h',
+      symbol: 'DOGEUSDT',
+      market: '加密',
+      interval: '1h',
+    }
+    await new Promise((r) => setTimeout(r, 20))
+
+    expect(lab.effectiveTdpy).toBe(365)
+    expect(lab.activeInterval).toBe('1h')
+    expect(lab.effectiveBarsPerYear).toBe(8760)
+    expect(lab.market.tradingDaysPerYear).toBe(8760)
+    expect(lab.formulaPath.at(-1)?.date).toBe(lab.rows.at(-1).date)
+
+    lab.setCursorIndex(lab.rows.length - 1)
+    expect(lab.input.entryPrice).toBeGreaterThan(0)
+    expect(lab.input.entryPrice).toBe(Number(lab.market.markPrice.toFixed(6)))
+
+    // Observation date lookup supports ISO timestamps and clamps past-end dates to tail
+    const targetIso = lab.rows[20].date
+    lab.setObservationDate(targetIso)
+    expect(lab.cursor).toBe(20)
+    lab.setObservationDate('2099-01-01T00:00:00.000Z')
+    expect(lab.cursor).toBe(lab.rows.length - 1)
+  })
 })

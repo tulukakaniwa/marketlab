@@ -377,4 +377,29 @@ describe('conditional structural and fundamental models', () => {
     expect(extreme.value).toBeNull()
     expect(extreme.status).toBe('invalid-input')
   })
+
+  it('supports intraday UTC ISO bars and full-token availableAt proofs while rejecting invalid calendar ISO dates', () => {
+    const startMs = Date.UTC(2026, 9, 23, 0, 0)
+    const intraday = Array.from({ length: 4 }, (_, i) => {
+      const date = new Date(startMs + i * 3_600_000).toISOString()
+      return {
+        date,
+        availableAt: `${date}:close`,
+        open: 100 + i,
+        high: 102 + i,
+        low: 99 + i,
+        close: 101 + i,
+        volume: 1000,
+      }
+    })
+    const res = queryEconomicCenters({ rows: intraday, units })
+    expect(res.formulas.vwapCost.status).toBe('ready')
+    expect(res.availableAt).toBe(`${intraday.at(-1).date}:close`)
+
+    const invalid = queryEconomicCenters({
+      rows: [{ ...intraday[0], date: '2025-02-30T00:00:00.000Z', availableAt: undefined }],
+      units,
+    })
+    expect(invalid.formulas.vwapCost.status).toBe('invalid-input')
+  })
 })

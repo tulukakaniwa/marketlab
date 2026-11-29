@@ -37,6 +37,23 @@
 | `deviationScore`                | 公式周期 z、绝对偏离分位和双侧尾部质量；不输出未来回归概率                                  | descriptive reference |
 | `volConfidence`                 | IID 正态近似 `SE=sigma/sqrt(2n)` 与名义区间；显式标记为非稳健置信区间                       | implemented query     |
 
+## Time-Scale / Bar-Duration / Bar-Date Operators
+
+| Function / constant      | Formula / meaning                                                                                                                  | Status      |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| `inferTdpy`              | market-specific trading days per year (`crypto=365`, `us=252`, `hk=242`, `cn=242`) without guessing missing inputs                 | implemented |
+| `MARKET_SESSION_MINUTES` | actual daily trading minutes (`crypto=1440`, `us=390`, `hk=330`, `cn=240`)                                                         | implemented |
+| `INTRADAY_INTERVALS`     | canonical interval descriptors (`1m`, `5m`, `15m`, `1h`, `4h`, `1d`)                                                               | implemented |
+| `normalizeInterval`      | normalizes interval aliases (`1日`, `1D`, Vela minutes `1/5/15/60/240`, `<N>m`, `<N>h`)                                            | implemented |
+| `resolveBarsPerDay`      | exact `barsPerDay = sessionMinutesPerDay / intervalMinutes` for intraday (`1` for `1d`) plus `sessionCandlesPerDay`                | implemented |
+| `resolveBarsPerYear`     | exact `barsPerYear = tradingDaysPerYear * barsPerDay` (Crypto `1h=8760`, US `1h=1638`, US `4h=409.5`, HK `4h=332.75`, CN `4h=242`) | implemented |
+| `isDailyDateString`      | strict `YYYY-MM-DD` UTC calendar validator                                                                                         | implemented |
+| `isIsoDateTimeString`    | explicit-offset UTC ISO-8601 datetime validator (`Z` or `±HH:MM`)                                                                  | implemented |
+| `isValidBarDate`         | accepts daily `YYYY-MM-DD` or explicit-offset ISO datetime                                                                         | implemented |
+| `parseBarDateMs`         | converts `YYYY-MM-DD` or explicit-offset ISO datetime to UTC epoch milliseconds                                                    | implemented |
+| `parseAvailableAtToken`  | parses `<barDate>:close` availability proof without truncating intraday timestamps                                                 | implemented |
+| `normalizeBinanceKlines` | pure 12-tuple Binance kline normalizer preserving intraday UTC ISO `date`, `closeTime`, and `amount` (`quoteVolume`)               | implemented |
+
 ## Formula Path / Chart Curve Metadata
 
 | Export / field                                                                                               | Formula / meaning                                                 | Status        |

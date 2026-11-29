@@ -1,13 +1,16 @@
 import { defineStore } from 'pinia'
-import { computed, ref, watch } from 'vue'
+import { computed, watch } from 'vue'
 import { buildMarketStatePath } from '../domain/market-data/cost.js'
 import lpOnchainSnapshots from '../data/lp-onchain-snapshots.json'
 import { resolveLpOnchainSnapshot } from '../domain/market-data/lpOnchain.js'
+import { parseBarDateMs } from '../domain/market-data/barDate.js'
 import { marketSamples } from '../domain/market-data/ohlcv.js'
-import { inferTdpy } from '../domain/market-data/tdpy.js'
+import { inferTdpy, normalizeInterval, resolveBarsPerYear } from '../domain/market-data/tdpy.js'
 import { buildResearchSnapshot } from '../domain/formula-research/researchSnapshot.js'
 import { buildDecisionGraph } from '../domain/strategy-planning/orderPlan.js'
 import { useDataLoader } from '../composables/useDataLoader.js'
+import { useCryptoMarketFeed } from '../composables/useCryptoMarketFeed.js'
+import { useHoverPreview } from '../composables/useHoverPreview.js'
 import { useMarketState } from '../composables/useMarketState.js'
 import { useCausalModel } from '../composables/useCausalModel.js'
 import { usePriceReferenceMap } from '../composables/usePriceReferenceMap.js'
@@ -34,26 +37,36 @@ const LP_SCENARIO_FIELDS = new Set([
  *
  * 依赖图（线性，无循环）：
  *   planning.input
- *     → data (rows/cursor)
- *     → baseInput → marketState
+ *     → data (rows/cursor) + cryptoFeed
+ *     → baseInput (barsPerYear) → marketState
  *     → optional replayResearch
  *     → effectiveInput → planningGraph + researchGraph → executionBrief
- *
- * 对外 API 面向三栏工作台；回放只保留空查询模型，不参与默认计划。
  */
 export const useLabStore = defineStore('lab', () => {
-  // 1. 输入与 UI 状态
   const planning = usePlanning()
   const { input } = planning
 
-  // 2. 数据加载
-  const data = useDataLoader(input)
-  const { rows, cursor } = data
   const observationDates = persistedReactive('lab.observationDates.v1', {})
+  let cryptoFeed = null
+  const data = useDataLoader(
+    input,
+    () => {},
+    (appliedSource) => cryptoFeed?.syncStaticSource(appliedSource),
+  )
+  const { rows, cursor } = data
   const sourceKey = computed(() => data.source.value?.id ?? data.source.value?.symbol ?? data.source.value?.label ?? '')
   const observationDate = computed(() => (sourceKey.value ? (observationDates[sourceKey.value] ?? '') : ''))
 
-  // 3. tdpy：按品种自动 + 用户覆盖
+  cryptoFeed = useCryptoMarketFeed({
+    data,
+    getWasAtTail: () => rows.value.length > 0 && cursor.value >= rows.value.length - 1,
+    onTailPollApplied: (latestDate, nextSource) => {
+      const key = nextSource?.id ?? nextSource?.symbol ?? nextSource?.label ?? ''
+      if (key && latestDate) observationDates[key] = latestDate
+    },
+  })
+
+  // tdpy & barsPerYear：日线保持原值，日内按真实交易分钟数精确折算
   const inferredTdpyMeta = computed(() => inferTdpy(data.source.value))
   const tdpyOverrideKey = computed(
     () => data.source.value?.symbol ?? data.source.value?.id ?? data.source.value?.label ?? '',
@@ -72,23 +85,35 @@ export const useLabStore = defineStore('lab', () => {
     return inferredTdpyMeta.value
   })
   const effectiveTdpy = computed(() => tdpyMeta.value.value)
+  const activeInterval = computed(() => {
+    const explicit = data.source.value?.interval ?? data.source.value?.timeframe
+    const raw = explicit ?? (tdpyMeta.value.basis === 'crypto' ? cryptoFeed.interval.value : '1d')
+    return normalizeInterval(raw) ?? '1d'
+  })
+  const barsPerYearMeta = computed(() =>
+    resolveBarsPerYear({
+      sample: data.source.value,
+      interval: activeInterval.value,
+      tradingDaysPerYear: effectiveTdpy.value,
+    }),
+  )
+  const effectiveBarsPerYear = computed(() => barsPerYearMeta.value.barsPerYear)
 
-  // 4. baseInput：合并 tdpy；默认 profile 只来自用户手动选择。
   const baseInput = computed(() => ({
     ...input,
-    tradingDaysPerYear: effectiveTdpy.value,
+    tradingDaysPerYear: effectiveBarsPerYear.value,
+    barsPerYear: effectiveBarsPerYear.value,
+    interval: activeInterval.value,
     strategyProfile: input.strategyProfile,
   }))
 
-  // 5. 市场态只吃事实输入；不被回放或研究层反向污染。
   const marketState = useMarketState(rows, cursor, baseInput)
   const activeMarketStates = computed(() => marketState.marketStateActive.value)
-  const causalModel = useCausalModel(marketState.activeRows, effectiveTdpy, sourceKey)
+  const causalModel = useCausalModel(marketState.activeRows, effectiveBarsPerYear, sourceKey)
   const causalPath = computed(() => causalModel.snapshot.value?.chartPath ?? [])
   const marketCenters = useMarketCenters(marketState.activeRows, sourceKey)
   const centerPath = computed(() => marketCenters.snapshot.value?.chartPath ?? [])
 
-  // 6. ReplayAccount 是显式开启的旁路查询；只有 replayAutoProfile 打开才参与 profile 选择。
   const replayLayer = useReplay(marketState.activeRows, input, baseInput, activeMarketStates, planning.featureFlags)
 
   const dynamicHoldingGate = computed(() => {
@@ -97,7 +122,7 @@ export const useLabStore = defineStore('lab', () => {
       market: marketState.market.value,
       rows: marketState.activeRows.value,
       formulaPoint,
-      tradingDaysPerYear: effectiveTdpy.value,
+      tradingDaysPerYear: effectiveBarsPerYear.value,
     })
   })
 
@@ -118,8 +143,6 @@ export const useLabStore = defineStore('lab', () => {
     }
   })
 
-  // 7. 默认条件图 + 研究层快照并列组合。
-  //    StrategyPlanning 不直接依赖研究层，facade 只为 UI 组装查询模型。
   const planningGraph = computed(() =>
     buildDecisionGraph({
       market: marketState.market.value,
@@ -172,7 +195,7 @@ export const useLabStore = defineStore('lab', () => {
       costPath: marketState.costPath.value.slice(0, marketState.activeRows.value.length),
       formulaPath: marketState.formulaPath.value,
       marketStates: activeMarketStates.value,
-      tradingDaysPerYear: effectiveTdpy.value,
+      tradingDaysPerYear: effectiveBarsPerYear.value,
       feeRate: Number.isFinite(input.replayFeeRate) && input.replayFeeRate >= 0 ? input.replayFeeRate : 0.001,
     }),
   )
@@ -186,7 +209,6 @@ export const useLabStore = defineStore('lab', () => {
 
   const sourceLabel = computed(() => data.source.value?.label ?? '未载入')
 
-  // 加载新 rows 时按观察日期定位，不把观察日期之后的数据送入默认计划或回放。
   watch(rows, (next) => {
     if (!next.length) return
     const savedDate = observationDate.value
@@ -197,13 +219,13 @@ export const useLabStore = defineStore('lab', () => {
   function syncInputFromCursor() {
     const currentRows = rows.value.slice(0, cursor.value + 1)
     if (!currentRows.length) return
-    const tdpy = effectiveTdpy.value
-    const market = buildMarketStatePath(currentRows, tdpy).at(-1)
+    const market = buildMarketStatePath(currentRows, effectiveBarsPerYear.value).at(-1)
     if (!market) return
-    input.entryPrice = round(market.markPrice, 2)
+    const digits = priceDecimals(market.markPrice)
+    input.entryPrice = round(market.markPrice, digits)
     input.iv = round(market.annualVol, 4)
     input.ivSource = 'historical-realized-scenario'
-    input.strikePrice = round(market.markPrice * 1.05, 2)
+    input.strikePrice = round(market.markPrice * 1.05, digits)
     if (samePrice(input.perpTwap, market.markPrice) && samePrice(input.spotTwap, market.costAnchor)) {
       input.perpTwap = 0
       input.spotTwap = 0
@@ -232,14 +254,21 @@ export const useLabStore = defineStore('lab', () => {
 
   function useCursorCloseAsEntry() {
     const close = marketState.activeRows.value.at(-1)?.close
-    if (Number.isFinite(close) && close > 0) input.entryPrice = round(close, 2)
+    if (Number.isFinite(close) && close > 0) input.entryPrice = round(close, priceDecimals(close))
   }
 
   function selectSample(sample) {
     return data.loadSample(sample)
   }
 
-  // chartOverlays 在 store 顶层初始化一次（同一份在所有组件间共享）
+  function retryLast() {
+    const sample = data.error.value?.sample
+    if (sample?.id?.startsWith('crypto-') && sample?.symbol) {
+      return cryptoFeed.loadCryptoMarket({ symbol: sample.symbol, interval: sample.interval })
+    }
+    return data.retryLast()
+  }
+
   const chartOverlays = useChartOverlays()
   const priceReference = usePriceReferenceMap(
     marketState.activeRows,
@@ -252,66 +281,22 @@ export const useLabStore = defineStore('lab', () => {
     chartOverlays[key] = Boolean(value)
   }
 
-  // Explicit command boundary for research-only LP assumptions.  A child
-  // component may not mutate the persisted planning input directly.
   function setLpScenarioField(field, value) {
     if (!LP_SCENARIO_FIELDS.has(field)) return
     input[field] = field === 'lpScenarioEnabled' ? Boolean(value) : value
   }
 
-  // ── Hover 视图状态（独立于 cursor，仅用于指标面板预览）──
-  // cursor 是观察日期（计划锚点），hoverIndex 仅是鼠标当前所在的 bar，hover 不能改写计划。
-  const hoverIndex = ref(null)
-  function setHoverIndex(index) {
-    if (index === null || index === undefined) {
-      hoverIndex.value = null
-      return
-    }
-    const n = Number(index)
-    const len = rows.value.length
-    if (!Number.isFinite(n) || len === 0) {
-      hoverIndex.value = null
-      return
-    }
-    hoverIndex.value = Math.max(0, Math.min(len - 1, Math.round(n)))
-  }
-  // 切换品种 → 清空 hoverIndex，避免脏索引
-  watch(rows, () => {
-    hoverIndex.value = null
-  })
-
-  const isHovering = computed(() => hoverIndex.value !== null)
-  const hoverRow = computed(() => {
-    const idx = hoverIndex.value
-    if (idx === null) return null
-    return marketState.activeRows.value[idx] ?? null
-  })
-  const hoverPrevRow = computed(() => {
-    const idx = hoverIndex.value
-    if (idx === null || idx <= 0) return null
-    return marketState.activeRows.value[idx - 1] ?? null
-  })
-  const hoverDate = computed(() => hoverRow.value?.date ?? observationDate.value ?? '')
-  const hoverMarket = computed(() => {
-    const idx = hoverIndex.value
-    if (idx === null) return marketState.market.value
-    return marketState.marketStateActive.value[idx] ?? marketState.market.value
-  })
-  const hoverFormulaRow = computed(() => {
-    const idx = hoverIndex.value
-    if (idx === null) return marketState.formulaPath.value.at(-1) ?? null
-    const date = hoverRow.value?.date
-    if (!date) return null
-    const path = marketState.formulaPath.value
-    for (let pathIndex = path.length - 1; pathIndex >= 0; pathIndex -= 1) {
-      if (path[pathIndex]?.date === date) return path[pathIndex]
-    }
-    return null
+  const hover = useHoverPreview({
+    rows,
+    activeRows: marketState.activeRows,
+    market: marketState.market,
+    marketStateActive: marketState.marketStateActive,
+    formulaPath: marketState.formulaPath,
+    observationDate,
   })
 
   return {
     sourceKey,
-    // 数据层
     rows: data.rows,
     source: data.source,
     loading: data.loading,
@@ -326,13 +311,25 @@ export const useLabStore = defineStore('lab', () => {
     loadBtcHistory: data.loadBtcHistory,
     loadSample: data.loadSample,
     selectSample,
-    retryLast: data.retryLast,
+    retryLast,
     dismissError: data.dismissError,
     importText: data.importText,
     sourceLabel,
     marketSamples,
 
-    // tdpy 层（PR-1）
+    activeInterval,
+    barsPerYearMeta,
+    effectiveBarsPerYear,
+    cryptoFeedState: cryptoFeed.state,
+    cryptoPresets: cryptoFeed.presets,
+    cryptoAutoPoll: cryptoFeed.autoPoll,
+    cryptoPollMs: cryptoFeed.pollMs,
+    loadCryptoMarket: cryptoFeed.loadCryptoMarket,
+    setIntradayInterval: cryptoFeed.setIntradayInterval,
+    loadCustomCryptoPair: cryptoFeed.loadCustomCryptoPair,
+    refreshCryptoFeed: cryptoFeed.refreshCryptoFeed,
+    setCryptoAutoPoll: cryptoFeed.setAutoPoll,
+
     tdpyMeta,
     effectiveTdpy,
     tdpyOverrideKey,
@@ -345,7 +342,6 @@ export const useLabStore = defineStore('lab', () => {
     setLpScenarioField,
     tdpyOverride: planning.tdpyOverride,
 
-    // 市场态层
     activeRows: marketState.activeRows,
     market: marketState.market,
     costPath: marketState.costPath,
@@ -358,7 +354,6 @@ export const useLabStore = defineStore('lab', () => {
     setCenterInput: marketCenters.setInput,
     dynamicHoldingGate,
 
-    // 决策层
     input: planning.input,
     featureFlags: planning.featureFlags,
     baseInput,
@@ -380,7 +375,6 @@ export const useLabStore = defineStore('lab', () => {
     selectCapability: planning.selectCapability,
     selectFormula: planning.selectFormula,
 
-    // 三栏面板态 + 主图叠加（v3.1）+ 面板宽度（v3.2）
     leftPanelOpen: planning.leftPanelOpen,
     rightPanelOpen: planning.rightPanelOpen,
     activeLeftTab: planning.activeLeftTab,
@@ -395,32 +389,31 @@ export const useLabStore = defineStore('lab', () => {
     chartOverlays,
     setChartOverlay,
 
-    // 回放层：显式开关默认关闭；关闭时返回空模型。
     profileReplays: replayLayer.profileReplays,
     recommendedProfile: replayLayer.recommendedProfile,
     replay: replayLayer.replay,
 
-    // 杂项
     useCursorCloseAsEntry,
-
-    // Hover 视图状态（仅指标面板使用，不影响 cursor / 计划锚点）
-    hoverIndex,
-    setHoverIndex,
-    isHovering,
-    hoverRow,
-    hoverPrevRow,
-    hoverDate,
-    hoverMarket,
-    hoverFormulaRow,
+    ...hover,
   }
 })
+
+function priceDecimals(value) {
+  if (!Number.isFinite(value) || value <= 0) return 2
+  if (value >= 100) return 2
+  if (value >= 1) return 4
+  return 6
+}
 
 function round(value, digits) {
   return Number.isFinite(value) ? Number(value.toFixed(digits)) : 0
 }
 
 function samePrice(left, right) {
-  return Number.isFinite(left) && Number.isFinite(right) && Math.abs(left - round(right, 2)) < 0.005
+  if (!Number.isFinite(left) || !Number.isFinite(right)) return false
+  const digits = priceDecimals(right)
+  const tol = Math.pow(10, -digits) * 0.5
+  return Math.abs(left - round(right, digits)) < tol
 }
 
 function clampIndex(index, length) {
@@ -432,6 +425,15 @@ function clampIndex(index, length) {
 function findDateIndex(rows, date) {
   const exact = rows.findIndex((row) => row.date === date)
   if (exact >= 0) return exact
+  const targetMs = parseBarDateMs(date)
+  if (Number.isFinite(targetMs)) {
+    const exactMs = rows.findIndex((row) => parseBarDateMs(row.date) === targetMs)
+    if (exactMs >= 0) return exactMs
+    const nextMs = rows.findIndex((row) => parseBarDateMs(row.date) > targetMs)
+    if (nextMs === -1) return Math.max(0, rows.length - 1)
+    return nextMs === 0 ? 0 : nextMs - 1
+  }
   const next = rows.findIndex((row) => row.date > date)
-  return next <= 0 ? 0 : next - 1
+  if (next === -1) return Math.max(0, rows.length - 1)
+  return next === 0 ? 0 : next - 1
 }

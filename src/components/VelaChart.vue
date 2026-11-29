@@ -140,7 +140,7 @@ watch(
   { deep: true },
 )
 watch(
-  () => [props.rows, props.drawingScope, props.source?.symbol],
+  () => [props.rows, props.drawingScope, props.source?.symbol, props.source?.interval, props.source?.timeframe],
   async () => {
     const generation = ++rowGeneration
     cursorIndex.value = null
@@ -167,6 +167,7 @@ async function sync() {
   if (!adapter || disposed) return
   await adapter.sync(model.value, {
     rows: props.rows,
+    interval: props.source?.timeframe ?? props.source?.interval ?? null,
     costPath: props.costPath,
     referenceMap: props.referenceMap,
     impactMap: props.impactMap,

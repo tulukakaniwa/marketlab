@@ -227,4 +227,23 @@ describe('causal rolling price reference map', () => {
     expect(point.nodes[0]).toMatchObject({ share: 1, intensity: 1, isPoc: true, side: 'at' })
     expect(point.nodes[0].price).toBeGreaterThan(0)
   })
+
+  it('accepts intraday UTC ISO bar dates and rejects invalid calendar ISO timestamps', () => {
+    const startMs = Date.UTC(2026, 9, 23, 0, 0)
+    const intraday = Array.from({ length: 10 }, (_, i) => ({
+      date: new Date(startMs + i * 900_000).toISOString(),
+      open: 100 + i,
+      high: 102 + i,
+      low: 99 + i,
+      close: 101 + i,
+      volume: 1000,
+    }))
+    const readyMap = buildPriceReferenceMap({ rows: intraday })
+    expect(readyMap.status).toBe('ready')
+    expect(readyMap.asOfDate).toBe(intraday.at(-1).date)
+
+    const bad = [...intraday.slice(0, 2), { ...intraday[2], date: '2025-02-30T12:00:00.000Z' }]
+    const invalidMap = buildPriceReferenceMap({ rows: bad })
+    expect(invalidMap.path[2]).toMatchObject({ status: 'invalid-data', reason: 'invalid-session-date' })
+  })
 })

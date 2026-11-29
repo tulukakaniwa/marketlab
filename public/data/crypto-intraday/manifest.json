@@ -1,0 +1,261 @@
+{
+  "version": 1,
+  "generatedAt": "2026-11-25T23:59:59.000Z",
+  "presets": [
+    "BTCUSDT",
+    "ETHUSDT",
+    "SOLUSDT",
+    "BNBUSDT",
+    "XRPUSDT",
+    "DOGEUSDT",
+    "ADAUSDT",
+    "AVAXUSDT",
+    "LINKUSDT",
+    "DOTUSDT",
+    "UNIUSDT",
+    "AAVEUSDT"
+  ],
+  "intervals": ["5m", "15m", "1h", "4h"],
+  "entries": {
+    "BTCUSDT:5m": {
+      "symbol": "BTCUSDT",
+      "interval": "5m",
+      "file": "BTCUSDT-5m.json",
+      "bars": 300,
+      "firstDate": "2026-11-24T23:00:00.000Z",
+      "lastDate": "2026-11-25T23:55:00.000Z"
+    },
+    "BTCUSDT:15m": {
+      "symbol": "BTCUSDT",
+      "interval": "15m",
+      "file": "BTCUSDT-15m.json",
+      "bars": 300,
+      "firstDate": "2026-11-22T21:00:00.000Z",
+      "lastDate": "2026-11-25T23:45:00.000Z"
+    },
+    "BTCUSDT:1h": {
+      "symbol": "BTCUSDT",
+      "interval": "1h",
+      "file": "BTCUSDT-1h.json",
+      "bars": 300,
+      "firstDate": "2026-11-13T12:00:00.000Z",
+      "lastDate": "2026-11-25T23:00:00.000Z"
+    },
+    "BTCUSDT:4h": {
+      "symbol": "BTCUSDT",
+      "interval": "4h",
+      "file": "BTCUSDT-4h.json",
+      "bars": 300,
+      "firstDate": "2026-10-07T00:00:00.000Z",
+      "lastDate": "2026-11-25T20:00:00.000Z"
+    },
+    "ETHUSDT:5m": {
+      "symbol": "ETHUSDT",
+      "interval": "5m",
+      "file": "ETHUSDT-5m.json",
+      "bars": 300,
+      "firstDate": "2026-11-24T23:00:00.000Z",
+      "lastDate": "2026-11-25T23:55:00.000Z"
+    },
+    "ETHUSDT:15m": {
+      "symbol": "ETHUSDT",
+      "interval": "15m",
+      "file": "ETHUSDT-15m.json",
+      "bars": 300,
+      "firstDate": "2026-11-22T21:00:00.000Z",
+      "lastDate": "2026-11-25T23:45:00.000Z"
+    },
+    "ETHUSDT:1h": {
+      "symbol": "ETHUSDT",
+      "interval": "1h",
+      "file": "ETHUSDT-1h.json",
+      "bars": 300,
+      "firstDate": "2026-11-13T12:00:00.000Z",
+      "lastDate": "2026-11-25T23:00:00.000Z"
+    },
+    "ETHUSDT:4h": {
+      "symbol": "ETHUSDT",
+      "interval": "4h",
+      "file": "ETHUSDT-4h.json",
+      "bars": 300,
+      "firstDate": "2026-10-07T00:00:00.000Z",
+      "lastDate": "2026-11-25T20:00:00.000Z"
+    },
+    "SOLUSDT:5m": {
+      "symbol": "SOLUSDT",
+      "interval": "5m",
+      "file": "SOLUSDT-5m.json",
+      "bars": 300,
+      "firstDate": "2026-11-24T23:00:00.000Z",
+      "lastDate": "2026-11-25T23:55:00.000Z"
+    },
+    "SOLUSDT:15m": {
+      "symbol": "SOLUSDT",
+      "interval": "15m",
+      "file": "SOLUSDT-15m.json",
+      "bars": 300,
+      "firstDate": "2026-11-22T21:00:00.000Z",
+      "lastDate": "2026-11-25T23:45:00.000Z"
+    },
+    "SOLUSDT:1h": {
+      "symbol": "SOLUSDT",
+      "interval": "1h",
+      "file": "SOLUSDT-1h.json",
+      "bars": 300,
+      "firstDate": "2026-11-13T12:00:00.000Z",
+      "lastDate": "2026-11-25T23:00:00.000Z"
+    },
+    "SOLUSDT:4h": {
+      "symbol": "SOLUSDT",
+      "interval": "4h",
+      "file": "SOLUSDT-4h.json",
+      "bars": 300,
+      "firstDate": "2026-10-07T00:00:00.000Z",
+      "lastDate": "2026-11-25T20:00:00.000Z"
+    },
+    "BNBUSDT:15m": {
+      "symbol": "BNBUSDT",
+      "interval": "15m",
+      "file": "BNBUSDT-15m.json",
+      "bars": 300,
+      "firstDate": "2026-11-22T21:00:00.000Z",
+      "lastDate": "2026-11-25T23:45:00.000Z"
+    },
+    "BNBUSDT:1h": {
+      "symbol": "BNBUSDT",
+      "interval": "1h",
+      "file": "BNBUSDT-1h.json",
+      "bars": 300,
+      "firstDate": "2026-11-13T12:00:00.000Z",
+      "lastDate": "2026-11-25T23:00:00.000Z"
+    },
+    "XRPUSDT:15m": {
+      "symbol": "XRPUSDT",
+      "interval": "15m",
+      "file": "XRPUSDT-15m.json",
+      "bars": 300,
+      "firstDate": "2026-11-22T21:00:00.000Z",
+      "lastDate": "2026-11-25T23:45:00.000Z"
+    },
+    "XRPUSDT:1h": {
+      "symbol": "XRPUSDT",
+      "interval": "1h",
+      "file": "XRPUSDT-1h.json",
+      "bars": 300,
+      "firstDate": "2026-11-13T12:00:00.000Z",
+      "lastDate": "2026-11-25T23:00:00.000Z"
+    },
+    "DOGEUSDT:15m": {
+      "symbol": "DOGEUSDT",
+      "interval": "15m",
+      "file": "DOGEUSDT-15m.json",
+      "bars": 300,
+      "firstDate": "2026-11-22T21:00:00.000Z",
+      "lastDate": "2026-11-25T23:45:00.000Z"
+    },
+    "DOGEUSDT:1h": {
+      "symbol": "DOGEUSDT",
+      "interval": "1h",
+      "file": "DOGEUSDT-1h.json",
+      "bars": 300,
+      "firstDate": "2026-11-13T12:00:00.000Z",
+      "lastDate": "2026-11-25T23:00:00.000Z"
+    },
+    "ADAUSDT:15m": {
+      "symbol": "ADAUSDT",
+      "interval": "15m",
+      "file": "ADAUSDT-15m.json",
+      "bars": 300,
+      "firstDate": "2026-11-22T21:00:00.000Z",
+      "lastDate": "2026-11-25T23:45:00.000Z"
+    },
+    "ADAUSDT:1h": {
+      "symbol": "ADAUSDT",
+      "interval": "1h",
+      "file": "ADAUSDT-1h.json",
+      "bars": 300,
+      "firstDate": "2026-11-13T12:00:00.000Z",
+      "lastDate": "2026-11-25T23:00:00.000Z"
+    },
+    "AVAXUSDT:15m": {
+      "symbol": "AVAXUSDT",
+      "interval": "15m",
+      "file": "AVAXUSDT-15m.json",
+      "bars": 300,
+      "firstDate": "2026-11-22T21:00:00.000Z",
+      "lastDate": "2026-11-25T23:45:00.000Z"
+    },
+    "AVAXUSDT:1h": {
+      "symbol": "AVAXUSDT",
+      "interval": "1h",
+      "file": "AVAXUSDT-1h.json",
+      "bars": 300,
+      "firstDate": "2026-11-13T12:00:00.000Z",
+      "lastDate": "2026-11-25T23:00:00.000Z"
+    },
+    "LINKUSDT:15m": {
+      "symbol": "LINKUSDT",
+      "interval": "15m",
+      "file": "LINKUSDT-15m.json",
+      "bars": 300,
+      "firstDate": "2026-11-22T21:00:00.000Z",
+      "lastDate": "2026-11-25T23:45:00.000Z"
+    },
+    "LINKUSDT:1h": {
+      "symbol": "LINKUSDT",
+      "interval": "1h",
+      "file": "LINKUSDT-1h.json",
+      "bars": 300,
+      "firstDate": "2026-11-13T12:00:00.000Z",
+      "lastDate": "2026-11-25T23:00:00.000Z"
+    },
+    "DOTUSDT:15m": {
+      "symbol": "DOTUSDT",
+      "interval": "15m",
+      "file": "DOTUSDT-15m.json",
+      "bars": 300,
+      "firstDate": "2026-11-22T21:00:00.000Z",
+      "lastDate": "2026-11-25T23:45:00.000Z"
+    },
+    "DOTUSDT:1h": {
+      "symbol": "DOTUSDT",
+      "interval": "1h",
+      "file": "DOTUSDT-1h.json",
+      "bars": 300,
+      "firstDate": "2026-11-13T12:00:00.000Z",
+      "lastDate": "2026-11-25T23:00:00.000Z"
+    },
+    "UNIUSDT:15m": {
+      "symbol": "UNIUSDT",
+      "interval": "15m",
+      "file": "UNIUSDT-15m.json",
+      "bars": 300,
+      "firstDate": "2026-11-22T21:00:00.000Z",
+      "lastDate": "2026-11-25T23:45:00.000Z"
+    },
+    "UNIUSDT:1h": {
+      "symbol": "UNIUSDT",
+      "interval": "1h",
+      "file": "UNIUSDT-1h.json",
+      "bars": 300,
+      "firstDate": "2026-11-13T12:00:00.000Z",
+      "lastDate": "2026-11-25T23:00:00.000Z"
+    },
+    "AAVEUSDT:15m": {
+      "symbol": "AAVEUSDT",
+      "interval": "15m",
+      "file": "AAVEUSDT-15m.json",
+      "bars": 300,
+      "firstDate": "2026-11-22T21:00:00.000Z",
+      "lastDate": "2026-11-25T23:45:00.000Z"
+    },
+    "AAVEUSDT:1h": {
+      "symbol": "AAVEUSDT",
+      "interval": "1h",
+      "file": "AAVEUSDT-1h.json",
+      "bars": 300,
+      "firstDate": "2026-11-13T12:00:00.000Z",
+      "lastDate": "2026-11-25T23:00:00.000Z"
+    }
+  }
+}

@@ -13,7 +13,7 @@ import { btcHistorySource, parseCsvText } from '../domain/market-data/ohlcv.js'
  *
  * 失败后保留 lastFailedSample，调用 retryLast() 可重试
  */
-export function useDataLoader(input, resetCachesOnApply = () => {}) {
+export function useDataLoader(input, resetCachesOnApply = () => {}, onStaticApplied = () => {}) {
   const rows = ref([])
   const source = ref(null)
   const loading = ref(false)
@@ -36,7 +36,7 @@ export function useDataLoader(input, resetCachesOnApply = () => {}) {
       const text = await loadSampleText(sample)
       let nextRows
       try {
-        nextRows = parseCsvText(text)
+        nextRows = parseCsvText(text, { interval: sample?.interval ?? sample?.timeframe })
       } catch (parseErr) {
         throw kindError('parse', `CSV 解析失败：${parseErr.message || '格式异常'}`)
       }
@@ -45,6 +45,7 @@ export function useDataLoader(input, resetCachesOnApply = () => {}) {
       }
       if (ticket === loadTicket) {
         applyRows(nextRows, sample)
+        onStaticApplied(source.value)
         lastFailedSample.value = null
       }
     } catch (caught) {
@@ -81,6 +82,7 @@ export function useDataLoader(input, resetCachesOnApply = () => {}) {
         return
       }
       applyRows(next, { label, source: '用户导入' })
+      onStaticApplied(source.value)
       error.value = null
     } catch (caught) {
       error.value = {
@@ -102,8 +104,18 @@ export function useDataLoader(input, resetCachesOnApply = () => {}) {
   }
 
   return {
-    rows, source, loading, loadingSampleId, error, cursor,
-    loadBtcHistory, loadSample, retryLast, dismissError, importText, applyRows,
+    rows,
+    source,
+    loading,
+    loadingSampleId,
+    error,
+    cursor,
+    loadBtcHistory,
+    loadSample,
+    retryLast,
+    dismissError,
+    importText,
+    applyRows,
   }
 }
 

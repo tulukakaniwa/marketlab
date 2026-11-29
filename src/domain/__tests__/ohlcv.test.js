@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { assessOhlcvQuality, parseCsvText } from '../market-data/ohlcv.js'
+import { assessOhlcvQuality, normalizeBinanceKlines, parseCsvText } from '../market-data/ohlcv.js'
 
 function candle(index, { flatBody = false, ranged = true } = {}) {
   const open = 100 + index
@@ -71,5 +71,61 @@ describe('assessOhlcvQuality', () => {
     }
     const rows = parseCsvText('Date,Open,High,Low,Close,Volume\n2026-01-02,10,12,9,11,100')
     expect(Object.hasOwn(rows[0], 'amount')).toBe(false)
+  })
+
+  it('preserves full UTC ISO timestamps including 00:00:00.000Z for intraday series while keeping 1d daily YYYY-MM-DD', () => {
+    const t0 = Date.UTC(2026, 9, 23, 0, 0, 0)
+    const t1 = Date.UTC(2026, 9, 23, 1, 0, 0)
+    const t2 = Date.UTC(2026, 9, 23, 2, 0, 0)
+    const klinesCsv = [`${t0},100,102,99,101,50`, `${t1},101,103,100,102,60`, `${t2},102,104,101,103,70`].join('\n')
+
+    const autoDetected = parseCsvText(klinesCsv)
+    expect(autoDetected.map((r) => r.date)).toEqual([
+      '2026-10-23T00:00:00.000Z',
+      '2026-10-23T01:00:00.000Z',
+      '2026-10-23T02:00:00.000Z',
+    ])
+
+    const explicit1h = parseCsvText(`${t0},100,102,99,101,50`, { interval: '1h' })
+    expect(explicit1h[0].date).toBe('2026-10-23T00:00:00.000Z')
+
+    const dailyCsv = [`${Date.UTC(2026, 9, 21)},100,102,99,101,50`, `${Date.UTC(2026, 9, 22)},101,103,100,102,60`].join(
+      '\n',
+    )
+    expect(parseCsvText(dailyCsv).map((r) => r.date)).toEqual(['2026-10-21', '2026-10-22'])
+    expect(parseCsvText(dailyCsv, { interval: '1d' }).map((r) => r.date)).toEqual(['2026-10-21', '2026-10-22'])
+  })
+
+  it('normalizes Binance kline tuples, microsecond epochs, space-separated UTC timestamps, and quality checks', () => {
+    const t0 = Date.UTC(2026, 9, 23, 0, 0, 0)
+    const rows = normalizeBinanceKlines(
+      [
+        [t0 * 1000, '100', '105', '99', '104', '12.5', (t0 + 900_000 - 1) * 1000, '1280.5'],
+        [t0 + 900_000, '104', '106', '103', '105', '15.0', t0 + 1_800_000 - 1, '1560.0'],
+      ],
+      { interval: '15m' },
+    )
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toMatchObject({
+      date: '2026-10-23T00:00:00.000Z',
+      timestamp: t0,
+      closeTime: t0 + 900_000 - 1,
+      amount: 1280.5,
+    })
+
+    const headered = parseCsvText(
+      [
+        'Date,Open,High,Low,Close,Volume',
+        '2026-10-23 00:00:00,100,102,99,101,50',
+        '2026-10-23 00:15:00,101,103,100,102,60',
+        `${t0 * 1000 + 1_800_000_000},102,104,101,103,70`,
+      ].join('\n'),
+    )
+    expect(headered.map((r) => r.date)).toEqual([
+      '2026-10-23T00:00:00.000Z',
+      '2026-10-23T00:15:00.000Z',
+      '2026-10-23T00:30:00.000Z',
+    ])
+    expect(assessOhlcvQuality(headered).duplicateRows).toBe(0)
   })
 })
