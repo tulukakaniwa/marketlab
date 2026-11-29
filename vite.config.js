@@ -3,25 +3,35 @@ import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { researchLiveDevGuard, researchLiveProxy } from './scripts/research-live-proxy.mjs'
 
-const RECOMMENDED_POOL_ROUTE = '/recommended-pool/'
-const RECOMMENDED_POOL_ENTRY = '/recommended-pool/index.html'
+const STATIC_DIR_ROUTES = new Map([
+  ['/recommended-pool', '/recommended-pool/index.html'],
+  ['/recommended-pool/', '/recommended-pool/index.html'],
+  ['/paper', '/paper/index.html'],
+  ['/paper/', '/paper/index.html'],
+])
 
-function recommendedPoolDevRoute() {
+function rewriteStaticDirMiddleware(request, _response, next) {
+  const url = new URL(request.url ?? '/', 'http://localhost')
+  const mapped = STATIC_DIR_ROUTES.get(url.pathname)
+  if (mapped) request.url = `${mapped}${url.search}`
+  next()
+}
+
+function staticSubpagesRoute() {
   return {
-    name: 'market-lab-recommended-pool-route',
+    name: 'market-lab-static-subpages-route',
     configureServer(server) {
-      server.middlewares.use((request, _response, next) => {
-        const pathname = new URL(request.url ?? '/', 'http://localhost').pathname
-        if (pathname === RECOMMENDED_POOL_ROUTE) request.url = RECOMMENDED_POOL_ENTRY
-        next()
-      })
+      server.middlewares.use(rewriteStaticDirMiddleware)
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(rewriteStaticDirMiddleware)
     },
   }
 }
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [recommendedPoolDevRoute(), researchLiveDevGuard(), vue()],
+  plugins: [staticSubpagesRoute(), researchLiveDevGuard(), vue()],
   server: {
     proxy: { '/api/research-live': researchLiveProxy },
     fs: {
