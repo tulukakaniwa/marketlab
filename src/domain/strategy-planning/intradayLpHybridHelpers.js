@@ -1,7 +1,8 @@
 import { estimateCumulativeFundingProxy } from '../formulas/core.js'
 import { uniswapV3Inventory } from '../formulas/lp.js'
-import { detectSqueezeBreakoutSignalAt } from './intradayStrategySignals.js'
-import { clampStopPrice, evaluateFeeBarrier } from './makerLadderExecution.js'
+import { getDeltaBands } from '../formulas/options.js'
+import { detectIntradayPinSniperSignalAt, detectSqueezeBreakoutSignalAt } from './intradayStrategySignals.js'
+import { clampStopPrice, evaluateFeeBarrier, openTrendAtOpen, resolveMakerLadderEntry } from './makerLadderExecution.js'
 
 const LP_ALLOCATION_WEIGHT = 0.55
 
@@ -202,6 +203,104 @@ export function buildActiveLpHybridSnapshot({ mode, lpPos, spotPos, rows, states
       trailMode: spotPos.trailMode,
       positionWeight: spotPos.positionWeight,
       unrealizedNetReturn: (lastClose / spotPos.entryPrice - 1 - spotPos.feeDrag) * spotPos.positionWeight,
+    }
+  }
+  return null
+}
+
+export function applyPendingHybridAction({ mode, pendingAction, row, index, feeRate, lpPos, spotPos }) {
+  if (mode === 'flat' && pendingAction && pendingAction.signalIndex === index - 1) {
+    let nextMode = mode
+    let nextLpPos = lpPos
+    let nextSpotPos = spotPos
+    if (pendingAction.kind === 'lp-carry') {
+      nextLpPos = openNeutralLp(pendingAction, row, index)
+      if (nextLpPos) nextMode = 'lp-range'
+    } else if (pendingAction.kind === 'breakout-trend') {
+      nextSpotPos = openTrendAtOpen(pendingAction.signal, row, index, feeRate)
+      if (nextSpotPos) nextMode = 'spot-trade'
+    } else if (pendingAction.kind === 'pin-sniper') {
+      nextSpotPos = resolveMakerLadderEntry({ signal: pendingAction.signal, row, index, feeRate })
+      if (nextSpotPos) nextMode = 'spot-trade'
+    }
+    return { mode: nextMode, lpPos: nextLpPos, spotPos: nextSpotPos, pendingAction: null }
+  }
+  if (pendingAction && pendingAction.signalIndex < index - 1) {
+    return { mode, lpPos, spotPos, pendingAction: null }
+  }
+  return { mode, lpPos, spotPos, pendingAction }
+}
+
+export function resolveHybridDeltaCorridor({ row, market, micro, annualBars }) {
+  const v24 = positive(micro?.utc24hVwap)
+  const v8 = positive(micro?.funding8hVwap)
+  const anchorMid = v24 && v8 ? 0.5 * (v24 + v8) : (v24 ?? v8 ?? market?.costAnchor ?? row.close)
+  const iv = positive(micro?.deseasonalizedVolatility) ?? positive(market?.annualVol) ?? 0.4
+  const bands = getDeltaBands({
+    entryPrice: anchorMid,
+    horizonBars: Math.max(4, market?.windowSpec?.cost ?? 8),
+    iv,
+    deltaSlope: 0.5,
+    barsPerYear: annualBars,
+  })
+  return {
+    iv,
+    bands,
+    deltaLow: bands?.long?.low ?? market?.costLow ?? row.close * 0.98,
+    deltaHigh: bands?.long?.high ?? market?.costHigh ?? row.close * 1.02,
+    expectedBarRange: positive(micro?.deseasonalizedAtr) ?? positive(market?.atr) ?? Math.max(0, row.high - row.low),
+  }
+}
+
+export function dispatchFlatHybridSignal({
+  lpState,
+  index,
+  rows,
+  states,
+  formulaPath,
+  microPath,
+  slotQuantiles,
+  annualBars,
+  feeRate,
+  deltaLow,
+  deltaHigh,
+  market,
+  resonanceContext,
+}) {
+  if (lpState.mode === 'breakout-trend') {
+    const breakoutSig = buildTransitionBreakoutSignal({
+      index,
+      rows,
+      states,
+      resolvedFormulas: formulaPath,
+      microPath,
+      slotQuantiles,
+      annualBars,
+      feeRate,
+      deltaHigh,
+    })
+    return breakoutSig ? { kind: 'breakout-trend', signalIndex: index, signal: breakoutSig } : null
+  }
+  if (lpState.mode === 'pin-sniper') {
+    const pinSig = detectIntradayPinSniperSignalAt({
+      index,
+      rows,
+      states,
+      formulaPath,
+      microPath,
+      barsPerYear: annualBars,
+      feeRate,
+      resonanceContext,
+    })
+    return pinSig ? { kind: 'pin-sniper', signalIndex: index, signal: pinSig } : null
+  }
+  if (lpState.mode === 'lp-carry') {
+    return {
+      kind: 'lp-carry',
+      signalIndex: index,
+      deltaLow,
+      deltaHigh,
+      maxSessions: Math.max(8, market?.windowSpec?.cost ?? 12),
     }
   }
   return null

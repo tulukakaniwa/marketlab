@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { toVelaTime, toVelaTimeframe, toVelaBars, toVelaSeries, buildVelaHostOutput } from '../velaResearchAdapter.js'
+import {
+  resolveBarDurationMs,
+  toVelaTime,
+  toVelaTimeframe,
+  toVelaBars,
+  toVelaSeries,
+  buildVelaHostOutput,
+} from '../velaResearchAdapter.js'
 
 describe('Vela date and visual boundary', () => {
   it('aligns market dates and all existing drawing time formats without timezone drift', () => {
@@ -99,5 +106,8 @@ describe('Vela date and visual boundary', () => {
       'lab',
     )
     expect(explicitOut.backgrounds[0].to - explicitOut.backgrounds[0].from).toBe(300_000)
+    expect(toVelaTimeframe('15M')).toBe('15')
+    expect(toVelaTimeframe('1H')).toBe('60')
+    expect(resolveBarDurationMs([], '4H')).toBe(14_400_000)
   })
 })

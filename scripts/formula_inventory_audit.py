@@ -55,6 +55,7 @@ SOURCE_FILES = [
     "src/domain/strategy-planning/formulaStrategy.js",
     "src/domain/replay/dailyReplay.js",
     "src/domain/formula-research/researchSnapshot.js",
+    "src/domain/research-visualization/intradayChartOverlays.js",
     "src/domain/research-visualization/liquidityRackModel.js",
     "src/domain/workbench/traderChecklist.js",
     "research/latent-liquidity-lab/src/adaptiveMarketState.js",

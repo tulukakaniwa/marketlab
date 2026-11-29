@@ -2,7 +2,9 @@
 import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
 import { Moon, Sun, Menu, List, MoreHorizontal, RotateCcw, ChevronDown } from 'lucide-vue-next'
 import { useBreakpoint } from '../composables/useBreakpoint.js'
+import { priceDecimals } from '../composables/useLabCursor.js'
 import ProfileChip from './ProfileChip.vue'
+import TopBarCryptoControls from './TopBarCryptoControls.vue'
 
 const { isCompact } = useBreakpoint()
 
@@ -34,6 +36,13 @@ const props = defineProps({
   profileList: { type: Array, required: true },
   recommendedId: { type: String, default: 'balanced' },
   theme: { type: String, default: 'light' },
+  activeInterval: { type: String, default: '15m' },
+  cryptoPresets: { type: Array, default: () => [] },
+  cryptoFeedState: { type: Object, default: () => ({}) },
+  utcSession: { type: Object, default: null },
+  cryptoAutoPoll: { type: Boolean, default: false },
+  cryptoPollMs: { type: Number, default: 15000 },
+  loading: { type: Boolean, default: false },
 })
 
 const emit = defineEmits([
@@ -48,43 +57,41 @@ const emit = defineEmits([
   'open-portfolio-rotation',
   'open-eth-replay',
   'open-recommended-pool',
+  'set-interval',
+  'load-crypto-pair',
+  'refresh-crypto',
+  'toggle-crypto-poll',
+  'set-crypto-poll-ms',
 ])
 
 function openImpactResearch() {
   emit('open-market-impact')
   closeOverflow()
 }
-
 function openPortfolioRotation() {
   emit('open-portfolio-rotation')
   closeOverflow()
 }
-
 function openEthReplay() {
   emit('open-eth-replay')
   closeOverflow()
 }
-
 function openRecommendedPool() {
   emit('open-recommended-pool')
   closeOverflow()
 }
-
 function toggleThemeFromOverflow() {
   emit('toggle-theme')
   closeOverflow()
 }
-
 function resetFromOverflow() {
   emit('reset')
   closeOverflow()
 }
-
 function setProfileFromOverflow(profileId) {
   emit('set-profile', profileId)
   closeOverflow()
 }
-
 function toggleAutoProfileFromOverflow() {
   emit('set-auto-profile', !props.autoProfile)
   closeOverflow()
@@ -102,7 +109,12 @@ const dailyChange = computed(() => {
 const recommendation = computed(() => props.decision?.state || null)
 
 function money(v) {
-  return Number.isFinite(v) ? new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 }).format(v) : '—'
+  if (!Number.isFinite(v)) return '—'
+  const digits = priceDecimals(v)
+  return new Intl.NumberFormat('zh-CN', {
+    maximumFractionDigits: digits,
+    minimumFractionDigits: v < 1 ? Math.min(digits, 4) : 0,
+  }).format(v)
 }
 function pctSign(v) {
   if (!Number.isFinite(v)) return '—'
@@ -162,6 +174,23 @@ function pctSign(v) {
           <em title="偏离度（非胜率）">偏离 {{ Math.round(extremeness * 100) }}%</em>
         </div>
       </div>
+
+      <TopBarCryptoControls
+        v-if="!researchOnly"
+        :active-interval="activeInterval"
+        :presets="cryptoPresets"
+        :active-symbol="source?.symbol ?? ''"
+        :feed-state="cryptoFeedState"
+        :utc-session="utcSession"
+        :auto-poll="cryptoAutoPoll"
+        :poll-ms="cryptoPollMs"
+        :loading="loading"
+        @set-interval="(tf) => emit('set-interval', tf)"
+        @load-pair="(sym) => emit('load-crypto-pair', sym)"
+        @refresh="emit('refresh-crypto')"
+        @toggle-auto-poll="emit('toggle-crypto-poll')"
+        @set-poll-ms="(ms) => emit('set-crypto-poll-ms', ms)"
+      />
     </div>
 
     <div class="tb-actions tb-desktop-only">

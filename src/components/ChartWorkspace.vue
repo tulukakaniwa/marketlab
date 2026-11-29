@@ -4,6 +4,7 @@ import { useChartWorkspace } from '../composables/useChartWorkspace.js'
 
 const props = defineProps({
   rows: { type: Array, required: true },
+  allRows: { type: Array, default: null },
   source: { type: Object, default: null },
   costPath: { type: Array, required: true },
   formulaPath: { type: Array, required: true },
@@ -25,11 +26,15 @@ const props = defineProps({
   chartStrategy: { type: Object, default: null },
   chartStrategyId: { type: String, default: 'off' },
   chartStrategyCatalog: { type: Array, default: () => [] },
+  intradayOverlays: { type: Object, default: null },
+  intradayHud: { type: Object, default: null },
   theme: { type: String, default: 'light' },
 })
 
 const emit = defineEmits([
   'cursor-change',
+  'reanchor',
+  'use-latest',
   'param-change',
   'center-input-change',
   'set-overlay',
@@ -70,6 +75,8 @@ function handleLoading(value) {
       @param-change="(field, value) => emit('param-change', field, value)"
       @center-input-change="(command) => emit('center-input-change', command)"
       @cursor-change="(index) => emit('cursor-change', index)"
+      @reanchor="(index) => emit('reanchor', index)"
+      @use-latest="emit('use-latest')"
       @set-overlay="(key, value) => emit('set-overlay', key, value)"
       @set-chart-strategy="(id) => emit('set-chart-strategy', id)"
       @loading-change="handleLoading"

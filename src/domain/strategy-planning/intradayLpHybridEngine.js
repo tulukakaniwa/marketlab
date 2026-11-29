@@ -1,25 +1,22 @@
 import { getDeltaBandCurvatureBleed, resolveAnnualBars } from '../formulas/deltaBandOperators.js'
 import { uniswapV3Inventory } from '../formulas/lp.js'
-import { getDeltaBands } from '../formulas/options.js'
 import { buildFormulaPath } from '../formula-research/path/formulaPath.js'
 import { buildCostPath, buildMarketStatePath } from '../market-data/cost.js'
 import { analyzeIntradayMicrostructure } from '../market-data/intradayMicrostructure.js'
 import {
   accrueLpBarCarry,
+  applyPendingHybridAction,
   buildActiveLpHybridSnapshot,
   buildTransitionBreakoutSignal,
+  dispatchFlatHybridSignal,
   finalizeLpTrade,
   markLpRaw,
-  openNeutralLp,
+  resolveHybridDeltaCorridor,
   resolveLpExitReason,
   resolvePerBarFundingCarry,
 } from './intradayLpHybridHelpers.js'
-import {
-  buildCausalSlotImpliedVolQuantiles,
-  detectIntradayPinSniperSignalAt,
-  shouldExitPreSettlementDecay,
-} from './intradayStrategySignals.js'
-import { checkSpotExit, finalizeSpotTrade, openTrendAtOpen, resolveMakerLadderEntry } from './makerLadderExecution.js'
+import { buildCausalSlotImpliedVolQuantiles, shouldExitPreSettlementDecay } from './intradayStrategySignals.js'
+import { checkSpotExit, finalizeSpotTrade } from './makerLadderExecution.js'
 
 const LP_CARRY_BLEED_MULTIPLIER = 1.15
 
@@ -236,38 +233,18 @@ export function evaluateIntradayLpHybrid({
     const market = resolvedStates[index]
     const micro = microPath[index]
 
-    if (mode === 'flat' && pendingAction && pendingAction.signalIndex === index - 1) {
-      if (pendingAction.kind === 'lp-carry') {
-        lpPos = openNeutralLp(pendingAction, row, index)
-        if (lpPos) mode = 'lp-range'
-      } else if (pendingAction.kind === 'breakout-trend') {
-        spotPos = openTrendAtOpen(pendingAction.signal, row, index, feeRate)
-        if (spotPos) mode = 'spot-trade'
-      } else if (pendingAction.kind === 'pin-sniper') {
-        spotPos = resolveMakerLadderEntry({ signal: pendingAction.signal, row, index, feeRate })
-        if (spotPos) mode = 'spot-trade'
-      }
-      pendingAction = null
-    } else if (pendingAction && pendingAction.signalIndex < index - 1) {
-      pendingAction = null
-    }
+    const applied = applyPendingHybridAction({ mode, pendingAction, row, index, feeRate, lpPos, spotPos })
+    mode = applied.mode
+    lpPos = applied.lpPos
+    spotPos = applied.spotPos
+    pendingAction = applied.pendingAction
 
-    const v24 = positive(micro?.utc24hVwap)
-    const v8 = positive(micro?.funding8hVwap)
-    const anchorMid = v24 && v8 ? 0.5 * (v24 + v8) : (v24 ?? v8 ?? market?.costAnchor ?? row.close)
-    const iv = positive(micro?.deseasonalizedVolatility) ?? positive(market?.annualVol) ?? 0.4
-    const bands = getDeltaBands({
-      entryPrice: anchorMid,
-      horizonBars: Math.max(4, market?.windowSpec?.cost ?? 8),
-      iv,
-      deltaSlope: 0.5,
-      barsPerYear: annualBars,
+    const { iv, bands, deltaLow, deltaHigh, expectedBarRange } = resolveHybridDeltaCorridor({
+      row,
+      market,
+      micro,
+      annualBars,
     })
-    const deltaLow = bands?.long?.low ?? market?.costLow ?? row.close * 0.98
-    const deltaHigh = bands?.long?.high ?? market?.costHigh ?? row.close * 1.02
-
-    const expectedBarRange =
-      positive(micro?.deseasonalizedAtr) ?? positive(market?.atr) ?? Math.max(0, row.high - row.low)
 
     const lpState = evaluateIntradayLpState({
       markPrice: row.close,
@@ -397,40 +374,21 @@ export function evaluateIntradayLpHybrid({
       index >= cooldownUntil &&
       index >= Math.max(12, market?.windowSpec?.cost ?? 12)
     ) {
-      if (lpState.mode === 'breakout-trend') {
-        const breakoutSig = buildTransitionBreakoutSignal({
-          index,
-          rows,
-          states: resolvedStates,
-          resolvedFormulas: formulaPath,
-          microPath,
-          slotQuantiles,
-          annualBars,
-          feeRate,
-          deltaHigh,
-        })
-        if (breakoutSig) pendingAction = { kind: 'breakout-trend', signalIndex: index, signal: breakoutSig }
-      } else if (lpState.mode === 'pin-sniper') {
-        const pinSig = detectIntradayPinSniperSignalAt({
-          index,
-          rows,
-          states: resolvedStates,
-          formulaPath,
-          microPath,
-          barsPerYear: annualBars,
-          feeRate,
-          resonanceContext,
-        })
-        if (pinSig) pendingAction = { kind: 'pin-sniper', signalIndex: index, signal: pinSig }
-      } else if (lpState.mode === 'lp-carry') {
-        pendingAction = {
-          kind: 'lp-carry',
-          signalIndex: index,
-          deltaLow,
-          deltaHigh,
-          maxSessions: Math.max(8, market?.windowSpec?.cost ?? 12),
-        }
-      }
+      pendingAction = dispatchFlatHybridSignal({
+        lpState,
+        index,
+        rows,
+        states: resolvedStates,
+        formulaPath,
+        microPath,
+        slotQuantiles,
+        annualBars,
+        feeRate,
+        deltaLow,
+        deltaHigh,
+        market,
+        resonanceContext,
+      })
     }
   }
 

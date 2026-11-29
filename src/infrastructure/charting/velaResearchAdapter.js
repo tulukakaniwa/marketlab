@@ -16,8 +16,8 @@ export function toVelaTimeframe(value) {
   if (value === undefined || value === null || value === '') return '1D'
   const timeframe = String(value).trim()
   if (['1d', '1D', 'D', 'day', 'daily', '1日'].includes(timeframe)) return '1D'
-  const intraday = /^([1-9]\d*)(m|h)?$/.exec(timeframe)
-  if (intraday) return String(Number(intraday[1]) * (intraday[2] === 'h' ? 60 : 1))
+  const intraday = /^([1-9]\d*)(m|h)?$/i.exec(timeframe)
+  if (intraday) return String(Number(intraday[1]) * (intraday[2]?.toLowerCase() === 'h' ? 60 : 1))
   throw new Error(`不支持的本地行情周期：${timeframe}`)
 }
 
@@ -88,8 +88,8 @@ export function resolveBarDurationMs(rows = [], interval = null) {
   if (interval !== undefined && interval !== null && String(interval).trim() !== '') {
     const raw = String(interval).trim()
     if (['1d', '1D', 'D', 'day', 'daily', '1日'].includes(raw)) return 86400000
-    const intraday = /^([1-9]\d*)(m|h)?$/.exec(raw)
-    if (intraday) return Number(intraday[1]) * (intraday[2] === 'h' ? 3600000 : 60000)
+    const intraday = /^([1-9]\d*)(m|h)?$/i.exec(raw)
+    if (intraday) return Number(intraday[1]) * (intraday[2]?.toLowerCase() === 'h' ? 3600000 : 60000)
   }
   if (
     Array.isArray(rows) &&

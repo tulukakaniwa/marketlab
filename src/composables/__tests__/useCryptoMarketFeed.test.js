@@ -187,4 +187,107 @@ describe('useCryptoMarketFeed and static intraday datasets', () => {
     await vi.advanceTimersByTimeAsync(15000)
     expect(fetchMock.mock.calls.length).toBe(callsAfterDispose)
   })
+
+  it('clears loading when a poll supersedes a non-poll load and handles setIntradayInterval while loading', async () => {
+    const t0 = Date.UTC(2026, 9, 23, 0, 0)
+    let releaseFirst
+    const fetchMock = vi.fn((url, { signal }) => {
+      if (url.includes('interval=5m')) {
+        return new Promise((resolve, reject) => {
+          releaseFirst = () =>
+            resolve({
+              ok: true,
+              status: 200,
+              json: async () => [makeBinanceRow(t0, 62000), makeBinanceRow(t0 + 300_000, 62100)],
+            })
+          signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
+        })
+      }
+      if (url.includes('data-api.binance.vision')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => [makeBinanceRow(t0, 62000), makeBinanceRow(t0 + 900_000, 62200)],
+        })
+      }
+      return Promise.resolve({ ok: false, status: 503, json: async () => ({}) })
+    })
+
+    const data = useDataLoader({})
+    const scope = effectScope()
+    const feed = scope.run(() => useCryptoMarketFeed({ data, fetchImpl: fetchMock, baseUrl: '/', now: () => t0 }))
+
+    const first = feed.loadCryptoMarket({ symbol: 'BTCUSDT', interval: '5m' })
+    expect(data.loading.value).toBe(true)
+    // While initial load is still in-flight (data.source is null), setIntradayInterval picks up state.symbol
+    const switched = feed.setIntradayInterval('15m')
+    await switched
+    releaseFirst?.()
+    await first
+
+    expect(data.loading.value).toBe(false)
+    expect(data.source.value.interval).toBe('15m')
+
+    // Verify importText infers intraday interval from ISO timestamps
+    const csv1h = [
+      'date,open,high,low,close,volume',
+      `${new Date(t0).toISOString()},100,101,99,100,10`,
+      `${new Date(t0 + 3_600_000).toISOString()},100,102,99,101,12`,
+    ].join('\n')
+    data.importText(csv1h, 'imported-1h')
+    expect(data.source.value.interval).toBe('1h')
+    scope.stop()
+  })
+
+  it('clears data.loading and loadingSampleId when importText or dispose aborts an in-flight loadCryptoMarket (T2.3)', async () => {
+    const t0 = Date.UTC(2026, 9, 23, 0, 0)
+    let resolvePending
+    const fetchMock = vi.fn((url, { signal }) => {
+      return new Promise((resolve, reject) => {
+        resolvePending = () =>
+          resolve({
+            ok: true,
+            status: 200,
+            json: async () => [makeBinanceRow(t0, 62000), makeBinanceRow(t0 + 900_000, 62100)],
+          })
+        signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
+      })
+    })
+
+    const data = useDataLoader(
+      {},
+      () => {},
+      (src) => feed.syncStaticSource(src),
+    )
+    const scope = effectScope()
+    const feed = scope.run(() => useCryptoMarketFeed({ data, fetchImpl: fetchMock, baseUrl: '/', now: () => t0 }))
+
+    const pending = feed.loadCryptoMarket({ symbol: 'BTCUSDT', interval: '15m' })
+    expect(data.loading.value).toBe(true)
+    expect(data.loadingSampleId.value).toBe('crypto-BTCUSDT-15m')
+
+    const csv = [
+      'date,open,high,low,close,volume',
+      '2026-10-01,100,101,99,100,10',
+      '2026-10-02,100,102,99,101,12',
+    ].join('\n')
+    data.importText(csv, '我的CSV')
+
+    expect(data.loading.value).toBe(false)
+    expect(data.loadingSampleId.value).toBe('')
+    expect(data.source.value.label).toBe('我的CSV')
+
+    resolvePending?.()
+    await pending
+    expect(data.loading.value).toBe(false)
+    expect(data.loadingSampleId.value).toBe('')
+    expect(data.source.value.label).toBe('我的CSV')
+
+    const pending2 = feed.loadCryptoMarket({ symbol: 'ETHUSDT', interval: '15m' })
+    expect(data.loading.value).toBe(true)
+    scope.stop()
+    expect(data.loading.value).toBe(false)
+    expect(data.loadingSampleId.value).toBe('')
+    await pending2
+  })
 })

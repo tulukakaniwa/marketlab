@@ -16,6 +16,7 @@ import { useBreakpoint } from '../composables/useBreakpoint.js'
 
 const props = defineProps({
   rows: { type: Array, required: true },
+  allRows: { type: Array, default: null },
   source: { type: Object, default: null },
   costPath: { type: Array, required: true },
   formulaPath: { type: Array, required: true },
@@ -37,10 +38,14 @@ const props = defineProps({
   chartStrategy: { type: Object, default: null },
   chartStrategyId: { type: String, default: 'off' },
   chartStrategyCatalog: { type: Array, default: () => [] },
+  intradayOverlays: { type: Object, default: null },
+  intradayHud: { type: Object, default: null },
   theme: { type: String, default: 'light' },
 })
 const emit = defineEmits([
   'cursor-change',
+  'reanchor',
+  'use-latest',
   'param-change',
   'center-input-change',
   'set-overlay',
@@ -56,13 +61,27 @@ const { isMobile } = useBreakpoint()
 const showProfile = computed(() => props.overlays.stockChipProfile !== false && !isMobile.value)
 const model = useMarketLabChartIndicators(props)
 const cursorIndex = ref(null)
+const isReanchored = computed(() => Array.isArray(props.allRows) && props.rows.length < props.allRows.length)
+const provenanceModeLabel = computed(() => {
+  const mode = props.intradayOverlays?.provenance?.dataMode ?? props.intradayHud?.provenance?.dataMode
+  if (mode === 'live') return '实时 · Binance'
+  if (mode === 'fallback') return '离线兜底 · 静态样本'
+  return '静态样本'
+})
+const isCryptoIntraday = computed(() => {
+  const raw = props.intradayHud?.interval ?? props.source?.interval ?? props.source?.timeframe ?? '1d'
+  return String(raw).toLowerCase() !== '1d'
+})
 let adapter = null,
   disposed = false,
   observer = null,
   themeObserver = null
 let fittedRows = null,
+  fittedAllRows = null,
   fittedScope = '',
-  rowGeneration = 0
+  rowGeneration = 0,
+  preserveViewportOnReanchor = false,
+  savedVisibleRange = null
 const controller = new AbortController()
 const drawing = useVelaDrawings({
   getAdapter: () => adapter,
@@ -81,6 +100,7 @@ onMounted(async () => {
       source: props.source,
       theme: props.theme,
       onCursor: handleCursor,
+      onBarClick: handleBarClick,
       onOverlayChange: (key, value) => emit('set-overlay', key, value),
       onCenterInputChange: (command) => {
         if (!disposed) emit('center-input-change', { ...command, sourceKey: initialScope })
@@ -100,6 +120,7 @@ onMounted(async () => {
     drawing.attach()
     adapter.fit()
     fittedRows = props.rows
+    fittedAllRows = props.allRows
     fittedScope = props.drawingScope
     observer = new ResizeObserver(() => {
       adapter?.resize()
@@ -135,6 +156,7 @@ watch(
     props.centerConfig,
     props.referenceMap,
     props.impactMap,
+    props.intradayOverlays,
   ],
   () => sync().catch(handleFailure),
   { deep: true },
@@ -146,14 +168,31 @@ watch(
     cursorIndex.value = null
     emit('cursor-change', null)
     if (!adapter) return
+    const sameDataset = Boolean(
+      props.allRows &&
+      props.allRows === fittedAllRows &&
+      props.drawingScope === fittedScope &&
+      props.rows !== fittedRows,
+    )
+    const shouldPreserveViewport = sameDataset
+    const rangeToRestore = shouldPreserveViewport
+      ? ((preserveViewportOnReanchor ? savedVisibleRange : null) ?? adapter.getVisibleRange?.() ?? null)
+      : null
+    preserveViewportOnReanchor = false
+    savedVisibleRange = null
     try {
       await adapter.setRows(props.rows, props.source)
       if (disposed || generation !== rowGeneration) return
       await sync()
       if (disposed || generation !== rowGeneration) return
       drawing.loadScope()
-      if (props.rows !== fittedRows || props.drawingScope !== fittedScope) adapter.fit()
+      if (shouldPreserveViewport) {
+        if (rangeToRestore) adapter.setVisibleRange?.(rangeToRestore)
+      } else if (props.rows !== fittedRows || props.drawingScope !== fittedScope) {
+        adapter.fit()
+      }
       fittedRows = props.rows
+      fittedAllRows = props.allRows
       fittedScope = props.drawingScope
     } catch (error) {
       if (!disposed && generation === rowGeneration) emit('fatal-error', error)
@@ -171,6 +210,7 @@ async function sync() {
     costPath: props.costPath,
     referenceMap: props.referenceMap,
     impactMap: props.impactMap,
+    intradayOverlays: props.intradayOverlays,
     centerConfig: props.centerConfig,
     overlays: props.overlays,
     profilePaintEnabled: !isMobile.value,
@@ -199,6 +239,20 @@ function handleCursor(time) {
   cursorIndex.value = index < 0 ? null : index
   emit('cursor-change', cursorIndex.value)
 }
+function handleBarClick(time) {
+  if (time === null || time === undefined) return
+  const searchRows = Array.isArray(props.allRows) && props.allRows.length ? props.allRows : props.rows
+  const index = searchRows.findIndex((row) => toVelaTime(row.date) === time)
+  if (index < 0) return
+  if (index === props.rows.length - 1) {
+    savedVisibleRange = null
+    preserveViewportOnReanchor = false
+  } else {
+    savedVisibleRange = adapter?.getVisibleRange?.() ?? null
+    preserveViewportOnReanchor = true
+  }
+  emit('reanchor', index)
+}
 </script>
 
 <template>
@@ -220,16 +274,37 @@ function handleCursor(time) {
         :strategy-id="chartStrategyId"
         :catalog="chartStrategyCatalog"
         :strategy="chartStrategy"
+        :intraday-hud="intradayHud"
+        :is-intraday="isCryptoIntraday"
         :ready="!loading"
         @select="(id) => emit('set-chart-strategy', id)"
         @open-rotation="emit('open-portfolio-rotation')"
       />
 
       <div
-        v-if="summary || overlays.priceReferenceMap !== false || overlays.impactReferenceMap !== false"
+        v-if="summary || overlays.priceReferenceMap !== false || overlays.impactReferenceMap !== false || intradayHud"
         class="chart-telemetry-strip"
       >
         <WorkbenchSummary v-if="summary" :model="summary" compact />
+        <span class="chart-provenance-chip" :class="intradayOverlays?.provenance?.dataMode">
+          {{ provenanceModeLabel }} · research-only / scenario-proxy
+        </span>
+        <span v-if="intradayHud?.horizonBars" class="chart-hud-pill"> H_bars {{ intradayHud.horizonBars }} </span>
+        <span
+          v-if="intradayHud?.firstPassageProb !== null && intradayHud?.firstPassageProb !== undefined"
+          class="chart-hud-pill"
+        >
+          FirstPassage {{ (intradayHud.firstPassageProb * 100).toFixed(1) }}%
+        </span>
+        <button
+          v-if="isReanchored"
+          type="button"
+          class="chart-reanchor-reset"
+          title="回到最新 K 线"
+          @click="emit('use-latest')"
+        >
+          回到最新 ({{ rows.length }}/{{ allRows.length }})
+        </button>
         <PriceReferenceLegend
           v-if="overlays.priceReferenceMap !== false"
           :snapshot="referenceMap"

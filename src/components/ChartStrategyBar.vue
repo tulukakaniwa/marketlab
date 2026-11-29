@@ -1,43 +1,37 @@
 <script setup>
-defineProps({
+import { computed } from 'vue'
+import ChartStrategyHud from './ChartStrategyHud.vue'
+
+const props = defineProps({
   strategyId: { type: String, default: 'off' },
   catalog: { type: Array, default: () => [] },
   strategy: { type: Object, default: null },
+  intradayHud: { type: Object, default: null },
+  isIntraday: { type: Boolean, default: false },
   ready: { type: Boolean, default: true },
 })
 
 const emit = defineEmits(['select', 'open-rotation'])
 
-function pct(value, digits = 1) {
-  if (!Number.isFinite(value)) return '—'
-  return `${(value * 100).toFixed(digits)}%`
-}
-
-function signedPct(value, digits = 1) {
-  if (!Number.isFinite(value)) return '—'
-  return `${value > 0 ? '+' : ''}${(value * 100).toFixed(digits)}%`
-}
-
-function pf(value) {
-  if (value === Infinity) return '∞'
-  return Number.isFinite(value) ? value.toFixed(2) : '—'
-}
-
-function price(value) {
-  return Number.isFinite(value) ? new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 }).format(value) : '—'
-}
+const visibleCatalog = computed(() =>
+  props.catalog.filter((item) => {
+    if (!item.scope || item.scope === 'all') return true
+    return props.isIntraday ? item.scope === 'intraday' : item.scope === 'daily'
+  }),
+)
 </script>
 
 <template>
-  <div v-if="catalog.length" class="chart-strategy-bar" role="region" aria-label="图表盈利策略控制台">
+  <div v-if="visibleCatalog.length" class="chart-strategy-bar" role="region" aria-label="图表盈利策略控制台">
     <div class="csb-modes">
       <span class="csb-title">算法策略</span>
       <button
-        v-for="item in catalog"
+        v-for="item in visibleCatalog"
         :key="item.id"
         type="button"
         class="csb-mode-btn"
         :class="{ active: strategyId === item.id }"
+        :aria-pressed="strategyId === item.id ? 'true' : 'false'"
         :disabled="!ready"
         :title="item.role"
         @click="emit('select', item.id)"
@@ -54,37 +48,7 @@ function price(value) {
       </button>
     </div>
 
-    <div v-if="strategy?.active && strategy.summary" class="csb-telemetry">
-      <span class="csb-stat">
-        <b>笔数</b><strong>{{ strategy.summary.closedCount }}</strong>
-      </span>
-      <span class="csb-stat">
-        <b>胜率</b><strong>{{ pct(strategy.summary.winRate, 0) }}</strong>
-      </span>
-      <span class="csb-stat">
-        <b>累计净值</b>
-        <strong :class="strategy.summary.totalNetReturn >= 0 ? 'green' : 'red'">
-          {{ signedPct(strategy.summary.totalNetReturn) }}
-        </strong>
-      </span>
-      <span class="csb-stat">
-        <b>盈亏比</b><strong>{{ pf(strategy.summary.profitFactor) }}</strong>
-      </span>
-      <span class="csb-stat">
-        <b>最大回撤</b><strong class="red">{{ pct(strategy.summary.maxDrawdown) }}</strong>
-      </span>
-
-      <span v-if="strategy.activePosition" class="csb-live-pill is-open">
-        持仓 {{ strategy.activePosition.legLabel }} · 防守 {{ price(strategy.activePosition.stopPrice) }} → 目标
-        {{ strategy.activePosition.targetPrice ? price(strategy.activePosition.targetPrice) : '趋势跟踪' }} ({{
-          signedPct(strategy.activePosition.unrealizedNetReturn)
-        }})
-      </span>
-      <span v-else-if="strategy.latestSignal" class="csb-live-pill is-signal">
-        今日信号 {{ strategy.latestSignal.legLabel }} · 次日开盘验证
-      </span>
-      <span v-else class="csb-live-pill">空仓等待门禁</span>
-    </div>
+    <ChartStrategyHud v-if="strategy?.active && strategy.summary" :strategy="strategy" :intraday-hud="intradayHud" />
   </div>
 </template>
 
@@ -150,8 +114,17 @@ function price(value) {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 12px;
+  gap: 5px 10px;
   font-size: 0.7rem;
+}
+.csb-strat-tag {
+  padding: 1px 6px;
+  border-radius: var(--r-xs);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 0.66rem;
+  font-weight: 700;
 }
 .csb-stat {
   display: inline-flex;
@@ -174,6 +147,22 @@ function price(value) {
 }
 .csb-stat strong.red {
   color: var(--red);
+}
+.csb-hud-chip,
+.csb-provenance {
+  padding: 1px 6px;
+  border-radius: var(--r-xs);
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.64rem;
+  white-space: nowrap;
+}
+.csb-hud-chip.is-accent {
+  color: var(--green);
+  border-color: color-mix(in srgb, var(--green) 42%, transparent);
+  background: var(--green-dim);
 }
 .csb-live-pill {
   padding: 2px 7px;

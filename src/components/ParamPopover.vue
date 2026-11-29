@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
+import { priceDecimals } from '../composables/useLabCursor.js'
 
 const props = defineProps({
   field: { type: String, required: true },
@@ -9,7 +10,7 @@ const props = defineProps({
 const emit = defineEmits(['confirm', 'cancel'])
 
 const META = {
-  entryPrice: { label: '入场价 P', unit: '', step: 0.01, min: 0.01, max: 1e9, scale: 1 },
+  entryPrice: { label: '入场价 P', unit: '', step: 'any', min: 1e-8, max: 1e9, scale: 1 },
   iv: { label: '年化波动率 σ', unit: '%', step: 0.5, min: 1, max: 500, scale: 0.01 },
   deltaSlope: { label: '目标增量 d', unit: '%', step: 0.5, min: 1, max: 500, scale: 0.01 },
   exitTargetReturn: { label: '止盈目标', unit: '%', step: 0.5, min: 0, max: 500, scale: 0.01 },
@@ -21,7 +22,8 @@ const inputValue = ref('')
 const inputEl = ref(null)
 
 onMounted(() => {
-  inputValue.value = String(Number((props.value / meta.value.scale).toFixed(4)))
+  const digits = props.field === 'entryPrice' ? Math.max(4, priceDecimals(props.value)) : 4
+  inputValue.value = String(Number((props.value / meta.value.scale).toFixed(digits)))
   inputEl.value?.focus()
   inputEl.value?.select()
 })

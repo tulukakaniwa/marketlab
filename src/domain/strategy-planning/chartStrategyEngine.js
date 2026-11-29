@@ -8,7 +8,12 @@ import {
   detectStrategySignalAt,
   normalizeChartStrategyId,
 } from './chartStrategySignals.js'
-import { buildStrategyMarkers, emptyStrategyResult, summarizeTrades } from './chartStrategySummary.js'
+import {
+  buildStrategyDiagnostics,
+  buildStrategyMarkers,
+  emptyStrategyResult,
+  summarizeTrades,
+} from './chartStrategySummary.js'
 import { evaluateIntradayLpHybrid } from './intradayLpHybridEngine.js'
 import { evaluateIntradaySpotStrategy } from './intradaySpotEngine.js'
 import {
@@ -272,6 +277,13 @@ function assembleStrategyResult({
     pendingSignal: signal,
     feeRate: drag,
   })
+  const diagnostics = buildStrategyDiagnostics({
+    strategyPath,
+    latestSignal: signal,
+    activePosition,
+    resonance,
+    trades,
+  })
   return {
     active: true,
     status: 'ready',
@@ -287,6 +299,7 @@ function assembleStrategyResult({
     activePosition,
     latestSignal: signal,
     ...(resonance ? { resonance } : {}),
+    diagnostics,
     strategyPath,
     markers,
     summary,

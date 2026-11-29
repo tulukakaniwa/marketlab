@@ -1,5 +1,6 @@
 import { ref } from 'vue'
 import { loadMarketCsv } from '../data/generated/market-csv-index.js'
+import { resolveIntradaySlotSpec } from '../domain/market-data/intradaySessions.js'
 import { btcHistorySource, parseCsvText } from '../domain/market-data/ohlcv.js'
 
 /**
@@ -74,6 +75,10 @@ export function useDataLoader(input, resetCachesOnApply = () => {}, onStaticAppl
     lastFailedSample.value = null
   }
 
+  function cancelPendingLoad() {
+    loadTicket += 1
+  }
+
   function importText(text, label = '导入 CSV') {
     try {
       const next = parseCsvText(text)
@@ -81,7 +86,15 @@ export function useDataLoader(input, resetCachesOnApply = () => {}, onStaticAppl
         error.value = { message: '导入的 CSV 没有有效行', kind: 'empty' }
         return
       }
-      applyRows(next, { label, source: '用户导入' })
+      const slotSpec = resolveIntradaySlotSpec(next)
+      cancelPendingLoad()
+      loading.value = false
+      loadingSampleId.value = ''
+      applyRows(next, {
+        label,
+        source: '用户导入',
+        ...(slotSpec.isIntraday ? { interval: slotSpec.interval, timeframe: slotSpec.interval } : {}),
+      })
       onStaticApplied(source.value)
       error.value = null
     } catch (caught) {
@@ -112,6 +125,7 @@ export function useDataLoader(input, resetCachesOnApply = () => {}, onStaticAppl
     cursor,
     loadBtcHistory,
     loadSample,
+    cancelPendingLoad,
     retryLast,
     dismissError,
     importText,

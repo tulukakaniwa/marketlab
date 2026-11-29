@@ -15,6 +15,8 @@ import { APP_SURFACES, useAppSurface } from './composables/useAppSurface.js'
 import { useTheme } from './composables/useTheme.js'
 import { usePanelResize } from './composables/usePanelResize.js'
 import { usePortfolioRotation } from './composables/usePortfolioRotation.js'
+import { inferTdpy } from './domain/market-data/tdpy.js'
+import { isIntradayChartStrategyId } from './domain/strategy-planning/chartStrategyCatalog.js'
 import stockIndex from './data/stock-index.json'
 
 const RecommendedPoolPage = defineAsyncComponent(() => import('./components/RecommendedPoolPage.vue'))
@@ -75,10 +77,26 @@ const allSamples = computed(() => {
 const rotation = usePortfolioRotation(allSamples)
 
 function jumpToRotationSymbol(symbol) {
-  const found = allSamples.value.find((item) => item.symbol === symbol)
-  if (found) {
-    selectSample(found)
-    if (lab.chartStrategyId === 'off') lab.setChartStrategy('lp-carry-hybrid')
+  const presetId = rotation.presetId.value
+  const upper = String(symbol ?? '').toUpperCase()
+  const isCryptoPreset = presetId === 'crypto-intraday-15m' || presetId === 'crypto-intraday-1h'
+  if (isCryptoPreset || upper.endsWith('USDT')) {
+    const intv = isCryptoPreset ? (presetId === 'crypto-intraday-15m' ? '15m' : '1h') : lab.activeInterval
+    const promote = lab.chartStrategyId === 'off' || (intv !== '1d') !== isIntradayChartStrategyId(lab.chartStrategyId)
+    aligned.close()
+    Promise.resolve(lab.loadCustomCryptoPair(upper, intv)).then((res) => {
+      if (res === null || res?.status === 'error' || lab.source?.symbol !== upper || lab.activeInterval !== intv) return
+      lastSampleId.value = `crypto-${upper}-${intv}`
+      if (promote) lab.setChartStrategy(intv === '1d' ? 'lp-carry-hybrid' : 'intraday-lp-hybrid')
+    })
+  } else {
+    const found = allSamples.value.find((item) => item.symbol === symbol)
+    if (found) {
+      const promoteHybrid = lab.chartStrategyId === 'off' || isIntradayChartStrategyId(lab.chartStrategyId)
+      Promise.resolve(selectSample(found)).then(
+        () => lab.source?.symbol === found.symbol && promoteHybrid && lab.setChartStrategy('lp-carry-hybrid'),
+      )
+    }
   }
   rotation.closeRotation()
 }
@@ -90,11 +108,18 @@ const quickSamples = computed(() =>
 onMounted(() => {
   if (!lab.rows.length && allSamples.value.length) {
     const saved = lastSampleId.value ? allSamples.value.find((item) => item.id === lastSampleId.value) : null
-    const fallback =
-      saved ??
-      allSamples.value.find((item) => item.symbol === 'BTCUSDT') ??
-      allSamples.value.find((item) => item.symbol === 'ETHUSDT') ??
-      allSamples.value[0]
+    if (saved && inferTdpy(saved).basis !== 'crypto') {
+      lab.loadSample(saved)
+      return
+    }
+    if (typeof lab.loadCryptoMarket === 'function') {
+      const cryptoSymbol = saved?.symbol && inferTdpy(saved).basis === 'crypto' ? saved.symbol : 'BTCUSDT'
+      const bootInterval = lab.activeInterval === '1d' ? '15m' : lab.activeInterval
+      lastSampleId.value = `crypto-${cryptoSymbol}-${bootInterval}`
+      lab.loadCryptoMarket({ symbol: cryptoSymbol, interval: bootInterval })
+      return
+    }
+    const fallback = saved ?? allSamples.value.find((item) => item.symbol === 'BTCUSDT') ?? allSamples.value[0]
     if (fallback) {
       lastSampleId.value = fallback.id
       lab.loadSample(fallback)
@@ -120,27 +145,35 @@ function resetWorkbench() {
 }
 
 function onParamChange(field, value) {
-  if (typeof lab.setInputField === 'function') {
-    lab.setInputField(field, value)
-  } else if (lab.input && field in lab.input) {
-    lab.input[field] = value
-  }
+  lab.setInputField(field, value)
 }
 
 function onSetProfile(id) {
-  lab.featureFlags.replayAutoProfile = false
+  lab.setFeatureFlag('replayAutoProfile', false)
   onParamChange('strategyProfile', id)
 }
 
 function onSetAutoProfile(enabled) {
-  lab.featureFlags.replayAutoProfile = Boolean(enabled)
-  if (enabled) lab.featureFlags.replayAccount = true
+  const on = Boolean(enabled)
+  if (on) lab.setFeatureFlag('replayAccount', true)
+  lab.setFeatureFlag('replayAutoProfile', on)
 }
 
 function selectSample(sample) {
   aligned.close()
   lastSampleId.value = sample.id
-  lab.loadSample(sample)
+  if (isCompact.value) closeMobileDrawers()
+  return lab.loadSample(sample)
+}
+
+function onLoadCryptoPair(symbol) {
+  aligned.close()
+  const upper = String(symbol ?? '')
+    .trim()
+    .toUpperCase()
+  if (!upper) return
+  lastSampleId.value = `crypto-${upper}-${lab.activeInterval}`
+  lab.loadCustomCryptoPair(upper, lab.activeInterval)
   if (isCompact.value) closeMobileDrawers()
 }
 
@@ -223,6 +256,13 @@ function showImpactOnChart() {
       :profile-list="lab.strategyProfileList"
       :recommended-id="lab.recommendedProfile?.id ?? 'balanced'"
       :theme="theme"
+      :active-interval="lab.activeInterval"
+      :crypto-presets="lab.cryptoPresets"
+      :crypto-feed-state="lab.cryptoFeedState"
+      :utc-session="lab.activeUtcSession"
+      :crypto-auto-poll="lab.cryptoAutoPoll"
+      :crypto-poll-ms="lab.cryptoPollMs"
+      :loading="lab.loading"
       @set-profile="onSetProfile"
       @set-auto-profile="onSetAutoProfile"
       @toggle-theme="toggleTheme"
@@ -234,6 +274,11 @@ function showImpactOnChart() {
       @open-portfolio-rotation="rotation.openRotation"
       @open-eth-replay="navigateSurface(APP_SURFACES.ETH_REPLAY)"
       @open-recommended-pool="navigateSurface(APP_SURFACES.RECOMMENDED_POOL)"
+      @set-interval="lab.setIntradayInterval"
+      @load-crypto-pair="onLoadCryptoPair"
+      @refresh-crypto="lab.refreshCryptoFeed"
+      @toggle-crypto-poll="lab.setCryptoAutoPoll(!lab.cryptoAutoPoll)"
+      @set-crypto-poll-ms="(ms) => lab.setCryptoAutoPoll(lab.cryptoAutoPoll, ms)"
     />
 
     <div
@@ -259,7 +304,7 @@ function showImpactOnChart() {
         :theme="theme"
         :native-center-settings="nativeCenterSettings"
         @toggle="toggleLeftPanel"
-        @set-tab="(name) => (lab.activeLeftTab = name)"
+        @set-tab="lab.setActiveLeftTab"
         @set-profile="onSetProfile"
         @set-auto-profile="onSetAutoProfile"
         @select-formula="lab.selectFormula"
@@ -301,6 +346,7 @@ function showImpactOnChart() {
           v-if="lab.activeRows.length"
           v-show="!aligned.active.value"
           :rows="lab.activeRows"
+          :all-rows="lab.rows"
           :source="lab.source"
           :cost-path="lab.costPath"
           :formula-path="lab.formulaPath"
@@ -322,9 +368,13 @@ function showImpactOnChart() {
           :chart-strategy="lab.chartStrategy"
           :chart-strategy-id="lab.chartStrategyId"
           :chart-strategy-catalog="lab.chartStrategyCatalog"
+          :intraday-overlays="lab.intradayChartOverlays"
+          :intraday-hud="lab.intradayHudTelemetry"
           :theme="theme"
           @param-change="onParamChange"
           @cursor-change="lab.setHoverIndex"
+          @reanchor="lab.setCursorIndex"
+          @use-latest="lab.useLatestObservation"
           @set-overlay="lab.setChartOverlay"
           @set-chart-strategy="lab.setChartStrategy"
           @center-input-change="lab.setCenterInput"

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createVelaPriceReferenceLayer } from '../velaPriceReferenceLayer.js'
+import { paintIntradayOverlays } from '../velaIntradayPainter.js'
 
 function mount(definition) {
   const ctx = Object.fromEntries(
@@ -73,5 +74,44 @@ describe('Vela reference renderer layer', () => {
     first.layer.destroy()
     first.layer.render(frame())
     expect(first.ctx.clearRect).toHaveBeenCalledTimes(4)
+  })
+
+  it('pairs asymmetric utc24hUpper and utc24hLower by timestamp in paintIntradayOverlays without dropping valid band points', () => {
+    const ctx = {
+      save: vi.fn(),
+      restore: vi.fn(),
+      beginPath: vi.fn(),
+      rect: vi.fn(),
+      clip: vi.fn(),
+      moveTo: vi.fn(),
+      lineTo: vi.fn(),
+      closePath: vi.fn(),
+      fill: vi.fn(),
+      stroke: vi.fn(),
+      setLineDash: vi.fn(),
+      fillRect: vi.fn(),
+      strokeRect: vi.fn(),
+      fillText: vi.fn(),
+      measureText: vi.fn(() => ({ width: 20 })),
+    }
+    paintIntradayOverlays(ctx, {
+      overlays: {
+        utc24hUpper: [
+          { date: '2026-10-23T00:00:00.000Z', timestamp: 1000, value: 105 },
+          { date: '2026-10-23T00:15:00.000Z', timestamp: 2000, value: 106 },
+          { date: '2026-10-23T00:30:00.000Z', timestamp: 3000, value: 107 },
+        ],
+        utc24hLower: [
+          { date: '2026-10-23T00:00:00.000Z', timestamp: 1000, value: 95 },
+          { date: '2026-10-23T00:30:00.000Z', timestamp: 3000, value: 97 },
+        ],
+      },
+      projectX: (d) => (d.includes('00:00') ? 10 : d.includes('00:15') ? 20 : 30),
+      projectY: (v) => 200 - v,
+      bounds: { left: 0, top: 0, width: 200, height: 200 },
+    })
+    expect(ctx.fill).toHaveBeenCalledTimes(1)
+    expect(ctx.lineTo).toHaveBeenCalledWith(30, 200 - 107)
+    expect(ctx.lineTo).toHaveBeenCalledWith(10, 200 - 95)
   })
 })

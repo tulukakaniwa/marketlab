@@ -14,7 +14,8 @@
 .tb-left {
   display: flex;
   align-items: center;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 8px;
   min-width: 0;
   flex: 1;
 }
@@ -246,6 +247,102 @@
 .tb-icon-btn:hover {
   color: var(--ink);
   border-color: var(--line-strong);
+}
+
+.tb-crypto-bar {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+}
+.tb-tf-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--bg);
+}
+.tb-tf-btn,
+.tb-ctrl-btn,
+.tb-pair-go {
+  min-height: 22px;
+  padding: 1px 7px;
+  border: 1px solid transparent;
+  border-radius: var(--r-xs);
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.tb-tf-btn.active,
+.tb-ctrl-btn.active {
+  border-color: color-mix(in srgb, var(--green) 45%, transparent);
+  background: var(--green-dim);
+  color: var(--green);
+}
+.tb-ctrl-btn,
+.tb-pair-go {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-color: var(--line);
+  background: var(--surface);
+  font-family: inherit;
+}
+.tb-pair-form {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.tb-pair-select,
+.tb-poll-select,
+.tb-pair-input {
+  min-height: 22px;
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-xs);
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 0.68rem;
+}
+.tb-pair-input {
+  width: 96px;
+}
+.tb-source-badge,
+.tb-session-badge {
+  padding: 1px 7px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-family: var(--mono);
+  font-size: 0.65rem;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.tb-source-badge.is-live {
+  color: var(--green);
+  border-color: color-mix(in srgb, var(--green) 42%, transparent);
+  background: var(--green-dim);
+}
+.tb-source-badge.is-fallback {
+  color: var(--amber);
+  border-color: color-mix(in srgb, var(--amber) 45%, transparent);
+  background: color-mix(in srgb, var(--amber) 12%, transparent);
+}
+.tb-spin {
+  animation: tbSpin 0.9s linear infinite;
+}
+@keyframes tbSpin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .tb-mobile-btn {

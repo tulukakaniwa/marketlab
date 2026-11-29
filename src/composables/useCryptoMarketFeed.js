@@ -34,10 +34,11 @@ export function useCryptoMarketFeed({
   data,
   getWasAtTail = () => false,
   onTailPollApplied = () => {},
-  fetchImpl = globalThis.fetch,
+  fetchImpl = null,
   now = Date.now,
   baseUrl = import.meta.env?.BASE_URL ?? '/',
 } = {}) {
+  const resolveFetch = () => fetchImpl ?? globalThis.fetch
   const interval = persistedRef('lab.intradayInterval.v1', '1d')
   if (!CRYPTO_INTERVALS.includes(interval.value)) interval.value = '1d'
   const autoPoll = persistedRef('lab.cryptoAutoPoll.v1', false)
@@ -80,9 +81,10 @@ export function useCryptoMarketFeed({
       const rows = csvText ? parseCsvText(csvText, { interval: '1d' }) : []
       return rows.length ? { rows, spotSource: 'bundled-csv', perp: null } : null
     }
-    if (typeof fetchImpl !== 'function') return null
+    const doFetch = resolveFetch()
+    if (typeof doFetch !== 'function') return null
     if (!manifestCache) {
-      const res = await fetchImpl(`${normalizeBaseUrl(baseUrl)}data/crypto-intraday/manifest.json`, { signal }).catch(
+      const res = await doFetch(`${normalizeBaseUrl(baseUrl)}data/crypto-intraday/manifest.json`, { signal }).catch(
         () => null,
       )
       const parsed = res?.ok ? await res.json().catch(() => null) : null
@@ -90,7 +92,7 @@ export function useCryptoMarketFeed({
     }
     const entry = manifestCache?.entries?.[`${symbol}:${intv}`]
     if (!entry?.file) return null
-    const res = await fetchImpl(`${normalizeBaseUrl(baseUrl)}data/crypto-intraday/${entry.file}`, { signal })
+    const res = await doFetch(`${normalizeBaseUrl(baseUrl)}data/crypto-intraday/${entry.file}`, { signal })
     if (!res?.ok) return null
     const payload = await res.json()
     const rows = Array.isArray(payload?.bars) ? payload.bars : []
@@ -115,6 +117,7 @@ export function useCryptoMarketFeed({
 
     interval.value = intv
     clearPollTimer()
+    data.cancelPendingLoad?.()
     abortController?.abort()
     const currentTicket = ++ticket
     const controller = new AbortController()
@@ -138,7 +141,7 @@ export function useCryptoMarketFeed({
             interval: intv,
             limit: 300,
             signal: controller.signal,
-            fetchImpl,
+            fetchImpl: resolveFetch(),
             now,
           })
           if (disposed || currentTicket !== ticket) return null
@@ -218,7 +221,7 @@ export function useCryptoMarketFeed({
       data.error.value = { message, kind: 'network', sample: buildSourceMeta(sourceId, sym, intv, 'Binance') }
       return state.value
     } finally {
-      if (currentTicket === ticket && !isPoll) {
+      if (currentTicket === ticket) {
         data.loading.value = false
         data.loadingSampleId.value = ''
       }
@@ -235,8 +238,14 @@ export function useCryptoMarketFeed({
     }
     interval.value = intv
     const source = data.source.value
-    if (inferTdpy(source).basis === 'crypto' && source?.symbol && isValidBinanceUsdtSymbol(source.symbol)) {
-      return loadCryptoMarket({ symbol: source.symbol, interval: intv })
+    const activeSymbol =
+      source?.symbol && inferTdpy(source).basis === 'crypto'
+        ? source.symbol
+        : state.value.status === 'loading'
+          ? state.value.symbol
+          : null
+    if (activeSymbol && isValidBinanceUsdtSymbol(activeSymbol)) {
+      return loadCryptoMarket({ symbol: activeSymbol, interval: intv })
     }
     return Promise.resolve(null)
   }
@@ -262,6 +271,8 @@ export function useCryptoMarketFeed({
     clearPollTimer()
     abortController?.abort()
     ticket += 1
+    data.loading.value = false
+    data.loadingSampleId.value = ''
     if (!source || inferTdpy(source).basis !== 'crypto') {
       state.value = createEmptyFeedState(interval.value)
       return
@@ -291,6 +302,8 @@ export function useCryptoMarketFeed({
     ticket += 1
     clearPollTimer()
     abortController?.abort()
+    data.loading.value = false
+    data.loadingSampleId.value = ''
   }
 
   if (getCurrentScope()) onScopeDispose(dispose)
