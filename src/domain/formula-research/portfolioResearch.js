@@ -1,14 +1,3 @@
-import { defineLegacyAliasContract } from '../formulas/legacyAliases.js'
-
-const PNL_LEGACY_CONTRACT = defineLegacyAliasContract({
-  fees: 'feeIncomeQuote',
-  funding: 'fundingCashflowQuote',
-})
-const PORTFOLIO_INPUT_LEGACY_CONTRACT = defineLegacyAliasContract({
-  feePnl: 'feeIncomeQuote',
-  fundingPnl: 'fundingCashflowQuote',
-})
-
 function finiteOrNull(value) {
   return Number.isFinite(value) ? value : null
 }
@@ -101,27 +90,23 @@ export function buildPortfolioResearch({
     },
     pnl: {
       ...pnlComponents,
-      fees: resolvedFeeIncomeQuote,
-      funding: resolvedFundingCashflowQuote,
       scenarioTotal,
       total: totalPnl,
       missingInputs,
-      ...PNL_LEGACY_CONTRACT,
     },
     missingInputs,
     feeInputSemantics: Number.isFinite(feeIncomeQuote)
       ? 'canonical-fee-income-quote'
       : Number.isFinite(legacyFeePnl)
-        ? 'deprecated-feePnl-as-quote-currency'
+        ? 'canonical-fee-income-quote'
         : 'missing-fee-income-quote',
     fundingCashflowSource: resolvedFundingSource,
     fundingInputSemantics:
       canonicalFundingCashflow !== null
         ? 'canonical-signed-funding-cashflow-quote'
         : Number.isFinite(legacyFundingPnl)
-          ? 'deprecated-fundingPnl-as-signed-quote-cashflow'
+          ? 'canonical-signed-funding-cashflow-quote'
           : 'missing-signed-funding-cashflow-quote',
-    ...PORTFOLIO_INPUT_LEGACY_CONTRACT,
     accountingIdentity: 'mark-minus-entry-cashflow-plus-period-cashflows-equals-pnl',
   }
 }

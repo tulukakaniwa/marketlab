@@ -18,7 +18,6 @@ export { buildOptionPortfolio, optionLegsFromTemplate, normalizeOptionLegs } fro
 export {
   hedgedLpPortfolioCurve,
   fullRangeV2ImpermanentLoss,
-  impermanentLoss,
   portfolioValue,
   rangeV3ImpermanentLoss,
   uniswapV2Inventory,
@@ -40,7 +39,6 @@ export {
   normalizeComponents,
 } from './liquidity.js'
 export { ammCurve, ammLambertCurve, lambertW, numoenSnapshot } from './amm.js'
-export { formulaEvidenceCatalog, getFormulaEvidence } from './evidence.js'
 export { resolveDeltaSlope, resolveExitTargetReturn } from './inputSemantics.js'
 export {
   CK_CAPITAL_EFFICIENCY_INFLECTION,
@@ -53,7 +51,7 @@ export {
   resolveArithmeticRangeSpec,
   sampleCapitalEfficiencyCurve,
 } from './capitalEfficiency.js'
-export { compareFeeCarryToTheta, estimateLpPathFees, lpResearchAttribution, netLpEfficiency } from './lpResearch.js'
+export { compareFeeCarryToTheta, estimateLpPathFees, lpResearchAttribution } from './lpResearch.js'
 export { deriveStateRecurrence, estimateDynamicCkSkew } from './latentRecurrence.js'
 export {
   DEFAULT_DYNAMIC_HOLDING_PROFILES,
@@ -68,16 +66,6 @@ export {
 
 import { computePeriodVolatilityZ } from './recoveryHorizonAudit.js'
 import { inverseNormalCdf, normalCdf } from './probability.js'
-import { defineLegacyAliasContract } from './legacyAliases.js'
-
-const FUNDING_RATE_LEGACY_CONTRACT = defineLegacyAliasContract({
-  basisEstimate: 'basisFraction',
-  ratio: 'basisFraction',
-  fundingProxy: 'cumulativeFundingProxy',
-  cumulativeFundingEstimate: 'cumulativeFundingProxy',
-  funding: 'cumulativeFundingProxy',
-  hours: 'horizonHours',
-})
 
 export function vixFix({ highestClose, low }) {
   if (![highestClose, low].every(Number.isFinite) || highestClose <= 0) return null
@@ -92,24 +80,6 @@ export function estimateCumulativeFundingProxy({ perpTwap, spotTwap, horizonHour
     basisFraction,
     cumulativeFundingProxy,
     horizonHours,
-    status: 'proxy-only',
-  }
-}
-
-/** @deprecated Use estimateCumulativeFundingProxy with horizonHours. */
-export function fundingRate({ perpTwap, spotTwap, hours }) {
-  if (![perpTwap, spotTwap, hours].every(Number.isFinite) || spotTwap <= 0 || hours < 0) return null
-  const canonical = estimateCumulativeFundingProxy({ perpTwap, spotTwap, horizonHours: hours })
-  const { basisFraction, cumulativeFundingProxy } = canonical
-  return {
-    ...canonical,
-    basisEstimate: basisFraction,
-    ratio: basisFraction,
-    fundingProxy: cumulativeFundingProxy,
-    cumulativeFundingEstimate: cumulativeFundingProxy,
-    funding: cumulativeFundingProxy,
-    hours,
-    ...FUNDING_RATE_LEGACY_CONTRACT,
     status: 'proxy-only',
   }
 }
@@ -310,37 +280,6 @@ export function netCarry({
     claimClass: 'scenario-proxy',
     executionAuthority: 'none',
     status: 'proxy-only',
-  }
-}
-
-/** @deprecated Old distance/funding names lack the side, notional and horizon data required for a carry comparison. */
-export function legacyNetCarry({ costDistance, fundingRate = null, fundingCost = null } = {}) {
-  const supplied = [costDistance, fundingRate, fundingCost].some(Number.isFinite)
-  if (!supplied) return null
-  return {
-    netReturn: null,
-    scenarioViable: null,
-    status: 'calibration-required',
-    legacyCompatibility: true,
-    deprecatedInputs: {
-      ...(Number.isFinite(costDistance)
-        ? { costDistance: { deprecated: true, accepted: false, reason: 'anchor-denominator-and-side-ambiguous' } }
-        : {}),
-      ...(Number.isFinite(fundingRate)
-        ? { fundingRate: { deprecated: true, accepted: false, reason: 'period-and-position-side-ambiguous' } }
-        : {}),
-      ...(Number.isFinite(fundingCost)
-        ? { fundingCost: { deprecated: true, accepted: false, reason: 'settlement-versus-proxy-ambiguous' } }
-        : {}),
-    },
-    missingInputs: [
-      'cycle-start-price',
-      'target-price',
-      'recovery-side',
-      'funding-position-side',
-      'common-notional-basis',
-      'comparison-horizon',
-    ],
   }
 }
 

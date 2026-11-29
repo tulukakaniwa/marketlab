@@ -106,8 +106,6 @@ describe('blackScholes', () => {
     expect(Number.isFinite(o.optionVegaPerPct)).toBe(true)
     expect(Number.isFinite(o.optionThetaPerSession)).toBe(true)
     expect(Number.isFinite(o.optionThetaAnnual)).toBe(true)
-    expect(o.thetaDaily).toBe(o.optionThetaPerSession)
-    expect(o.legacyAliases.thetaDaily).toBe('optionThetaPerSession')
   })
   it('看跌的 delta 在 [-1, 0]', () => {
     const o = blackScholes({
@@ -169,7 +167,6 @@ describe('Asian / Bachelier research formulas', () => {
     expect(bach.optionThetaPerSession).toBeNull()
     expect(bach.optionThetaAnnual).toBeNull()
     expect(bach.optionRhoPerPct).toBeNull()
-    expect(bach.thetaDaily).toBeNull()
     expect(
       asianOption({ entryPrice: 0, strikePrice: 105, timeToExpirySessions: 30, iv: 0.4, tradingDaysPerYear: 365 }),
     ).toBeNull()
@@ -208,8 +205,6 @@ describe('Option portfolio research model', () => {
     expect(combo.optionGamma).toBeGreaterThan(0)
     expect(Number.isFinite(combo.optionThetaPerSession)).toBe(true)
     expect(Number.isFinite(combo.optionThetaAnnual)).toBe(true)
-    expect(combo.delta).toBe(combo.optionDelta)
-    expect(combo.legacyAliases.delta).toBe('optionDelta')
     expect(combo.points.length).toBeGreaterThan(20)
   })
 
@@ -271,8 +266,6 @@ describe('Option portfolio research model', () => {
     expect(combo.optionThetaPerSession).toBeNull()
     expect(combo.optionThetaAnnual).toBeNull()
     expect(combo.optionRhoPerPct).toBeNull()
-    expect(combo.thetaDaily).toBeNull()
-    expect(combo.rho).toBeNull()
     expect(combo.missingGreeks).toEqual([
       'option-theta-per-session',
       'option-theta-annual',

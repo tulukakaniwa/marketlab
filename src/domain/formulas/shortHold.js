@@ -86,7 +86,6 @@ export function deriveShortHoldWindow({
     expectedGrossReturn,
     minimumGrossReturn: grossReturnGate.value,
     minimumGrossReturnSource: grossReturnGate.source,
-    ...(grossReturnGate.legacyContract ?? {}),
     minExecutableRecoveryFraction,
     maxWindowRecoveryFraction,
     blockedReasons,
@@ -156,7 +155,6 @@ export function deriveStructuralHoldWindow({
     fixedHoldingCapApplied: Number.isFinite(maxHoldingSessions),
     minimumGrossReturn: grossReturnGate.value,
     minimumGrossReturnSource: grossReturnGate.source,
-    ...(grossReturnGate.legacyContract ?? {}),
     selected,
     candidates,
   }

@@ -54,8 +54,6 @@ assert.ok(lpV3.token0 > 0)
 assert.ok(lpV3.token1 > 0)
 assert.ok(Number.isFinite(lpV3.value))
 assert.equal(lpV3.inventoryDeltaToken0, lpV3.token0)
-assert.equal(lpV3.inventoryDelta, lpV3.inventoryDeltaToken0)
-assert.equal(lpV3.legacyAliases.inventoryDelta, 'inventoryDeltaToken0')
 assert.equal(Object.hasOwn(lpV3, 'delta'), false)
 
 const lpV2 = uniswapV2Inventory({
@@ -67,8 +65,6 @@ const lpV2 = uniswapV2Inventory({
 })
 assert.equal(lpV2.lpInventoryDeltaToken0, 1)
 assert.equal(lpV2.netInventoryDeltaToken0, 0.75)
-assert.equal(lpV2.inventoryDelta, lpV2.netInventoryDeltaToken0)
-assert.equal(lpV2.legacyAliases.inventoryDelta, 'netInventoryDeltaToken0')
 assert.equal(Object.hasOwn(lpV2, 'delta'), false)
 
 const funding = estimateCumulativeFundingProxy({ perpTwap: 101, spotTwap: 100, horizonHours: 8 })

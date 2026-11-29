@@ -1,18 +1,3 @@
-import { defineLegacyAliasContract } from './legacyAliases.js'
-
-const NET_LP_EFFICIENCY_LEGACY_CONTRACT = defineLegacyAliasContract({
-  impermanentLoss: 'lpIlFraction',
-  horizonDays: 'horizonSessions',
-})
-const FEE_THETA_LEGACY_CONTRACT = defineLegacyAliasContract({
-  feeAccrualDays: 'feeAccrualSessions',
-  optionThetaDaily: 'optionThetaPerSession',
-  feeCarryPerSession: 'feeCarryQuotePerSession',
-  thetaPerSession: 'optionThetaQuotePerSession',
-  feeCarryPerDay: 'feeCarryQuotePerSession',
-  thetaDaily: 'optionThetaQuotePerSession',
-})
-
 /**
  * Keep dimensionless capital efficiency separate from same-horizon returns.
  * CE is geometry; IL and fees can only be netted when their basis and horizon
@@ -96,43 +81,6 @@ export function lpResearchAttribution({
     missingInputs,
     relation: 'decomposition-not-capital-efficiency-sum',
   }
-}
-
-/**
- * Compatibility entry point.  The legacy `feeRate` argument was commonly a
- * pool fee tier, so it is deliberately ignored: a tier is not fee revenue.
- */
-export function netLpEfficiency({ capitalEfficiency, impermanentLoss, feeRate = null, horizonDays = null } = {}) {
-  const attribution = lpResearchAttribution({
-    capitalEfficiency,
-    lpIlFraction: impermanentLoss,
-    ilModel: 'legacy-unspecified-il-model',
-    capitalBasis: 'legacy-unspecified-capital-basis',
-    startPrice: null,
-    markPrice: null,
-    feeReturn: null,
-    feeSource: null,
-    feeTreatment: null,
-    horizonSessions: horizonDays,
-  })
-  return attribution
-    ? {
-        ...attribution,
-        legacyCompatibility: true,
-        ...NET_LP_EFFICIENCY_LEGACY_CONTRACT,
-        deprecatedInputs: Number.isFinite(feeRate)
-          ? {
-              feeRate: {
-                deprecated: true,
-                accepted: false,
-                reason: 'fee-tier-is-not-realized-fee-income',
-                replacementRequirements: ['feeReturn', 'feeSource', 'feeTreatment', 'horizonSessions'],
-              },
-            }
-          : {},
-        ignoredInputs: Number.isFinite(feeRate) ? ['feeRate-without-volume-path'] : [],
-      }
-    : null
 }
 
 export function compareFeeCarryToTheta({
@@ -249,12 +197,6 @@ export function compareFeeCarryToTheta({
     ].filter(Boolean),
     inputSources: adapted.inputSources,
     legacyInputSemantics: adapted.legacyInputSemantics,
-    // Deprecated compatibility aliases. Values remain per trading session, never calendar-day values.
-    feeCarryPerSession: feeCarryQuotePerSession,
-    thetaPerSession: optionThetaQuotePerSession,
-    feeCarryPerDay: feeCarryQuotePerSession,
-    thetaDaily: optionThetaQuotePerSession,
-    ...FEE_THETA_LEGACY_CONTRACT,
   }
 }
 

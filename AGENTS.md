@@ -1,53 +1,45 @@
 # Agent Guide
 
-## 项目形态
+## 项目形态与静态部署
 
-- 这是独立的纯静态 Market Lab，使用 Vue 3、JavaScript、Vite、Pinia、Vela、HQChart 和 pnpm。
-- 保持静态部署：`pnpm run build`，发布 `dist/`。
-- 这不是 blog。长解释、研究笔记、公式文章和日志放回 blog。
+- 纯静态 Market Lab：Vue 3、JavaScript、Vite、Pinia、Vela、HQChart、pnpm。
+- 构建产物纯静态部署：`pnpm run build` 生成 `dist/`。
+- 主工作台不是 blog 或长文教程；长研究笔记放外部 blog，交互式 3D 与动画公式讲解放在独立 `?view=formula-studio`（按需懒加载）。
 
-## 架构
+## 架构分层（DDD / MVVM / CQRS）
 
-- `src/domain/`：纯公式、市场、计划和回放逻辑，不引入 Vue。
-- `src/stores/`：Pinia ViewModel，只负责把 domain 输出接到 UI 状态。
-- `src/components/`：紧凑工作台组件，优先图表、表格、控件和状态信号。
-- `src/styles/`：按界面域拆 CSS。
-- `public/data/`：静态数据集。
+- `src/domain/`：纯数学公式、市场状态与日内微观结构、策略状态机、回放、截面轮动与 Studio 查询；**严禁**引入 `vue`、`pinia`、DOM、图表库或 `fetch`，`market-data/` 不反向依赖上层领域模块。
+- `src/infrastructure/`：外部公开数据源客户端（如 `binancePublicClient.js`）与图表适配器（`velaChartAdapter.js` 等）。
+- `src/stores/` & `src/composables/`：MVVM ViewModel 与 CQRS 命令层；计算/查询路径保持纯函数可测，状态修改/拉取/回放命令集中在此层。
+- `src/components/`：紧凑工作台组件（`TopBar`、`VelaChart`、策略与轮动面板）及懒加载 `formula-studio/`；组件禁止直写业务公式或跨组件读写内部状态。
+- `src/styles/` & `public/data/`：按界面域拆分的样式与静态/离线兜底数据集。
 
-## 架构约束
+## 核心数学公理（第一性原理，禁止另起炉灶）
 
-- 整体实现必须满足 DDD、MVVM、高内聚、低耦合和 CQRS。
-- DDD：公式、市场状态、挂单计划、回放、账户模拟等业务规则必须先沉到 `src/domain/`，用明确输入输出表达领域概念；组件和 store 不写隐式业务公式。
-- MVVM：Vue 组件只负责视图和交互，Pinia store / composable 承担 ViewModel 编排，把 domain 结果映射成 UI 可消费状态。
-- 高内聚：同一模块只处理一个稳定职责；新增行为前先判断应放在公式、市场、计划、回放、ViewModel 还是展示组件里。
-- 低耦合：`src/domain/` 不依赖 Vue、Pinia、DOM、图表库或浏览器 API；组件之间不要互相读取内部状态，通过 props、emit、store 或 domain 输出连接。
-- CQRS：计算/查询路径和命令/修改路径分开。查询函数保持纯计算和可测试；导入数据、修改输入、切换模式、触发回放等命令集中在 store/composable 层。
-- 默认挂单结论只能消费经过 domain 明确建模的查询结果；研究层可视化必须标注来源和状态，不能绕过 CQRS 直接改写计划。
+1. **`GetDelta` 价格带正逆与二阶负凸性**：
+   - 统一消费 `barsPerYear`（日线保持 `365/252/242` 向后兼容，日内按实际交易分钟精确折算）：$\tau = \frac{H_{\text{bars}}}{N_{\text{bars/year}} \cdot 2\pi}$，$\omega = \sigma\sqrt{\tau} < 1$，$r_T = \left(\frac{1+\omega}{1-\omega}\right)^2 z$，$C = P\frac{(d\cdot r_T - d + 1)^2}{r_T}$，$[P_{\text{low}}, P_{\text{high}}] = [C/r_T, C\cdot r_T]$。
+   - 精确逆双射 `invertDeltaBand` 反演 $(r, \sigma_{\text{implied}}, d_{\text{implied}})$；精确负凸性 `getDeltaBandCurvature` $V''(P) = -\frac{\sqrt{C\cdot r_T}}{2(r_T-1)P^{3/2}} < 0$ 与单 bar 流血率 $\frac{1}{2}|V''(P)|P^2\sigma_{\text{bar}}^2$。
+2. **严格因果锚与单调 AR(1) 有限分位周期**：
+   - 前缀因果 $\sqrt{t+1}$ 成本锚（`costAnchor` / `costLow` / `costHigh`）、$3w_{\text{cost}}$ 宏观锚、`UTC 00:00` 与 `8h` 资金费率重置 Session VWAP，以及因果 UTC 时间槽量比去噪。
+   - 相对偏离 $x_t = (P_t - A_t)/A_t$，AR(1) 严格门禁 $0 < \rho < 1$（`monotonic-decay`），$\text{HL} = \frac{\ln 2}{-\ln \rho}$；**定理 1 有限分位** $0 < q < 1 \implies H_{\text{bars}} = \lceil \text{HL}\cdot\log_2(1/(1-q)) \rceil$，严禁 `q=1` 或刚反弹即 `0%` 保本洗单。
+3. **执行、首次穿越与恒定风险预算**：
+   - $\sqrt{P}$ 等曲率 Maker 梯队（`[0.25, 0.35, 0.40]`）+ `solveFirstPassage` + $6 f_{\text{roundtrip}}$ 手续费屏障 + 多单 `Math.max` / 空单 `Math.min` 止损不变量 + 恒定风险预算仓位 $w = \min(1, \text{RiskBudget}/\text{StopDistance})$。
+4. **语义隔离与风险分层**：
+   - 严禁混用 `markPrice`、`entryPrice`、`costAnchor`、`strikePrice`、`startPrice`。
+   - Black-Scholes / Bachelier、LP 库存、funding、资本效率默认属于风险层与组合层，缺输入保持 `null`。
 
-## 产品规则
+## 严禁官僚化与 GPT 垃圾代码（Zero-Damping）
 
-- Lab 是工作台，不是文章。
-- 主界面不要放长段落。
-- 前端文字以标签、单位、状态、风险提示和来源标记为主。
-- 公式关系必须先成为结构化输入输出，再进入 UI。
-- 不要混用 `markPrice`、`entryPrice`、`costAnchor`、`strikePrice` 和 `startPrice`。
+- **禁止**引入 `legacyAliases`、`deprecatedInputs`、`claimClassContract` 等兼容演戏与字段套娃。
+- **禁止**编写 `readFileSync` 正则扫描源码文本的脆弱剧场测试，禁止手工维护跨文件导出登记表。
+- 所有重构按第一性原理直接重写干净，禁止在旧污染代码上叠加增生式补丁。
 
-## 公式规则
+## 产品边界与文件尺寸
 
-- `GetDelta(price, T, iv, profit)` 是任意入场价和持仓时间上的价格带引擎。
-- `OrderPlan` 必须消费公式带和市场成本状态，不能另起一套无关梯度公式。
-- Black-Scholes、LP 库存、funding、资本效率默认属于风险层和组合层。
-- 回放和账户模拟必须有边界或异步执行，不要在热 computed 里跑无界历史计算。
+- 主工作台保持紧凑（标签、单位、状态、风险提示与来源标记）；`?view=formula-studio` 必须由 `labStore` 真实行情与 `cursor` 驱动，禁止脱离行情的玩具沙盒。
+- 源文件尽量 `<= 450` 行（`check:size` 硬上限 `500` 行），超限前按职责拆分。
 
-## 文件尺寸
+## GitFlow 与高信号验证门禁
 
-- 源文件尽量保持在 500 行以内。
-- 增加行为前先按职责拆文件。
-
-## GitFlow
-
-- `main` 只放可发布的静态版本；不要在 `main` 上直接堆功能改动。
-- 日常开发从 `main` 拉 `feature/<scope>` 分支；修线上问题用 `hotfix/<scope>`；发布整理用 `release/<version>`。
-- 每个分支只处理一个明确主题，提交前跑 `pnpm test` 和 `pnpm run build`；涉及 Pine 时补跑 `pnpm run verify:pine`。
-- 合并回 `main` 前确认工作区只包含本次主题文件；截图、页面快照、临时检查日志不要提交。
-- 合并后推送 `main`，并保留清楚的提交信息：`feat:`、`fix:`、`docs:`、`build:`、`test:`。
+- `main` 只放可发布静态版本；所有开发从 `main` 拉 `feature/<scope>`（修复用 `hotfix/<scope>`），提交前确认工作区无截图或临时日志，使用 `feat:`/`fix:`/`docs:`/`build:`/`test:` 提交信息。
+- 合并前核心门禁全绿：`pnpm run check:size`、`pnpm run check:domain-boundary`、`pnpm run check:cqrs`、`pnpm run lint`、`pnpm test`、`pnpm run verify:pine`、`pnpm run audit:formulas`（纯数值与接线审计）、`pnpm run build`。

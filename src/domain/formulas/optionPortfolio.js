@@ -1,15 +1,7 @@
 import { bachelierCarryOption, bachelierOption, blackScholes } from './options.js'
 import { resolveAnnualBars } from './deltaBandOperators.js'
-import { defineLegacyAliasContract } from './legacyAliases.js'
 
 const DEFAULT_STEPS = 80
-const PORTFOLIO_GREEK_LEGACY_CONTRACT = defineLegacyAliasContract({
-  delta: 'optionDelta',
-  gamma: 'optionGamma',
-  thetaDaily: 'optionThetaPerSession',
-  vega: 'optionVegaPerPct',
-  rho: 'optionRhoPerPct',
-})
 
 export function buildOptionPortfolio({
   entryPrice,
@@ -254,13 +246,6 @@ function priceLeg({
     optionThetaAnnual,
     optionVegaPerPct,
     optionRhoPerPct,
-    // Deprecated compatibility aliases. Missing model Greeks remain null.
-    delta: optionDelta,
-    gamma: optionGamma,
-    thetaDaily: optionThetaPerSession,
-    vega: optionVegaPerPct,
-    rho: optionRhoPerPct,
-    ...PORTFOLIO_GREEK_LEGACY_CONTRACT,
   }
 }
 
@@ -287,13 +272,6 @@ function aggregateLegs(legs) {
     optionThetaAnnual,
     optionVegaPerPct,
     optionRhoPerPct,
-    // Deprecated compatibility aliases. Missingness is propagated, never coerced to zero.
-    delta: optionDelta,
-    gamma: optionGamma,
-    thetaDaily: optionThetaPerSession,
-    vega: optionVegaPerPct,
-    rho: optionRhoPerPct,
-    ...PORTFOLIO_GREEK_LEGACY_CONTRACT,
   }
 }
 

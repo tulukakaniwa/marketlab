@@ -1,5 +1,4 @@
 import { normalCdf, normalPdf } from './probability.js'
-import { defineLegacyAliasContract } from './legacyAliases.js'
 import {
   bachelierCarryOption,
   getDeltaBandCurvature,
@@ -9,27 +8,6 @@ import {
 } from './deltaBandOperators.js'
 
 export { bachelierCarryOption, getDeltaBandCurvature, getDeltaBandCurvatureBleed, invertDeltaBand }
-
-const OPTION_GREEK_LEGACY_CONTRACT = defineLegacyAliasContract({
-  delta: 'optionDelta',
-  gamma: 'optionGamma',
-  theta: 'optionThetaPerSession',
-  thetaDaily: 'optionThetaPerSession',
-  thetaAnnual: 'optionThetaAnnual',
-  vega: 'optionVegaPerPct',
-  rho: 'optionRhoPerPct',
-})
-const BACHELIER_GREEK_LEGACY_CONTRACT = defineLegacyAliasContract({
-  delta: 'optionDelta',
-  gamma: 'optionGamma',
-  thetaDaily: 'optionThetaPerSession',
-  vegaNormal: 'optionNormalVegaPerUnit',
-})
-const RISK_SURFACE_LEGACY_CONTRACT = defineLegacyAliasContract({
-  delta: 'optionDelta',
-  gamma: 'optionGamma',
-  theta: 'optionThetaPerSession',
-})
 
 export const GET_DELTA_SOURCE = {
   id: '943334771f',
@@ -201,15 +179,6 @@ export function blackScholes({
     optionThetaAnnual,
     optionVegaPerPct,
     optionRhoPerPct,
-    // Deprecated compatibility aliases. New consumers must use the unit-bearing fields above.
-    delta: optionDelta,
-    gamma: optionGamma,
-    theta: optionThetaPerSession,
-    thetaDaily: optionThetaPerSession,
-    thetaAnnual: optionThetaAnnual,
-    vega: optionVegaPerPct,
-    rho: optionRhoPerPct,
-    ...OPTION_GREEK_LEGACY_CONTRACT,
     dividendYield,
     barsPerYear: annualBars,
     touchProbabilityProxy: Math.min(0.999, Math.abs((isPut ? nd1 - 1 : nd1) * 2)),
@@ -293,12 +262,6 @@ export function bachelierOption({
     optionVegaPerPct: null,
     optionRhoPerPct: null,
     optionNormalVegaPerUnit,
-    // Deprecated compatibility aliases. Bachelier does not implement Theta or Rho here.
-    delta: optionDelta,
-    gamma: optionGamma,
-    vegaNormal: optionNormalVegaPerUnit,
-    thetaDaily: null,
-    ...BACHELIER_GREEK_LEGACY_CONTRACT,
     normalVol,
     barsPerYear: annualBars,
     note: 'research-only: Bachelier normal-vol option approximation',
@@ -348,11 +311,6 @@ export function riskSurface({
         optionDelta: option.optionDelta,
         optionGamma: option.optionGamma,
         optionThetaPerSession: option.optionThetaPerSession,
-        // Deprecated compatibility aliases.
-        delta: option.optionDelta,
-        gamma: option.optionGamma,
-        theta: option.optionThetaPerSession,
-        ...RISK_SURFACE_LEGACY_CONTRACT,
       })
     }
   }

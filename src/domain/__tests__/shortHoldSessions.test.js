@@ -124,24 +124,6 @@ describe('deriveShortHoldWindow session contract', () => {
     expect(window.sessionsToZExit).toBeCloseTo(3.16, 2)
   })
 
-  it('旧 minGrossReturn 只在边界适配并公开 deprecated/legacyAliasOf', () => {
-    const window = deriveShortHoldWindow({
-      zScore: -2.1,
-      halfLifeSessions: 10,
-      recoveryFraction: 0.2,
-      costDistance: -0.01,
-      minGrossReturn: 0.01,
-    })
-
-    expect(window.minimumGrossReturn).toBe(0.01)
-    expect(window.minimumGrossReturnSource).toBe('deprecated:minGrossReturn')
-    expect(window).not.toHaveProperty('minGrossReturn')
-    expect(window.legacyAliasMetadata.minGrossReturn).toEqual({
-      deprecated: true,
-      legacyAliasOf: 'minimumGrossReturn',
-    })
-  })
-
   it('用入场价到结构目标的距离推导持仓会话数', () => {
     const window = deriveStructuralHoldWindow({
       zScore: -2.6,
@@ -257,26 +239,6 @@ describe('deriveDynamicHoldingState session contract', () => {
     expect(state.profiles.shortTrade).not.toHaveProperty('minGrossReturn')
     expect(state.profiles.fundCycle).not.toHaveProperty('minDays')
     expect(state.profiles.fundCycle).not.toHaveProperty('maxDays')
-  })
-
-  it('旧 profile 门槛只经规范化边界迁移，主状态不再输出旧字段', () => {
-    const state = deriveDynamicHoldingState({
-      zScore: -3.1,
-      halfLifeSessions: 20,
-      entryPrice: 90,
-      anchorPrice: 100,
-      targetPrices: { costLower: 94, anchor: 100 },
-      drawdown: repairDrawdown,
-      profiles: { shortTrade: { minGrossReturn: 0.02 } },
-    })
-
-    expect(state.profiles.shortTrade.minimumGrossReturn).toBe(0.02)
-    expect(state.profiles.shortTrade.minimumGrossReturnSource).toBe('deprecated:minGrossReturn')
-    expect(state.profiles.shortTrade).not.toHaveProperty('minGrossReturn')
-    expect(state.profiles.shortTrade.legacyAliasMetadata.minGrossReturn).toEqual({
-      deprecated: true,
-      legacyAliasOf: 'minimumGrossReturn',
-    })
   })
 
   it('lpUpper 超过锚点时标记为 post-anchor-extension 且不作为默认短线退出', () => {

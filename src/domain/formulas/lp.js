@@ -1,25 +1,3 @@
-import { defineLegacyAliasContract } from './legacyAliases.js'
-
-const V2_INVENTORY_LEGACY_CONTRACT = defineLegacyAliasContract({
-  inventoryDelta: 'netInventoryDeltaToken0',
-  fees: 'feeIncomeQuote',
-})
-const V3_INVENTORY_LEGACY_CONTRACT = defineLegacyAliasContract({ inventoryDelta: 'inventoryDeltaToken0' })
-const FEE_INCOME_LEGACY_CONTRACT = defineLegacyAliasContract({
-  fees: 'feeIncomeQuote',
-  feeIncome: 'feeIncomeQuote',
-})
-const PORTFOLIO_CURVE_LEGACY_CONTRACT = defineLegacyAliasContract(
-  {
-    fees: 'feeIncomeQuote',
-    fundingCost: 'fundingCashflowQuote',
-  },
-  {
-    fundingCost: 'negate-cost-positive-to-cashflow-positive',
-  },
-)
-const FULL_RANGE_IL_LEGACY_CONTRACT = defineLegacyAliasContract({ impermanentLoss: 'fullRangeV2IlProxy' })
-
 export function uniswapV2Inventory({ markPrice, startPrice, liquidity, hedgeSize, feeIncomeQuote, fees }) {
   const fee = resolveFeeIncomeQuote(feeIncomeQuote, fees)
   if (![markPrice, startPrice, liquidity, hedgeSize, fee.value].every(Number.isFinite)) return null
@@ -34,13 +12,10 @@ export function uniswapV2Inventory({ markPrice, startPrice, liquidity, hedgeSize
     hedged: unhedged - hedge,
     lpInventoryDeltaToken0,
     netInventoryDeltaToken0,
-    // Deprecated compatibility alias. LP inventory sensitivity must not use the naked option-Greek name `delta`.
-    inventoryDelta: netInventoryDeltaToken0,
     neutralHedgeAtStart: liquidity / Math.sqrt(startPrice),
     feeIncomeQuote: fee.value,
     feeInputSemantics: fee.semantics,
     feeIncomeUnit: 'quote-currency',
-    ...V2_INVENTORY_LEGACY_CONTRACT,
   }
 }
 
@@ -68,9 +43,6 @@ export function uniswapV3Inventory({ markPrice, lowerPrice, upperPrice, liquidit
     token1,
     value: token0 * markPrice + token1,
     inventoryDeltaToken0: token0,
-    // Deprecated compatibility alias. New consumers use the unit-bearing canonical field above.
-    inventoryDelta: token0,
-    ...V3_INVENTORY_LEGACY_CONTRACT,
     zone: markPrice <= lowerPrice ? 'token0' : markPrice >= upperPrice ? 'token1' : 'range',
     status: 'research-only',
   }
@@ -118,7 +90,6 @@ export function uniswapV3HedgedInventory({
     feeIncomeQuote: fee.value,
     feeInputSemantics: fee.semantics,
     feeIncomeUnit: 'quote-currency',
-    ...FEE_INCOME_LEGACY_CONTRACT,
     lowerPrice: strikePrice / rangeFactor,
     upperPrice: strikePrice * rangeFactor,
     zone: currentPayoff.zone,
@@ -157,7 +128,6 @@ export function uniswapV3HedgedPosition({
     feeIncomeQuote: fee.value,
     feeInputSemantics: fee.semantics,
     feeIncomeUnit: 'quote-currency',
-    ...FEE_INCOME_LEGACY_CONTRACT,
     lowerPrice,
     upperPrice,
     startPrice,
@@ -213,18 +183,6 @@ export function rangeV3ImpermanentLoss({ markPrice, startPrice, lowerPrice, uppe
     model: 'uniswap-v3-same-range-same-entry-inventory-no-fees',
     claimClass: 'scenario-proxy',
   }
-}
-
-/** @deprecated Use fullRangeV2ImpermanentLoss and read fullRangeV2IlProxy. */
-export function impermanentLoss(input) {
-  const canonical = fullRangeV2ImpermanentLoss(input)
-  return canonical
-    ? {
-        ...canonical,
-        impermanentLoss: canonical.fullRangeV2IlProxy,
-        ...FULL_RANGE_IL_LEGACY_CONTRACT,
-      }
-    : null
 }
 
 export function hedgedLpPortfolioCurve({
@@ -294,9 +252,6 @@ export function hedgedLpPortfolioCurve({
     fundingCashflowSource: funding.source,
     fundingInputSemantics: funding.semantics,
     fundingCashflowUnit: 'quote-currency-signed-positive-receipt',
-    // Deprecated cost-positive output retained only at this adapter boundary.
-    fundingCost: -funding.value,
-    ...PORTFOLIO_CURVE_LEGACY_CONTRACT,
     note: 'research-only: LP + option + hedge + quote-currency fee income + signed funding cashflow curve',
   }
 }

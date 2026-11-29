@@ -1,16 +1,5 @@
 import { clamp, normalCdf, normalPdf } from './probability.js'
-import { defineLegacyAliasContract } from './legacyAliases.js'
 import { resolveAnnualBarsBasis } from '../market-data/tdpy.js'
-
-const BACHELIER_CARRY_LEGACY_CONTRACT = defineLegacyAliasContract({
-  delta: 'optionDelta',
-  gamma: 'optionGamma',
-  theta: 'optionThetaPerSession',
-  thetaDaily: 'optionThetaPerSession',
-  thetaAnnual: 'optionThetaAnnual',
-  vegaNormal: 'optionNormalVegaPerUnit',
-  rho: 'optionRhoPerPct',
-})
 
 export function resolveAnnualBars({ barsPerYear, tradingDaysPerYear } = {}) {
   return resolveAnnualBarsBasis({ barsPerYear, tradingDaysPerYear }).barsPerYear
@@ -254,14 +243,6 @@ export function bachelierCarryOption({
     normalVol,
     barsPerYear: annualBars,
     driftConvention: 'risk-neutral-spot-carry',
-    delta: optionDelta,
-    gamma: optionGamma,
-    theta: optionThetaPerSession,
-    thetaDaily: optionThetaPerSession,
-    thetaAnnual: optionThetaAnnual,
-    vegaNormal: optionNormalVegaPerUnit,
-    rho: optionRhoPerPct,
-    ...BACHELIER_CARRY_LEGACY_CONTRACT,
     note: 'research-only: spot-carry risk-neutral Bachelier with analytical Theta and Rho',
   }
 }

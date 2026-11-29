@@ -3,9 +3,7 @@ import {
   compareFeeCarryToTheta,
   estimateCumulativeFundingProxy,
   estimateLpPathFees,
-  fundingRate,
   hedgedLpPortfolioCurve,
-  legacyNetCarry,
   netCarry,
   uniswapV2Inventory,
   uniswapV3HedgedInventory,
@@ -82,33 +80,6 @@ describe('LP / IL / CE / Funding', () => {
     )
   })
 
-  it('旧 day 输入只经显式兼容适配，输出标注 legacyAliases', () => {
-    const legacy = compareFeeCarryToTheta({
-      feeIncomeQuote: 2,
-      feeAccrualDays: 2,
-      optionThetaDaily: -1,
-      optionTimeToExpirySessions: 30,
-      feeSignConvention: 'income-positive',
-      optionThetaSignConvention: 'long-option-value-change',
-      feeCurrency: 'USD',
-      optionCurrency: 'USD',
-      feeNotional: 100,
-      optionNotional: 100,
-      feeSessionCalendarId: 'XNYS',
-      optionSessionCalendarId: 'XNYS',
-      feeAccrualStart: '2026-08-03T20:00:00.000Z',
-      feeAccrualEnd: '2026-08-05T20:00:00.000Z',
-      optionThetaAsOf: '2026-08-03T20:00:00.000Z',
-    })
-
-    expect(legacy.feeCarryQuotePerSession).toBe(1)
-    expect(legacy.optionThetaQuotePerSession).toBe(-1)
-    expect(legacy.legacyInputSemantics).toBe('deprecated-day-fields-adapted-as-trading-session-fields')
-    expect(legacy.inputSources.feeAccrualSessions).toContain('deprecated:feeAccrualDays')
-    expect(legacy.legacyAliases.thetaPerSession).toBe('optionThetaQuotePerSession')
-    expect(legacy.legacyAliases.thetaDaily).toBe('optionThetaQuotePerSession')
-  })
-
   it('路径手续费随成交量变化；同价格路径不等于同 fee', () => {
     const base = { feeTier: 0.003, positionLiquidity: 10, activeLiquidity: 100, inRangeFraction: 1 }
     const quiet = estimateLpPathFees({
@@ -136,15 +107,6 @@ describe('LP / IL / CE / Funding', () => {
     expect(tierOnly.feeIncomeQuote).toBeNull()
     expect(invalidRange.feeIncomeQuote).toBeNull()
     expect(invalidRange.missingInputs).toContain('steps[0].inRangeFraction')
-  })
-
-  it('fundingRate 永续溢价时为正', () => {
-    const f = fundingRate({ perpTwap: 101, spotTwap: 100, hours: 8 })
-    expect(f.cumulativeFundingProxy).toBeGreaterThan(0)
-    expect(f.status).toBe('proxy-only')
-    expect(f.cumulativeFundingProxy).toBeCloseTo((f.basisFraction * 8) / 24, 10)
-    expect(f.legacyAliases.funding).toBe('cumulativeFundingProxy')
-    expect(f.funding).toBe(f.cumulativeFundingProxy)
   })
 
   it('生产 funding 查询只输出 basis、累计代理和明确 horizon', () => {
@@ -184,17 +146,6 @@ describe('LP / IL / CE / Funding', () => {
     expect(c).not.toHaveProperty('minimumRequiredReturn')
     expect(c).not.toHaveProperty('costDistance')
     expect(c.status).toBe('proxy-only')
-  })
-
-  it('旧 costDistance/fundingRate 因方向、分母和周期不明而被拒绝', () => {
-    const c = legacyNetCarry({ costDistance: 0.1, fundingRate: 0.02 })
-    const strict = netCarry({ costDistance: 0.1, fundingRate: 0.9 })
-    expect(c.netReturn).toBeNull()
-    expect(c.status).toBe('calibration-required')
-    expect(c.deprecatedInputs.costDistance.accepted).toBe(false)
-    expect(c.deprecatedInputs.fundingRate.accepted).toBe(false)
-    expect(c.legacyCompatibility).toBe(true)
-    expect(strict).toBeNull()
   })
 
   it('uniswapV3HedgedPosition 使用非对称真实 v3 区间', () => {
@@ -313,39 +264,5 @@ describe('LP / IL / CE / Funding', () => {
       steps: 2,
     }
     expect(hedgedLpPortfolioCurve(base)).toBeNull()
-    const legacy = hedgedLpPortfolioCurve({ ...base, fundingCost: 2 })
-    expect(legacy.fundingCashflowQuote).toBe(-2)
-    expect(legacy.fundingCost).toBe(2)
-    expect(legacy.fundingInputSemantics).toBe('deprecated-cost-positive-fundingCost-negated-to-signed-cashflow')
-    expect(legacy.legacyAliasMetadata.fundingCost).toEqual({
-      deprecated: true,
-      legacyAliasOf: 'fundingCashflowQuote',
-      transform: 'negate-cost-positive-to-cashflow-positive',
-    })
-  })
-
-  it('旧 fees 输入仅保留为明确的 quote-currency 兼容别名', () => {
-    const legacy = uniswapV3HedgedPosition({
-      markPrice: 100,
-      startPrice: 100,
-      lowerPrice: 80,
-      upperPrice: 120,
-      liquidity: 10,
-      fees: 3,
-    })
-    const canonicalWins = uniswapV3HedgedPosition({
-      markPrice: 100,
-      startPrice: 100,
-      lowerPrice: 80,
-      upperPrice: 120,
-      liquidity: 10,
-      feeIncomeQuote: 5,
-      fees: 99,
-    })
-    expect(legacy.feeIncomeQuote).toBe(3)
-    expect(legacy.feeInputSemantics).toBe('deprecated-legacy-fees-as-quote-currency')
-    expect(legacy.legacyAliases.fees).toBe('feeIncomeQuote')
-    expect(canonicalWins.feeIncomeQuote).toBe(5)
-    expect(canonicalWins.feeInputSemantics).toBe('canonical-fee-income-quote')
   })
 })

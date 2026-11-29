@@ -45,13 +45,13 @@ pnpm run build
 
 The build runs:
 
-1. generated data refresh
-2. size check
-3. domain boundary check
-4. data index check
-5. generated data check
-6. domain verification
-7. Vite production build
+1. generated data refresh (`generate:data` & `generate:recommended-pool`)
+2. size check (`check:size`)
+3. domain boundary check (`check:domain-boundary`)
+4. CQRS boundary check (`check:cqrs`)
+5. data index & generated data checks (`check:data` & `check:generated-data`)
+6. domain verification (`verify:domain`)
+7. Vite production build (`vite build`)
 
 ## Pine Gate
 
@@ -75,7 +75,7 @@ Executes the canonical Pine source in the pinned PineTS runtime over four local 
 pnpm run audit:formulas
 ```
 
-Use this when formula evidence, source status, formula wiring, or chart coverage changes. It depends on the Python audit toolchain declared in the repository.
+Runs `python3` independent numerical parity (`formula_audit.py`), chart formula field coverage (`chart_formula_audit.py`), and domain stage wiring/invariant checks (`formula_wiring_audit.py`) using Python stdlib + Node (no `uv` or `poetry`).
 
 Independent market centers have additional domain and integration tests:
 fixed-prefix AR(1) estimation with an external statsmodels fixture, residual

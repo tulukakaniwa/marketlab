@@ -6,9 +6,7 @@ import {
   capitalEfficiencySecondDerivative,
   ckCapitalEfficiencyReference,
   fullRangeV2ImpermanentLoss,
-  impermanentLoss,
   lpResearchAttribution,
-  netLpEfficiency,
   rangeV3ImpermanentLoss,
   resolveArithmeticRangeSpec,
   uniswapV2Inventory,
@@ -22,8 +20,6 @@ describe('LP / IL / CE / Funding', () => {
     expect(lp.token1).toBeGreaterThan(0)
     expect(Number.isFinite(lp.value)).toBe(true)
     expect(lp.inventoryDeltaToken0).toBe(lp.token0)
-    expect(lp.inventoryDelta).toBe(lp.inventoryDeltaToken0)
-    expect(lp.legacyAliases.inventoryDelta).toBe('inventoryDeltaToken0')
     expect(lp).not.toHaveProperty('delta')
   })
 
@@ -38,17 +34,7 @@ describe('LP / IL / CE / Funding', () => {
 
     expect(lp.lpInventoryDeltaToken0).toBeCloseTo(1, 12)
     expect(lp.netInventoryDeltaToken0).toBeCloseTo(0.75, 12)
-    expect(lp.inventoryDelta).toBe(lp.netInventoryDeltaToken0)
-    expect(lp.legacyAliases.inventoryDelta).toBe('netInventoryDeltaToken0')
     expect(lp).not.toHaveProperty('delta')
-  })
-
-  it('旧 impermanentLoss 明确保持为 v2 全区间兼容别名', () => {
-    const il = impermanentLoss({ markPrice: 100, startPrice: 100, liquidity: 10 })
-    expect(Math.abs(il.impermanentLoss)).toBeLessThan(1e-9)
-    expect(il.fullRangeV2IlProxy).toBe(il.impermanentLoss)
-    expect(il.model).toBe('constant-product-v2-full-range-no-fees')
-    expect(il.legacyAliases.impermanentLoss).toBe('fullRangeV2IlProxy')
   })
 
   it('v2 全区间 IL 与 v3 指定区间 IL 使用不同规范字段和对照模型', () => {
@@ -197,22 +183,5 @@ describe('LP / IL / CE / Funding', () => {
     expect(
       rangeV3ImpermanentLoss({ markPrice: 110, startPrice: 100, lowerPrice: 80, upperPrice: 120, liquidity: 0 }),
     ).toBeNull()
-  })
-
-  it('legacy netLpEfficiency 不把 pool fee tier 当成已实现手续费收益', () => {
-    const result = netLpEfficiency({ capitalEfficiency: 2.18, impermanentLoss: -0.04, feeRate: 0.003, horizonDays: 30 })
-    expect(result.returns.feeReturn).toBeNull()
-    expect(result.returns.netReturn).toBeNull()
-    expect(result.legacyAliases).toEqual({
-      impermanentLoss: 'lpIlFraction',
-      horizonDays: 'horizonSessions',
-    })
-    expect(result.deprecatedInputs.feeRate).toEqual({
-      deprecated: true,
-      accepted: false,
-      reason: 'fee-tier-is-not-realized-fee-income',
-      replacementRequirements: ['feeReturn', 'feeSource', 'feeTreatment', 'horizonSessions'],
-    })
-    expect(result.ignoredInputs).toEqual(['feeRate-without-volume-path'])
   })
 })

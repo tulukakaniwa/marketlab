@@ -159,6 +159,28 @@ def funding_rate(perp_twap: float, spot_twap: float, hours: float) -> dict:
     return {"basisFraction": basis, "cumulativeFundingProxy": cumulative}
 
 
+def curvature_bleed(price: float, cost: float, ratio: float, annual_vol: float, bars_per_year: float) -> dict:
+    curv = -math.sqrt(cost * ratio) / (2 * (ratio - 1) * (price ** 1.5))
+    sigma_bar = annual_vol / math.sqrt(bars_per_year)
+    bleed_per_bar = 0.5 * abs(curv) * price * price * sigma_bar * sigma_bar
+    return {"bleedPerBar": bleed_per_bar, "bleedRatePerBar": bleed_per_bar / price}
+
+
+def ar1_half_life(series: list[float]) -> float:
+    num = sum(series[i] * series[i - 1] for i in range(1, len(series)))
+    den = sum(series[i - 1] * series[i - 1] for i in range(1, len(series)))
+    rho = num / den
+    return math.log(2) / (-math.log(rho))
+
+
+def finite_quantile_horizon(entry: float, anchor: float, q: float, hl_bars: float, annual_vol: float, bars_per_year: float) -> dict:
+    h_raw = hl_bars * math.log2(1.0 / (1.0 - q))
+    h_bars = math.ceil(h_raw)
+    period_vol = annual_vol * math.sqrt(h_bars / bars_per_year)
+    x_t = (entry - anchor) / anchor
+    return {"horizonRaw": h_raw, "horizonBars": h_bars, "targetPrice": entry + q * (anchor - entry), "zScore": x_t / period_vol}
+
+
 def js_values() -> dict:
     code = """
       import {
@@ -166,12 +188,16 @@ def js_values() -> dict:
         bachelierOption,
         blackScholes,
         capitalEfficiency,
+        deriveFiniteQuantileHorizon,
         estimateCumulativeFundingProxy,
+        getDeltaBandCurvatureBleed,
         getDeltaBands,
         fullRangeV2ImpermanentLoss,
         invertDeltaBand,
+        meanReversionHalfLife,
         uniswapV3Inventory,
       } from './src/domain/formulas/core.js'
+      import { resolveBarsPerYear } from './src/domain/market-data/tdpy.js'
       const bands = getDeltaBands({ entryPrice: 100, formulaHorizonSessions: 30, iv: 0.4, deltaSlope: 0.3, tradingDaysPerYear: 365 })
       const inv = invertDeltaBand({ lowerPrice: bands.long.low, upperPrice: bands.long.high, entryPrice: 100, formulaHorizonSessions: 30, tradingDaysPerYear: 365 })
       const bs = blackScholes({ entryPrice: 100, strikePrice: 105, timeToExpirySessions: 30, iv: 0.4, riskFreeRate: 0.04, type: 'put', tradingDaysPerYear: 365 })
@@ -181,7 +207,15 @@ def js_values() -> dict:
       const il = fullRangeV2ImpermanentLoss({ markPrice: 110, startPrice: 100, liquidity: 10 })
       const ce = capitalEfficiency({ rangeWidth: 0.1, skew: 1.4 })
       const funding = estimateCumulativeFundingProxy({ perpTwap: 101, spotTwap: 100, horizonHours: 8 })
-      console.log(JSON.stringify({ bands, inv, bs, bach, bachCarry, lp, il, ce, funding }))
+      const bleed = getDeltaBandCurvatureBleed({ price: 100, cost: bands.long.cost, ratio: bands.longRatio, annualVol: 0.4, barsPerYear: 35040 })
+      const crypto15mScale = resolveBarsPerYear({ sample: { market: '加密', symbol: 'BTCUSDT' }, interval: '15m' })
+      const us1hScale = resolveBarsPerYear({ sample: { market: '美股', symbol: 'NVDA' }, interval: '1h' })
+      const bands15m = getDeltaBands({ entryPrice: 60000, horizonBars: 16, iv: 0.65, deltaSlope: 0.25, barsPerYear: crypto15mScale.barsPerYear })
+      const bandsUs1h = getDeltaBands({ entryPrice: 120, horizonBars: 10, iv: 0.45, deltaSlope: 0.3, barsPerYear: us1hScale.barsPerYear })
+      const mr = meanReversionHalfLife({ costDistanceSeries: [-0.1, -0.08, -0.064, -0.0512, -0.04096, -0.032768] })
+      const qh = deriveFiniteQuantileHorizon({ entryPrice: 90, anchorPrice: 100, recoveryFraction: 0.68, halfLifeBars: mr.halfLifeBars, annualVol: 0.6, barsPerYear: 35040 })
+      const qRejected = deriveFiniteQuantileHorizon({ entryPrice: 90, anchorPrice: 100, recoveryFraction: 1, halfLifeBars: mr.halfLifeBars })
+      console.log(JSON.stringify({ bands, inv, bs, bach, bachCarry, lp, il, ce, funding, bleed, crypto15mScale, us1hScale, bands15m, bandsUs1h, mr, qh, qRejected }))
     """
     result = subprocess.run(
         ["node", "--input-type=module", "-e", code],
@@ -206,6 +240,8 @@ def compare(label: str, js: float, py: float, tol: float = TOL) -> list[str]:
 def main() -> int:
     js = js_values()
     py_bands = get_delta_bands(100, 30, 0.4, 0.3, 365)
+    py_mr_series = [-0.1, -0.08, -0.064, -0.0512, -0.04096, -0.032768]
+    py_hl = ar1_half_life(py_mr_series)
     py = {
         "bands": py_bands,
         "inv": invert_delta_band(py_bands["longLow"], py_bands["longHigh"], 100, 30, 365),
@@ -216,6 +252,11 @@ def main() -> int:
         "il": impermanent_loss(110, 100),
         "ce": capital_efficiency(0.1, 1.4),
         "funding": funding_rate(101, 100, 8),
+        "bleed": curvature_bleed(100, py_bands["longCost"], py_bands["ratio"], 0.4, 35040),
+        "bands15m": get_delta_bands(60000, 16, 0.65, 0.25, 35040),
+        "bandsUs1h": get_delta_bands(120, 10, 0.45, 0.3, 1638),
+        "hl": py_hl,
+        "qh": finite_quantile_horizon(90, 100, 0.68, py_hl, 0.6, 35040),
     }
     checks = [
         ("delta-band.long.low", js["bands"]["long"]["low"], py["bands"]["longLow"]),
@@ -271,8 +312,24 @@ def main() -> int:
         ("capital-efficiency", js["ce"]["efficiency"], py["ce"]["efficiency"]),
         ("funding.basisFraction", js["funding"]["basisFraction"], py["funding"]["basisFraction"]),
         ("funding.cumulativeFundingProxy", js["funding"]["cumulativeFundingProxy"], py["funding"]["cumulativeFundingProxy"]),
+        ("curvature-bleed.bleedPerBar", js["bleed"]["bleedPerBar"], py["bleed"]["bleedPerBar"]),
+        ("curvature-bleed.bleedRatePerBar", js["bleed"]["bleedRatePerBar"], py["bleed"]["bleedRatePerBar"]),
+        ("tdpy.crypto15m.barsPerYear", js["crypto15mScale"]["barsPerYear"], 35040),
+        ("tdpy.us1h.barsPerYear", js["us1hScale"]["barsPerYear"], 1638),
+        ("intraday-15m.delta-band.long.low", js["bands15m"]["long"]["low"], py["bands15m"]["longLow"]),
+        ("intraday-15m.delta-band.long.high", js["bands15m"]["long"]["high"], py["bands15m"]["longHigh"]),
+        ("intraday-us1h.delta-band.long.low", js["bandsUs1h"]["long"]["low"], py["bandsUs1h"]["longLow"]),
+        ("intraday-us1h.delta-band.long.high", js["bandsUs1h"]["long"]["high"], py["bandsUs1h"]["longHigh"]),
+        ("ar1.arCoefficient", js["mr"]["arCoefficient"], 0.8),
+        ("ar1.halfLifeBars", js["mr"]["halfLifeBars"], py["hl"]),
+        ("finite-quantile.horizonRaw", js["qh"]["horizonRaw"], py["qh"]["horizonRaw"]),
+        ("finite-quantile.horizonBars", js["qh"]["horizonBars"], py["qh"]["horizonBars"]),
+        ("finite-quantile.targetPrice", js["qh"]["targetPrice"], py["qh"]["targetPrice"]),
+        ("finite-quantile.zScore", js["qh"]["zScore"], py["qh"]["zScore"]),
     ]
     failures = [msg for label, j, p in checks for msg in compare(label, j, p)]
+    if js["qRejected"].get("eligible") is not False or js["qRejected"].get("status") != "model-gate-failed":
+        failures.append(f"finite-quantile.q=1: expected model-gate-failed, got {js['qRejected']}")
     for field in ["optionThetaPerSession", "optionThetaAnnual", "optionVegaPerPct", "optionRhoPerPct"]:
         if js["bach"].get(field) is not None:
             failures.append(f"bachelier.{field}: expected null, got {js['bach'].get(field)}")

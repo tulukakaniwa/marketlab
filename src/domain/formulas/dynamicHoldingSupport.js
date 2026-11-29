@@ -1,5 +1,3 @@
-import { defineLegacyAliasContract } from './legacyAliases.js'
-
 export const DEFAULT_DYNAMIC_HOLDING_PROFILES = {
   shortTrade: { targetOrder: ['firstRepair', 'baseAnchor'], minimumGrossReturn: 0.03 },
   fundCycle: { targetOrder: ['baseAnchor', 'firstRepair'], minimumGrossReturn: 0.03 },
@@ -208,7 +206,6 @@ function normalizeProfile(kind, rawProfile = {}) {
     targetOrder: Array.isArray(rawProfile?.targetOrder) ? [...rawProfile.targetOrder] : [...defaults.targetOrder],
     minimumGrossReturn: threshold.value,
     minimumGrossReturnSource: threshold.source,
-    ...(threshold.legacyContract ?? {}),
   }
 }
 
@@ -219,8 +216,7 @@ function resolveProfileMinimumGrossReturn(rawProfile, fallback) {
   if (Number.isFinite(rawProfile?.minGrossReturn) && rawProfile.minGrossReturn >= 0) {
     return {
       value: rawProfile.minGrossReturn,
-      source: 'deprecated:minGrossReturn',
-      legacyContract: defineLegacyAliasContract({ minGrossReturn: 'minimumGrossReturn' }),
+      source: 'minimumGrossReturn',
     }
   }
   return { value: fallback, source: 'profile-default' }
