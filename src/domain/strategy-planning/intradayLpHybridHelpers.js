@@ -1,0 +1,213 @@
+import { estimateCumulativeFundingProxy } from '../formulas/core.js'
+import { uniswapV3Inventory } from '../formulas/lp.js'
+import { detectSqueezeBreakoutSignalAt } from './intradayStrategySignals.js'
+import { clampStopPrice, evaluateFeeBarrier } from './makerLadderExecution.js'
+
+const LP_ALLOCATION_WEIGHT = 0.55
+
+export function resolvePerBarFundingCarry({ fundingCarryPerBar, fundingRate, perpTwap, spotTwap, annualBars }) {
+  if (Number.isFinite(fundingCarryPerBar)) return Number(fundingCarryPerBar)
+  const barHours = positive(annualBars) ? 8760 / annualBars : 0.25
+  if (Number.isFinite(fundingRate)) return Number(fundingRate) * (barHours / 8)
+  if (positive(perpTwap) && positive(spotTwap)) {
+    const proxy = estimateCumulativeFundingProxy({ perpTwap, spotTwap, horizonHours: barHours })
+    return proxy?.cumulativeFundingProxy ?? 0
+  }
+  return 0
+}
+
+export function buildTransitionBreakoutSignal({
+  index,
+  rows,
+  states,
+  resolvedFormulas,
+  microPath,
+  slotQuantiles,
+  annualBars,
+  feeRate,
+  deltaHigh,
+}) {
+  const full = detectSqueezeBreakoutSignalAt({
+    index,
+    rows,
+    states,
+    formulaPath: resolvedFormulas,
+    microPath,
+    slotImpliedVolQuantiles: slotQuantiles,
+    barsPerYear: annualBars,
+    feeRate,
+  })
+  if (full) return full
+  const row = rows[index]
+  const market = states[index]
+  const micro = microPath?.[index]
+  if (!row || !market || !positive(market.costLow) || row.close <= market.costLow) return null
+  const atrPct = micro?.deseasonalizedAtrPct || market.atrPercent || 0.01
+  const maxRiskDistance = Math.min(Math.max(2.5 * atrPct, 0.025), 0.12)
+  const stopPrice = clampStopPrice({
+    side: 'buy',
+    entryPrice: row.close,
+    candidateStop: market.costLow,
+    maxRiskDistance,
+  })
+  if (!stopPrice || !(stopPrice < row.close)) return null
+  const risk = row.close - stopPrice
+  if (!(risk > 0)) return null
+  const displayTarget = Math.max(deltaHigh ?? 0, row.close + 2.5 * risk)
+  const barrier = evaluateFeeBarrier({
+    expectedEntryPrice: row.close,
+    targetPrice: displayTarget,
+    stopPrice,
+    side: 'buy',
+    roundtripFeeRate: feeRate,
+  })
+  if (!barrier.passed) return null
+  return {
+    leg: 'session-squeeze-breakout',
+    legLabel: '压缩突破',
+    side: 'buy',
+    signalIndex: index,
+    signalDate: row.date,
+    signalClose: row.close,
+    costLow: market.costLow,
+    stopPrice,
+    targetPrice: null,
+    displayTarget,
+    trailMode: 'uncapped-cost-low-close',
+    ratchetTrigger: row.close + 2.5 * risk,
+    ratchetLockFraction: 0.15,
+    horizonSessions: Math.max(12, (market.windowSpec?.cost ?? 12) * 2),
+    feeBarrier: barrier,
+    roundtripFeeRate: feeRate,
+    maxRiskDistance,
+  }
+}
+
+export function openNeutralLp(action, row, index) {
+  const startPrice = positive(row?.open) ?? positive(row?.close)
+  if (!startPrice || !(action.deltaHigh > action.deltaLow)) return null
+  if (!(startPrice > action.deltaLow && startPrice < action.deltaHigh)) return null
+  const entryInv = uniswapV3Inventory({
+    markPrice: startPrice,
+    lowerPrice: action.deltaLow,
+    upperPrice: action.deltaHigh,
+    liquidity: 1,
+  })
+  if (!entryInv || !(entryInv.value > 0)) return null
+  return {
+    entryIndex: index,
+    entryDate: row.date,
+    startPrice,
+    lowerPrice: action.deltaLow,
+    upperPrice: action.deltaHigh,
+    entryLpValue: entryInv.value,
+    hedgeToken0: entryInv.token0,
+    capitalBasis: entryInv.value,
+    positionWeight: LP_ALLOCATION_WEIGHT,
+    accruedCarryQuote: 0,
+    maxSessions: action.maxSessions,
+  }
+}
+
+export function resolveLpExitReason({ lpPos, row, market, lpState, heldSessions }) {
+  if (lpState.withdrawLp && lpState.mode === 'breakout-trend') return '破上轨撤池切趋势'
+  if (row.close >= lpPos.upperPrice) return '出上界撤池'
+  if (
+    row.close <= lpPos.lowerPrice ||
+    (market && row.close < market.costLow) ||
+    (lpState.withdrawLp && lpState.mode === 'pin-sniper')
+  ) {
+    return '破下轨撤池'
+  }
+  const inLpRange = row.close > lpPos.lowerPrice && row.close < lpPos.upperPrice
+  if (!lpState.anchorsConverged && (heldSessions > 1 || !inLpRange)) return '状态切换撤池'
+  if (heldSessions >= lpPos.maxSessions) return '收租结算'
+  return null
+}
+
+export function accrueLpBarCarry(lpPos, row, netCarryPerBar) {
+  const overlapLow = Math.max(row.low, lpPos.lowerPrice)
+  const overlapHigh = Math.min(row.high, lpPos.upperPrice)
+  const barSpan = Math.max(row.high - row.low, row.close * 1e-4)
+  const inRangeFraction = overlapHigh > overlapLow ? (overlapHigh - overlapLow) / barSpan : 0
+  if (inRangeFraction > 0 && netCarryPerBar > 0) {
+    lpPos.accruedCarryQuote += lpPos.entryLpValue * netCarryPerBar * inRangeFraction
+  }
+}
+
+export function markLpRaw(lpPos, markPrice, feeRate) {
+  if (!positive(markPrice)) return 0
+  const cur = uniswapV3Inventory({
+    markPrice,
+    lowerPrice: lpPos.lowerPrice,
+    upperPrice: lpPos.upperPrice,
+    liquidity: 1,
+  })
+  if (!cur) return 0
+  const lpPnl = cur.value - lpPos.entryLpValue
+  const hedgePnl = -lpPos.hedgeToken0 * (markPrice - lpPos.startPrice)
+  return (lpPnl + hedgePnl + lpPos.accruedCarryQuote) / lpPos.capitalBasis - feeRate
+}
+
+export function finalizeLpTrade(lpPos, exit, feeRate) {
+  const rawNet = markLpRaw(lpPos, exit.exitPrice, feeRate)
+  return {
+    leg: 'lp-carry-range',
+    legLabel: 'LP收租',
+    side: 'buy',
+    signalDate: lpPos.entryDate,
+    entryDate: lpPos.entryDate,
+    entryPrice: lpPos.startPrice,
+    exitDate: exit.exitDate,
+    exitPrice: exit.exitPrice,
+    stopPrice: lpPos.lowerPrice,
+    targetPrice: lpPos.upperPrice,
+    positionWeight: lpPos.positionWeight,
+    heldSessions: exit.heldSessions,
+    reason: exit.reason,
+    rawNetReturn: rawNet,
+    grossReturn: (rawNet + feeRate) * lpPos.positionWeight,
+    netReturn: rawNet * lpPos.positionWeight,
+  }
+}
+
+export function buildActiveLpHybridSnapshot({ mode, lpPos, spotPos, rows, states, feeRate }) {
+  if (mode === 'lp-range' && lpPos) {
+    return {
+      leg: 'lp-carry-range',
+      legLabel: 'LP对冲收租',
+      side: 'buy',
+      entryDate: lpPos.entryDate,
+      entryPrice: lpPos.startPrice,
+      stopPrice: lpPos.lowerPrice,
+      targetPrice: lpPos.upperPrice,
+      unrealizedNetReturn: markLpRaw(lpPos, rows.at(-1)?.close, feeRate) * lpPos.positionWeight,
+    }
+  }
+  if (mode === 'spot-trade' && spotPos) {
+    const lastClose = rows.at(-1)?.close ?? spotPos.entryPrice
+    return {
+      leg: spotPos.leg,
+      legLabel: spotPos.legLabel,
+      side: 'buy',
+      entryDate: spotPos.entryDate,
+      entryPrice: spotPos.entryPrice,
+      stopPrice:
+        spotPos.trailMode === 'uncapped-cost-low-close' && positive(states.at(-1)?.costLow)
+          ? Math.max(spotPos.stopPrice, states.at(-1).costLow)
+          : spotPos.stopPrice,
+      initialStop: spotPos.initialStop ?? spotPos.stopPrice,
+      targetPrice: spotPos.targetPrice,
+      displayTarget: spotPos.displayTarget ?? null,
+      trailMode: spotPos.trailMode,
+      positionWeight: spotPos.positionWeight,
+      unrealizedNetReturn: (lastClose / spotPos.entryPrice - 1 - spotPos.feeDrag) * spotPos.positionWeight,
+    }
+  }
+  return null
+}
+
+function positive(value) {
+  const n = Number(value)
+  return Number.isFinite(n) && n > 0 ? n : null
+}

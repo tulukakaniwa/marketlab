@@ -1,3 +1,4 @@
+import { resolveAnnualBars } from '../formulas/deltaBandOperators.js'
 import { buildCostPath, buildMarketStatePath } from '../market-data/cost.js'
 import { buildFormulaPath } from '../formula-research/path/formulaPath.js'
 import { evaluateLpCarryTrendHybrid } from './alphaHybridEngine.js'
@@ -8,6 +9,15 @@ import {
   normalizeChartStrategyId,
 } from './chartStrategySignals.js'
 import { buildStrategyMarkers, emptyStrategyResult, summarizeTrades } from './chartStrategySummary.js'
+import { evaluateIntradayLpHybrid } from './intradayLpHybridEngine.js'
+import { evaluateIntradaySpotStrategy } from './intradaySpotEngine.js'
+import {
+  checkSpotExit,
+  clampStopPrice,
+  computeConstantRiskWeight,
+  finalizeSpotTrade,
+  openTrendAtOpen,
+} from './makerLadderExecution.js'
 
 export { CHART_STRATEGY_CATALOG, normalizeChartStrategyId }
 
@@ -24,24 +34,43 @@ export function evaluateChartStrategy({
   formulaPath = null,
   marketStates = null,
   tradingDaysPerYear = null,
+  barsPerYear = null,
+  interval = null,
+  microstructure = null,
   feeRate = 0.001,
+  impactNodes = null,
+  impactOverlay = null,
+  lpReport = null,
+  optionsReport = null,
+  lpOnchain = null,
+  lpWalls = null,
+  gammaWalls = null,
+  source = null,
+  feeCarryPerBar = null,
+  fundingCarryPerBar = null,
+  perpTwap = null,
+  spotTwap = null,
+  fundingRate = null,
+  poolFeeTier = 0.0005,
 } = {}) {
   const id = normalizeChartStrategyId(strategyId)
   const meta = CHART_STRATEGY_CATALOG.find((item) => item.id === id) ?? CHART_STRATEGY_CATALOG[0]
-  if (id === 'off' || !Array.isArray(rows) || rows.length < 10 || !positive(tradingDaysPerYear)) {
+  const annualBars = resolveAnnualBars({ barsPerYear, tradingDaysPerYear })
+  if (id === 'off' || !Array.isArray(rows) || rows.length < 10 || !annualBars) {
     return emptyStrategyResult(id, meta)
   }
 
-  const tdpy = Number(tradingDaysPerYear)
   const drag = Number.isFinite(feeRate) && feeRate >= 0 && feeRate < 0.1 ? Number(feeRate) : 0.001
   const states =
-    Array.isArray(marketStates) && marketStates.length === rows.length ? marketStates : buildMarketStatePath(rows, tdpy)
+    Array.isArray(marketStates) && marketStates.length === rows.length
+      ? marketStates
+      : buildMarketStatePath(rows, annualBars)
   const resolvedCosts =
-    Array.isArray(costPath) && costPath.length >= rows.length ? costPath : buildCostPath(rows, null, tdpy)
+    Array.isArray(costPath) && costPath.length >= rows.length ? costPath : buildCostPath(rows, null, annualBars)
   const resolvedFormulas =
     Array.isArray(formulaPath) && formulaPath.length === rows.length
       ? formulaPath
-      : buildFormulaPath(rows, { tradingDaysPerYear: tdpy })
+      : buildFormulaPath(rows, { barsPerYear: annualBars, tradingDaysPerYear: annualBars, interval })
 
   if (id === 'lp-carry-hybrid') {
     const hybrid = evaluateLpCarryTrendHybrid({
@@ -49,21 +78,66 @@ export function evaluateChartStrategy({
       states,
       resolvedCosts,
       resolvedFormulas,
-      tradingDaysPerYear: tdpy,
+      tradingDaysPerYear: annualBars,
+      barsPerYear: annualBars,
       feeRate: drag,
     })
-    return assembleStrategyResult({
-      id,
-      meta,
-      drag,
-      trades: hybrid.trades,
-      activePosition: hybrid.activePosition,
-      pendingSignal: hybrid.latestSignal,
-      strategyPath: hybrid.strategyPath,
-      realizedEquity: hybrid.realizedEquity,
-      maxDrawdown: hybrid.maxDrawdown,
+    return assembleStrategyResult({ id, meta, drag, rows, ...hybrid })
+  }
+
+  if (id === 'intraday-lp-hybrid') {
+    const hybrid = evaluateIntradayLpHybrid({
       rows,
+      microstructure,
+      states,
+      resolvedCosts,
+      resolvedFormulas,
+      tradingDaysPerYear: annualBars,
+      barsPerYear: annualBars,
+      interval,
+      feeRate: drag,
+      feeCarryPerBar,
+      fundingCarryPerBar,
+      perpTwap,
+      spotTwap,
+      fundingRate,
+      poolFeeTier,
+      impactNodes,
+      impactOverlay,
+      lpReport,
+      optionsReport,
+      lpOnchain,
+      lpWalls,
+      gammaWalls,
+      source,
     })
+    return assembleStrategyResult({ id, meta, drag, rows, ...hybrid })
+  }
+
+  if (id === 'intraday-pin-sniper' || id === 'session-squeeze-breakout') {
+    const spot = evaluateIntradaySpotStrategy({
+      strategyId: id,
+      rows,
+      states,
+      resolvedCosts,
+      resolvedFormulas,
+      microstructure,
+      barsPerYear: annualBars,
+      tradingDaysPerYear: annualBars,
+      interval,
+      feeRate: drag,
+      resonanceContext: {
+        impactNodes,
+        impactOverlay,
+        lpReport,
+        optionsReport,
+        lpOnchain,
+        lpWalls,
+        gammaWalls,
+        source,
+      },
+    })
+    return assembleStrategyResult({ id, meta, drag, rows, ...spot })
   }
 
   const macroPath = buildMacroCostPath(rows)
@@ -82,7 +156,22 @@ export function evaluateChartStrategy({
     const formulaPoint = resolvedFormulas[index]
 
     if (!openTrade && pendingSignal && pendingSignal.signalIndex === index - 1) {
-      openTrade = tryEnterAtOpen(pendingSignal, row, index, drag)
+      if (pendingSignal.side === 'buy') {
+        const candidate = openTrendAtOpen(pendingSignal, row, index, drag, {
+          riskBudget: RISK_BUDGET_PER_TRADE,
+          maxGapRatio: Math.max((pendingSignal.atr ?? 0.015) * 2.5, 0.045),
+        })
+        if (
+          candidate &&
+          (!positive(candidate.targetPrice) ||
+            (candidate.entryPrice < candidate.targetPrice &&
+              (candidate.targetPrice - candidate.entryPrice) / (candidate.entryPrice - candidate.stopPrice) >= 1.35))
+        ) {
+          openTrade = candidate
+        }
+      } else {
+        openTrade = openShortAtOpen(pendingSignal, row, index, drag)
+      }
       pendingSignal = null
     } else if (pendingSignal && pendingSignal.signalIndex < index - 1) {
       pendingSignal = null
@@ -91,16 +180,26 @@ export function evaluateChartStrategy({
     let barStop = null
     let barTarget = null
     if (openTrade) {
-      updateTrailingRails(openTrade, market, formulaPoint, index)
+      if (
+        index > openTrade.entryIndex &&
+        openTrade.trailMode === 'uncapped-cost-low-close' &&
+        openTrade.side === 'buy' &&
+        positive(formulaPoint?.deltaUpper) &&
+        (!openTrade.displayTarget || formulaPoint.deltaUpper > openTrade.displayTarget)
+      ) {
+        openTrade.displayTarget = formulaPoint.deltaUpper
+      }
       barStop =
         openTrade.trailMode === 'uncapped-cost-low-close' && positive(market?.costLow)
           ? Math.max(openTrade.stopPrice, market.costLow)
           : openTrade.stopPrice
       barTarget = openTrade.targetPrice ?? openTrade.displayTarget ?? null
 
-      const exit = resolveBarExit(openTrade, row, market, index)
+      const exit =
+        openTrade.side === 'buy' ? checkSpotExit(openTrade, row, market, index) : checkShortExit(openTrade, row, index)
       if (exit) {
-        const closed = finalizeTrade(openTrade, exit, drag)
+        const closed =
+          openTrade.side === 'buy' ? finalizeSpotTrade(openTrade, exit) : finalizeShortTrade(openTrade, exit, drag)
         trades.push(closed)
         realizedEquity *= 1 + closed.netReturn
         openTrade = null
@@ -111,9 +210,7 @@ export function evaluateChartStrategy({
     const unrealizedReturn = openTrade ? markUnrealizedReturn(openTrade, row.close, drag) : 0
     const currentEquity = realizedEquity * (1 + unrealizedReturn)
     peakEquity = Math.max(peakEquity, currentEquity)
-    if (peakEquity > 0) {
-      maxDrawdown = Math.min(maxDrawdown, (currentEquity - peakEquity) / peakEquity)
-    }
+    if (peakEquity > 0) maxDrawdown = Math.min(maxDrawdown, (currentEquity - peakEquity) / peakEquity)
 
     strategyPath[index] = {
       date: row.date,
@@ -131,6 +228,7 @@ export function evaluateChartStrategy({
         marketStates: states,
         formulaPath: resolvedFormulas,
         macroPath,
+        feeRate: drag,
       })
     }
   }
@@ -142,7 +240,7 @@ export function evaluateChartStrategy({
     drag,
     trades,
     activePosition,
-    pendingSignal,
+    latestSignal: pendingSignal,
     strategyPath,
     realizedEquity,
     maxDrawdown,
@@ -156,14 +254,24 @@ function assembleStrategyResult({
   drag,
   trades,
   activePosition,
-  pendingSignal,
+  latestSignal = null,
+  pendingSignal = null,
+  resonance = null,
   strategyPath,
   realizedEquity,
   maxDrawdown,
   rows,
 }) {
-  const markers = buildStrategyMarkers({ trades, activePosition, pendingSignal, rows })
-  const summary = summarizeTrades({ trades, realizedEquity, maxDrawdown, activePosition, pendingSignal, feeRate: drag })
+  const signal = latestSignal ?? pendingSignal
+  const markers = buildStrategyMarkers({ trades, activePosition, pendingSignal: signal, rows })
+  const summary = summarizeTrades({
+    trades,
+    realizedEquity,
+    maxDrawdown,
+    activePosition,
+    pendingSignal: signal,
+    feeRate: drag,
+  })
   return {
     active: true,
     status: 'ready',
@@ -177,49 +285,30 @@ function assembleStrategyResult({
     executionAuthority: 'none',
     trades,
     activePosition,
-    latestSignal: pendingSignal,
+    latestSignal: signal,
+    ...(resonance ? { resonance } : {}),
     strategyPath,
     markers,
     summary,
   }
 }
 
-function tryEnterAtOpen(signal, row, index, drag) {
+function openShortAtOpen(signal, row, index, drag) {
   const open = positive(row?.open) ?? positive(row?.close)
-  if (!open) return null
-  if (signal.side === 'buy') {
-    if (open <= signal.stopPrice || (positive(signal.targetPrice) && open >= signal.targetPrice)) return null
-    const signalRiskPct = (signal.signalClose - signal.stopPrice) / signal.signalClose
-    if ((open - signal.signalClose) / signal.signalClose > Math.max(signalRiskPct * 1.25, 0.045)) return null
-    const rebasedStop = Math.max(signal.stopPrice, open * (1 - Math.min(Math.max(signalRiskPct, 0.015), 0.13)))
-    const risk = open - rebasedStop
-    if (!(risk > 0)) return null
-    if (positive(signal.targetPrice) && (signal.targetPrice - open) / risk < 1.35) return null
-    const positionWeight = Math.min(1, RISK_BUDGET_PER_TRADE / Math.max(risk / open, 0.012))
-    const rebasedRatchet =
-      signal.trailMode === 'uncapped-cost-low-close' && positive(signal.ratchetTrigger)
-        ? open + 2.5 * risk
-        : signal.ratchetTrigger
-    return {
-      ...signal,
-      entryIndex: index,
-      entryDate: row.date,
-      entryPrice: open,
-      stopPrice: rebasedStop,
-      initialStop: rebasedStop,
-      ratchetTrigger: rebasedRatchet,
-      displayTarget: positive(signal.displayTarget) ? Math.max(signal.displayTarget, open + 1.8 * risk) : null,
-      positionWeight,
-      breakevenLocked: false,
-      feeDrag: drag,
-    }
-  }
-  if (open >= signal.stopPrice || (positive(signal.targetPrice) && open <= signal.targetPrice)) return null
-  const signalRiskPct = (signal.stopPrice - signal.signalClose) / signal.signalClose
-  const rebasedStop = Math.min(signal.stopPrice, open * (1 + Math.min(Math.max(signalRiskPct, 0.015), 0.13)))
+  if (!open || open >= signal.stopPrice || (positive(signal.targetPrice) && open <= signal.targetPrice)) return null
+  const rebasedStop = clampStopPrice({
+    side: 'sell',
+    entryPrice: open,
+    candidateStop: signal.stopPrice,
+    maxRiskDistance: positive(signal.maxRiskDistance) ?? 0.12,
+  })
   const risk = rebasedStop - open
-  if (!(risk > 0 && (open - signal.targetPrice) / risk >= 1.35)) return null
-  const positionWeight = Math.min(1, RISK_BUDGET_PER_TRADE / Math.max(risk / open, 0.012))
+  if (!(risk > 0) || (open - signal.targetPrice) / risk < 1.35) return null
+  const positionWeight = computeConstantRiskWeight({
+    riskBudget: RISK_BUDGET_PER_TRADE,
+    entryPrice: open,
+    stopPrice: rebasedStop,
+  })
   return {
     ...signal,
     entryIndex: index,
@@ -233,117 +322,54 @@ function tryEnterAtOpen(signal, row, index, drag) {
   }
 }
 
-function updateTrailingRails(trade, market, formulaPoint, index) {
-  if (index <= trade.entryIndex || !market) return
-  if (trade.trailMode === 'uncapped-cost-low-close' && trade.side === 'buy') {
-    if (positive(formulaPoint?.deltaUpper) && (!trade.displayTarget || formulaPoint.deltaUpper > trade.displayTarget)) {
-      trade.displayTarget = formulaPoint.deltaUpper
-    }
-  }
-}
-
-function resolveBarExit(trade, row, market, index) {
+function checkShortExit(trade, row, index) {
   const heldSessions = index - trade.entryIndex + 1
-  if (trade.side === 'buy') {
-    if (row.low <= trade.stopPrice) {
-      return {
-        exitIndex: index,
-        exitDate: row.date,
-        exitPrice: Math.min(row.open, trade.stopPrice),
-        reason: trade.breakevenLocked ? '锁利离场' : '止损离场',
-        heldSessions,
-      }
-    }
-    if (positive(trade.targetPrice) && row.high >= trade.targetPrice) {
-      return {
-        exitIndex: index,
-        exitDate: row.date,
-        exitPrice: Math.max(row.open, trade.targetPrice),
-        reason: '目标止盈',
-        heldSessions,
-      }
-    }
-    if (
-      trade.trailMode === 'uncapped-cost-low-close' &&
-      index > trade.entryIndex &&
-      positive(market?.costLow) &&
-      row.close < market.costLow
-    ) {
-      return {
-        exitIndex: index,
-        exitDate: row.date,
-        exitPrice: row.close,
-        reason: row.close > trade.entryPrice * (1 + trade.feeDrag) ? '趋势止盈' : '破轨离场',
-        heldSessions,
-      }
-    }
-    if (!trade.breakevenLocked && positive(trade.ratchetTrigger) && row.high >= trade.ratchetTrigger) {
-      const lockFrac = trade.ratchetLockFraction ?? 0.35
-      const lockedStop =
-        trade.entryPrice * (1 + trade.feeDrag * 1.5) + Math.max(row.high - trade.entryPrice, 0) * lockFrac
-      if (row.close > lockedStop) {
-        trade.stopPrice = Math.max(trade.stopPrice, lockedStop)
-        trade.breakevenLocked = true
-      }
-    }
-  } else {
-    if (row.high >= trade.stopPrice) {
-      return {
-        exitIndex: index,
-        exitDate: row.date,
-        exitPrice: Math.max(row.open, trade.stopPrice),
-        reason: trade.breakevenLocked ? '锁利平空' : '止损离场',
-        heldSessions,
-      }
-    }
-    if (positive(trade.targetPrice) && row.low <= trade.targetPrice) {
-      return {
-        exitIndex: index,
-        exitDate: row.date,
-        exitPrice: Math.min(row.open, trade.targetPrice),
-        reason: '目标止盈',
-        heldSessions,
-      }
-    }
-    if (!trade.breakevenLocked && positive(trade.ratchetTrigger) && row.low <= trade.ratchetTrigger) {
-      const lockFrac = trade.ratchetLockFraction ?? 0.35
-      const lockedStop =
-        trade.entryPrice * (1 - trade.feeDrag * 1.5) - Math.max(trade.entryPrice - row.low, 0) * lockFrac
-      if (row.close < lockedStop) {
-        trade.stopPrice = Math.min(trade.stopPrice, lockedStop)
-        trade.breakevenLocked = true
-      }
+  if (row.high >= trade.stopPrice) {
+    return {
+      exitIndex: index,
+      exitDate: row.date,
+      exitPrice: Math.max(row.open, trade.stopPrice),
+      reason: trade.breakevenLocked ? '锁利平空' : '止损离场',
+      heldSessions,
     }
   }
-
-  const trendRunning =
-    trade.trailMode === 'uncapped-cost-low-close' &&
-    trade.side === 'buy' &&
-    positive(market?.costLow) &&
-    row.close >= market.costLow &&
-    row.close > trade.entryPrice * (1 + trade.feeDrag * 2)
-  if (heldSessions >= trade.horizonSessions && !trendRunning) {
+  if (positive(trade.targetPrice) && row.low <= trade.targetPrice) {
+    return {
+      exitIndex: index,
+      exitDate: row.date,
+      exitPrice: Math.min(row.open, trade.targetPrice),
+      reason: '目标止盈',
+      heldSessions,
+    }
+  }
+  if (!trade.breakevenLocked && positive(trade.ratchetTrigger) && row.low <= trade.ratchetTrigger) {
+    const lockFrac = trade.ratchetLockFraction ?? 0.38
+    const lockedStop = trade.entryPrice * (1 - trade.feeDrag) - Math.max(trade.entryPrice - row.low, 0) * lockFrac
+    if (row.close < lockedStop) {
+      trade.stopPrice = Math.min(trade.stopPrice, lockedStop)
+      trade.breakevenLocked = true
+    }
+  }
+  if (heldSessions >= trade.horizonSessions) {
     return { exitIndex: index, exitDate: row.date, exitPrice: row.close, reason: '周期到期', heldSessions }
   }
   return null
 }
 
-function finalizeTrade(trade, exit, drag) {
-  const rawGross =
-    trade.side === 'buy'
-      ? exit.exitPrice / trade.entryPrice - 1
-      : (trade.entryPrice - exit.exitPrice) / trade.entryPrice
+function finalizeShortTrade(trade, exit, drag) {
+  const rawGross = (trade.entryPrice - exit.exitPrice) / trade.entryPrice
   const weight = trade.positionWeight ?? 1
   return {
     leg: trade.leg,
     legLabel: trade.legLabel,
-    side: trade.side,
+    side: 'sell',
     signalDate: trade.signalDate,
     entryDate: trade.entryDate,
     entryPrice: trade.entryPrice,
     exitDate: exit.exitDate,
     exitPrice: exit.exitPrice,
     stopPrice: trade.stopPrice,
+    initialStop: trade.initialStop ?? trade.stopPrice,
     targetPrice: trade.targetPrice ?? trade.displayTarget ?? null,
     positionWeight: weight,
     heldSessions: exit.heldSessions,
@@ -374,6 +400,7 @@ function snapshotOpenTrade(trade, lastRow, lastMarket, drag) {
     entryDate: trade.entryDate,
     entryPrice: trade.entryPrice,
     stopPrice: liveStop,
+    initialStop: trade.initialStop ?? trade.stopPrice,
     targetPrice: trade.targetPrice,
     displayTarget: trade.displayTarget ?? null,
     trailMode: trade.trailMode,

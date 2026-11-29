@@ -331,21 +331,27 @@ export function openTrendAtOpen(signal, row, index, feeRate, options = DEFAULT_R
     maxRiskDistance,
   })
   if (!rebasedStop || !(rebasedStop < open)) return null
-  const positionWeight = computeConstantRiskWeight({
-    riskBudget,
-    entryPrice: open,
-    stopPrice: rebasedStop,
-  })
+  const positionWeight = computeConstantRiskWeight({ riskBudget, entryPrice: open, stopPrice: rebasedStop })
   if (!(positionWeight > 0)) return null
   const roundtripFee = Number.isFinite(feeRate) && feeRate >= 0 ? feeRate : 0
+  const risk = open - rebasedStop
+  const isUncapped = signal.trailMode === 'uncapped-cost-low-close'
+  const rebasedRatchet =
+    isUncapped && positive(signal.ratchetTrigger) ? open + 2.5 * risk : (signal.ratchetTrigger ?? null)
+  const rebasedDisplayTarget = positive(signal.displayTarget)
+    ? isUncapped
+      ? Math.max(signal.displayTarget, open + 2.5 * risk)
+      : signal.displayTarget
+    : positive(signal.targetPrice)
   return {
     ...signal,
     entryIndex: index,
     entryDate: row.date,
     entryPrice: open,
     stopPrice: rebasedStop,
-    ratchetTrigger: signal.ratchetTrigger ?? null,
-    displayTarget: positive(signal.displayTarget) ?? positive(signal.targetPrice) ?? null,
+    initialStop: rebasedStop,
+    ratchetTrigger: rebasedRatchet,
+    displayTarget: rebasedDisplayTarget ?? null,
     positionWeight,
     breakevenLocked: false,
     feeDrag: roundtripFee,
@@ -418,13 +424,17 @@ export function finalizeSpotTrade(trade, exit) {
     exitDate: exit.exitDate,
     exitPrice: exit.exitPrice,
     stopPrice: trade.stopPrice,
-    targetPrice: trade.targetPrice ?? trade.displayTarget ?? null,
+    ...(positive(trade.initialStop) ? { initialStop: trade.initialStop } : {}),
+    targetPrice:
+      trade.trailMode === 'uncapped-cost-low-close' ? null : (trade.targetPrice ?? trade.displayTarget ?? null),
+    ...(positive(trade.displayTarget) ? { displayTarget: trade.displayTarget } : {}),
     positionWeight: weight,
     heldSessions: exit.heldSessions,
     reason: exit.reason,
     rawNetReturn: rawGross - trade.feeDrag,
     grossReturn: rawGross * weight,
     netReturn: (rawGross - trade.feeDrag) * weight,
+    ...(trade.resonance ? { resonance: trade.resonance } : {}),
   }
 }
 

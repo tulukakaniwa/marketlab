@@ -54,8 +54,11 @@ export function buildFormulaPath(rows, input = {}) {
       costPath,
       costDistancePath,
       input,
-      barsPerYear: annualBars,
-      tdpy: annualBars,
+      barsPerYear: input.barsPerYear !== undefined && input.barsPerYear !== null ? input.barsPerYear : annualBars,
+      tdpy:
+        input.tradingDaysPerYear !== undefined && input.tradingDaysPerYear !== null
+          ? input.tradingDaysPerYear
+          : annualBars,
     })
     const formulaHorizonSessions = horizon?.eligible ? horizon.modelHorizonSessions : null
     const horizonAvailability = classifyFormulaHorizonAvailability(horizon)

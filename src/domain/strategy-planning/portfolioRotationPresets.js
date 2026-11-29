@@ -1,3 +1,18 @@
+export const CRYPTO_MAJOR_SYMBOLS = Object.freeze([
+  'BTCUSDT',
+  'ETHUSDT',
+  'SOLUSDT',
+  'BNBUSDT',
+  'XRPUSDT',
+  'DOGEUSDT',
+  'ADAUSDT',
+  'AVAXUSDT',
+  'LINKUSDT',
+  'DOTUSDT',
+  'UNIUSDT',
+  'AAVEUSDT',
+])
+
 export const ROTATION_PRESETS = Object.freeze([
   Object.freeze({
     id: 'global-flagship',
@@ -30,20 +45,27 @@ export const ROTATION_PRESETS = Object.freeze([
     label: '加密主流轮动 (12币种)',
     shortLabel: '加密12币',
     description: '12 大高流动性加密资产顺势突破 + √P 梯队低吸轮动',
-    symbols: [
-      'BTCUSDT',
-      'ETHUSDT',
-      'SOLUSDT',
-      'BNBUSDT',
-      'XRPUSDT',
-      'DOGEUSDT',
-      'ADAUSDT',
-      'AVAXUSDT',
-      'LINKUSDT',
-      'DOTUSDT',
-      'UNIUSDT',
-      'AAVEUSDT',
-    ],
+    symbols: CRYPTO_MAJOR_SYMBOLS,
+  }),
+  Object.freeze({
+    id: 'crypto-intraday-1h',
+    label: '加密1h日内轮动 (12币种)',
+    shortLabel: '加密1h日内',
+    market: '加密',
+    interval: '1h',
+    barsPerYear: 8760,
+    description: '12 大高流动性 USDT 币种 1h 周期前缀因果截面轮动',
+    symbols: CRYPTO_MAJOR_SYMBOLS,
+  }),
+  Object.freeze({
+    id: 'crypto-intraday-15m',
+    label: '加密15m日内轮动 (12币种)',
+    shortLabel: '加密15m日内',
+    market: '加密',
+    interval: '15m',
+    barsPerYear: 35040,
+    description: '12 大高流动性 USDT 币种 15m 周期日内截面轮动',
+    symbols: CRYPTO_MAJOR_SYMBOLS,
   }),
   Object.freeze({
     id: 'us-tech-leaders',
@@ -77,18 +99,22 @@ export const ROTATION_PRESETS = Object.freeze([
 ])
 
 /**
- * Score a T-1 candidate cross-sectionally by endogenous expected return velocity:
- *   score = (expectedUpside - 2 * feeRate) / max(horizonSessions, 4)
+ * Score a T-1 candidate cross-sectionally by endogenous expected net return velocity per bar:
+ *   score = max(0, (E[Upside_k] - 2 * f) / H_bars,k)
  * Strictly causal: uses only state known at signal bar close.
  */
 export function scoreRotationCandidate(signal, feeRate = 0.001) {
   if (!signal || !(signal.signalClose > 0)) return 0
-  const refTarget = signal.targetPrice ?? signal.displayTarget ?? signal.signalClose * 1.08
-  const expectedUpside = Math.max(0, refTarget / signal.signalClose - 1)
-  const horizon = Math.max(4, Number(signal.horizonSessions) || 12)
-  const velocity = (expectedUpside - 2 * feeRate) / horizon
-  const regimeBoost = signal.leg === 'vol-breakout' ? 1.15 : 1.0
-  return Math.max(0, velocity * regimeBoost)
+  const horizonBars = positive(signal.horizonBars) ?? positive(signal.horizonSessions)
+  if (!horizonBars) return 0
+  const refTarget = positive(signal.targetPrice) ?? positive(signal.displayTarget)
+  const expectedUpside = Number.isFinite(signal.expectedUpside)
+    ? Math.max(0, signal.expectedUpside)
+    : refTarget
+      ? Math.max(0, refTarget / signal.signalClose - 1)
+      : 0
+  const safeFee = Number.isFinite(feeRate) && feeRate >= 0 ? feeRate : 0
+  return Math.max(0, (expectedUpside - 2 * safeFee) / horizonBars)
 }
 
 export function summarizePortfolioRotation({
@@ -111,19 +137,20 @@ export function summarizePortfolioRotation({
     Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs ? (endMs - startMs) / (365.25 * 86400_000) : 1
   const cagr = years > 0 && finalEquity > 0 ? Math.pow(finalEquity, 1 / years) - 1 : 0
 
-  const dailyReturns = []
+  const barReturns = []
   for (let i = 1; i < equityCurve.length; i += 1) {
     const prev = equityCurve[i - 1].equity
-    if (prev > 0) dailyReturns.push(equityCurve[i].equity / prev - 1)
+    if (prev > 0) barReturns.push(equityCurve[i].equity / prev - 1)
   }
-  const meanDaily = dailyReturns.length ? dailyReturns.reduce((s, x) => s + x, 0) / dailyReturns.length : 0
-  const varDaily =
-    dailyReturns.length > 1
-      ? dailyReturns.reduce((s, x) => s + (x - meanDaily) * (x - meanDaily), 0) / (dailyReturns.length - 1)
+  const meanBar = barReturns.length ? barReturns.reduce((s, x) => s + x, 0) / barReturns.length : 0
+  const varBar =
+    barReturns.length > 1
+      ? barReturns.reduce((s, x) => s + (x - meanBar) * (x - meanBar), 0) / (barReturns.length - 1)
       : 0
-  const sessionsPerYear = years > 0 ? equityCurve.length / years : 252
-  const annualVol = Math.sqrt(varDaily * sessionsPerYear)
-  const sharpe = annualVol > 1e-6 ? (meanDaily * sessionsPerYear) / annualVol : 0
+  const barsPerYearFallback = prepared[0]?.barsPerYear ?? 252
+  const sessionsPerYear = years > 0 ? equityCurve.length / years : barsPerYearFallback
+  const annualVol = Math.sqrt(varBar * sessionsPerYear)
+  const sharpe = annualVol > 1e-6 ? (meanBar * sessionsPerYear) / annualVol : 0
 
   const wins = closedTrades.filter((t) => t.rawNetReturn > 0)
   const losses = closedTrades.filter((t) => t.rawNetReturn <= 0)
@@ -165,7 +192,7 @@ export function summarizePortfolioRotation({
       entryPrice: pos.entryPrice,
       markPrice: asset.lastClose,
       slotWeight: pos.slotWeight,
-      unrealizedReturn: asset.lastClose / pos.entryPrice - 1 - feeRate,
+      unrealizedReturn: asset.lastClose / pos.entryPrice - 1 - (pos.feeDrag ?? feeRate),
     })
   }
 
@@ -230,4 +257,9 @@ export function emptyPortfolioResult() {
     activeHoldings: [],
     recentTrades: [],
   }
+}
+
+function positive(value) {
+  const n = Number(value)
+  return Number.isFinite(n) && n > 0 ? n : null
 }
