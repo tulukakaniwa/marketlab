@@ -24,3 +24,4 @@
 | **定理 3 & 4**：CK 回文四次根式拐点 $x^* = \frac{\sqrt{5+2\sqrt{10}}}{4}$ 与带持仓成本 Bachelier 平价                 | `formulas/capitalEfficiency.js`, `formulas/deltaBandOperators.js`           | `formalTheorems.test.js` (Theorems 3 & 4)                        |
 | **定理 5 & 6**：吸收壁首次穿越守恒、$\sqrt{P}$ 等曲率 `[0.25, 0.35, 0.40]` 梯队与恒定风险预算消方差税                 | `market-model/firstPassage.js`, `strategy-planning/makerLadderExecution.js` | `formalTheorems.test.js` (Theorems 5 & 6)                        |
 | 三态无缝切换状态机（收租 $\leftrightarrow$ 跳上压路机突破 $\leftrightarrow$ 插针狙击）与截面轮动                      | `strategy-planning/intradayLpHybridEngine.js`, `portfolioRotationEngine.js` | `calculationBugRegressions.test.js`, `check:domain-boundary`     |
+| Woodbury 低秩精度矩阵 $O(Mk^2)$ 与 2026 前沿微观结构算子（Fukasawa 摩擦 LVR / Cartea 脉冲迟滞 / Funding 偏置）        | `formulas/lowRankPrecision.js`, `formulas/frontierMicrostructure.js`        | `algebraicInvariants.test.js`, `frontierInvariants.test.js`      |

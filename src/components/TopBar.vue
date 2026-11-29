@@ -205,6 +205,7 @@ function pctSign(v) {
         <button class="tb-nav-pill" type="button" @click="openImpactResearch">冲击研究</button>
         <a class="tb-nav-pill" href="?surface=eth-replay" @click.prevent="openEthReplay">ETH 回放</a>
         <a class="tb-nav-pill" href="?surface=recommended-pool" @click.prevent="openRecommendedPool">A股门禁</a>
+        <a class="tb-nav-pill" href="/paper/" target="_blank" rel="noopener">arXiv 论文</a>
       </nav>
 
       <ProfileChip
@@ -251,6 +252,9 @@ function pctSign(v) {
           <a class="tb-overflow-item" href="?surface=eth-replay" @click.prevent="openEthReplay">ETH 分钟决策回放</a>
           <a class="tb-overflow-item" href="?surface=recommended-pool" @click.prevent="openRecommendedPool">
             A股研究门禁报告
+          </a>
+          <a class="tb-overflow-item" href="/paper/" target="_blank" rel="noopener" @click="closeOverflow">
+            arXiv 量化预印本
           </a>
           <div class="tb-overflow-section">工作台</div>
           <button class="tb-overflow-item" type="button" @click="toggleThemeFromOverflow">
