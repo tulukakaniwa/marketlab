@@ -29,7 +29,9 @@ export function buildFormulaPath(rows, input = {}) {
     tradingDaysPerYear: input.tradingDaysPerYear,
   })
   const intervalMinutes = positive(input.intervalMinutes) ?? positive(resolveIntervalMinutes(input.interval))
-  const costPath = buildCostPath(rows, null, annualBars)
+  const marketMode = input.marketMode ?? 'turnover-ewma-invariant'
+  const deltaMode = input.deltaMode ?? 'exponential'
+  const costPath = buildCostPath(rows, { mode: marketMode }, annualBars)
   const costDistancePath = costPath.map((cost, index) =>
     cost?.anchor > 0 && rows[index]?.close > 0 ? (rows[index].close - cost.anchor) / cost.anchor : null,
   )
@@ -42,6 +44,8 @@ export function buildFormulaPath(rows, input = {}) {
     const volatility = resolveFormulaPathVolatility({
       rows,
       index,
+      costPoint: costPath[index],
+      marketMode,
       barsPerYear: annualBars,
       tradingDaysPerYear: annualBars,
       volWindow: metadata.modelContext.windowSpec.vol,
@@ -53,6 +57,7 @@ export function buildFormulaPath(rows, input = {}) {
       index,
       costPath,
       costDistancePath,
+      marketMode,
       input,
       barsPerYear: input.barsPerYear !== undefined && input.barsPerYear !== null ? input.barsPerYear : annualBars,
       tdpy:
@@ -63,6 +68,8 @@ export function buildFormulaPath(rows, input = {}) {
     const formulaHorizonSessions = horizon?.eligible ? horizon.modelHorizonSessions : null
     const horizonAvailability = classifyFormulaHorizonAvailability(horizon)
     const deltaSlope = resolveDeltaSlope(input)
+    const feeRate = positive(input.replayFeeRate ?? input.feeRate) ?? 0
+    const sigmaJumpBar = positive(input.sigmaJumpBar) ?? 0
     const deltaBands = formulaHorizonSessions
       ? getDeltaBands({
           entryPrice: bandAnchor,
@@ -71,6 +78,9 @@ export function buildFormulaPath(rows, input = {}) {
           deltaSlope,
           barsPerYear: annualBars,
           tradingDaysPerYear: annualBars,
+          feeRate,
+          sigmaJumpBar,
+          mode: deltaMode,
         })
       : null
     const deltaAvailability = classifyFormulaDeltaAvailability({
@@ -80,11 +90,11 @@ export function buildFormulaPath(rows, input = {}) {
       barsPerYear: annualBars,
       tradingDaysPerYear: annualBars,
       deltaSlope,
+      deltaMode,
     })
     const modelContext = buildFormulaModelContext(metadata, {
       iv,
-      ivSource:
-        volatility.status === 'model-gate-failed' ? 'rolling-log-return-volatility-degenerate-zero' : volatility.source,
+      ivSource: volatility.status === 'model-gate-failed' ? `${volatility.source}-degenerate-zero` : volatility.source,
       deltaSlope,
       deltaSlopeSource: Number.isFinite(deltaSlope) ? 'input' : 'missing',
       formulaHorizonSessions,
@@ -143,6 +153,7 @@ export function buildFormulaPath(rows, input = {}) {
       barsPerYear: annualBars,
       tradingDaysPerYear: annualBars,
       deltaAvailability,
+      deltaMode,
     })
     const lpDisplayRange = lpValuation.available
       ? {
@@ -283,8 +294,18 @@ export function buildFormulaPath(rows, input = {}) {
       deltaLower: finite(deltaBands?.long.low),
       deltaCost: finite(deltaBands?.long.cost),
       deltaUpper: finite(deltaBands?.long.high),
+      deltaShortLower: finite(deltaBands?.short?.low),
+      deltaShortCost: finite(deltaBands?.short?.cost),
+      deltaShortUpper: finite(deltaBands?.short?.high),
       deltaCurvature: finite(deltaBands?.long.curvatureAtEntry),
-      deltaCurvatureBleedPerBar: finite(deltaBands?.long.curvatureBleedPerBar),
+      deltaCurvatureBleedPerBar: finite(
+        deltaBands?.long?.exactBleed?.totalBleed ?? deltaBands?.long?.curvatureBleedPerBar,
+      ),
+      deltaExactBleedRate: finite(
+        deltaBands?.long?.exactBleed && bandAnchor > 0
+          ? deltaBands.long.exactBleed.totalBleed / bandAnchor
+          : deltaBands?.long?.curvatureBleedRatePerBar,
+      ),
       barsPerYear: finite(annualBars),
       optionDelta: finite(option?.optionDelta),
       optionGamma: finite(option?.optionGamma),

@@ -1,8 +1,44 @@
 <script setup>
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
+
+const EDITIONS = {
+  witty: {
+    id: 'witty',
+    src: '/paper/index.html',
+    title: 'arXiv:2611.0XFFv2 [q-fin.TR] · 实战冷幽默版 [Witty]',
+    frameTitle: 'arXiv:2611.0XFFv2 — Market Lab Witty Practitioner Preprint',
+  },
+  mathfin: {
+    id: 'mathfin',
+    src: '/paper/mathfin.html',
+    title: 'Mathematical Finance / SIAM v2.0 · 严谨数理金融版 [MathFin]',
+    frameTitle: 'Market Lab v2.0 — Formal Mathematical Finance Edition',
+  },
+}
 
 const emit = defineEmits(['back'])
 const frameRef = ref(null)
+const edition = ref('witty')
+const activeEdition = computed(() => EDITIONS[edition.value])
+
+function setEdition(next) {
+  if (EDITIONS[next] && edition.value !== next) {
+    edition.value = next
+  }
+}
+
+function syncEditionFromFrame() {
+  try {
+    const pathname = frameRef.value?.contentWindow?.location?.pathname || ''
+    if (pathname.endsWith('/paper/mathfin.html')) {
+      edition.value = 'mathfin'
+    } else if (pathname.endsWith('/paper/index.html') || pathname.endsWith('/paper/')) {
+      edition.value = 'witty'
+    }
+  } catch {
+    // Ignore cross-context inspection errors in test/sandboxed environments.
+  }
+}
 
 function printPaper() {
   const win = frameRef.value?.contentWindow
@@ -10,7 +46,7 @@ function printPaper() {
     win.focus()
     win.print()
   } else if (typeof window !== 'undefined') {
-    window.open('/paper/index.html', '_blank', 'noopener')
+    window.open(activeEdition.value.src, '_blank', 'noopener')
   }
 }
 </script>
@@ -19,17 +55,38 @@ function printPaper() {
   <main class="paper-surface">
     <header class="paper-surface-bar">
       <a href="./" class="paper-surface-back" @click.prevent="emit('back')">← Market Lab 工作台</a>
-      <span class="paper-surface-title">arXiv:2611.0XFFv1 [q-fin.TR] · 二阶跨市场量化状态机预印本</span>
+      <div class="paper-edition-switch" role="group" aria-label="论文版本切换">
+        <button
+          type="button"
+          class="paper-edition-btn"
+          :class="{ active: edition === 'witty' }"
+          :aria-pressed="edition === 'witty'"
+          @click="setEdition('witty')"
+        >
+          实战冷幽默版 [Witty]
+        </button>
+        <button
+          type="button"
+          class="paper-edition-btn"
+          :class="{ active: edition === 'mathfin' }"
+          :aria-pressed="edition === 'mathfin'"
+          @click="setEdition('mathfin')"
+        >
+          严谨数理金融版 [MathFin]
+        </button>
+      </div>
+      <span class="paper-surface-title">{{ activeEdition.title }}</span>
       <div class="paper-surface-actions">
         <button type="button" class="paper-surface-btn" @click="printPaper">打印 / 导出 PDF</button>
-        <a href="/paper/index.html" target="_blank" rel="noopener" class="paper-surface-ext">独立页面打开 →</a>
+        <a :href="activeEdition.src" target="_blank" rel="noopener" class="paper-surface-ext">独立页面打开 →</a>
       </div>
     </header>
     <iframe
       ref="frameRef"
       class="paper-surface-frame"
-      src="/paper/index.html"
-      title="arXiv:2611.0XFFv1 — Market Lab Quantitative Preprint"
+      :src="activeEdition.src"
+      :title="activeEdition.frameTitle"
+      @load="syncEditionFromFrame"
     />
   </main>
 </template>
@@ -60,9 +117,34 @@ function printPaper() {
   text-decoration: none;
   white-space: nowrap;
 }
+.paper-edition-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  flex-shrink: 0;
+}
+.paper-edition-btn {
+  padding: 3px 9px;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.paper-edition-btn.active {
+  background: var(--blue);
+  color: #fff;
+}
 .paper-surface-title {
   font-family: var(--mono);
-  font-size: 0.74rem;
+  font-size: 0.73rem;
   color: var(--muted);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -98,7 +180,7 @@ function printPaper() {
   border: none;
   background: #ecebe6;
 }
-@media (max-width: 640px) {
+@media (max-width: 820px) {
   .paper-surface-title {
     display: none;
   }

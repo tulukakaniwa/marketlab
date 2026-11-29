@@ -41,7 +41,7 @@ export function buildOptionGreeksChartModel({ rows = [], formulaPath = [], graph
   const inputs = graph?.researchInputs ?? graph?.inputs ?? {}
   const strikePrice = positive(inputs.strikePrice)
   const tenorSessions = positive(inputs.optionTenorSessions)
-  const iv = positive(inputs.iv ?? market?.annualVol)
+  const iv = positive(inputs.iv ?? market?.yangZhangAnnualVol ?? market?.annualVol)
   const tdpy = positive(inputs.tradingDaysPerYear ?? market?.tradingDaysPerYear)
   const missing = [
     strikePrice ? null : 'strikePrice',

@@ -3,7 +3,7 @@
   "evidenceDigest": "91464a62adc93d653b1aeb97325f6ac467b339b903499701acb01892546757ad",
   "generatedAt": "2026-08-20T06:07:50Z",
   "agent": {
-    "name": "Codex",
+    "name": "QuantReviewer CLI",
     "runtime": "desktop"
   },
   "conclusion": {

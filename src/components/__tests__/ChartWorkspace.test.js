@@ -1,23 +1,32 @@
 import { mount } from '@vue/test-utils'
-import { defineComponent, h, markRaw, onBeforeUnmount, ref } from 'vue'
+import { defineComponent, h, markRaw, onBeforeUnmount, reactive, ref } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import ChartWorkspace from '../ChartWorkspace.vue'
 
-const state = vi.hoisted(() => ({ workspaces: [] }))
+const state = vi.hoisted(() => ({
+  workspaces: [],
+  lab: null,
+  fallback: vi.fn(),
+  confirmReady: vi.fn(),
+}))
+
+vi.mock('../../stores/labStore.js', () => ({
+  useLabStore: () => state.lab,
+}))
+
 vi.mock('../../composables/useChartWorkspace.js', () => ({
   useChartWorkspace() {
     const engine = markRaw(
       defineComponent({
         name: 'TestNativeChart',
         props: {
-          drawingScope: { type: String, default: '' },
-          centerPath: { type: Array, default: () => [] },
-          centerConfig: { type: Object, default: () => ({}) },
+          impactMap: { type: Object, default: null },
+          theme: { type: String, default: 'light' },
         },
-        emits: ['center-input-change', 'ready', 'loading-change', 'fatal-error'],
-        setup(props, { emit }) {
+        emits: ['ready', 'loading-change', 'fatal-error', 'open-market-impact', 'open-portfolio-rotation'],
+        setup(_props, { emit }) {
           const history = ref(0)
-          const session = { scope: props.drawingScope, disposed: false }
+          const session = { scope: state.lab.sourceKey, disposed: false }
           state.workspaces.push(session)
           onBeforeUnmount(() => {
             session.disposed = true
@@ -28,12 +37,7 @@ vi.mock('../../composables/useChartWorkspace.js', () => ({
               {
                 onClick: () => {
                   history.value++
-                  emit('center-input-change', {
-                    formula: 'vwapCost',
-                    key: 'lookback',
-                    value: 90,
-                    sourceKey: props.drawingScope,
-                  })
+                  emit('open-portfolio-rotation')
                 },
               },
               `history:${history.value}`,
@@ -48,70 +52,51 @@ vi.mock('../../composables/useChartWorkspace.js', () => ({
       requestedEngine: ref(null),
       loading: ref(false),
       fallbackError: ref(''),
-      confirmReady: vi.fn(),
-      fallback: vi.fn(),
+      confirmReady: state.confirmReady,
+      fallback: state.fallback,
       selectEngine: vi.fn(),
       retry: vi.fn(),
     }
   },
 }))
+
 beforeEach(() => {
   state.workspaces.length = 0
+  state.fallback.mockClear()
+  state.confirmReady.mockClear()
+  state.lab = reactive({
+    sourceKey: 'BTC',
+    activeRows: [],
+  })
 })
 
-describe('native chart history scope', () => {
-  it('passes independent center outputs/config to the native view and forwards its command unchanged', async () => {
-    const centerPath = [{ date: '2026-10-08', vwapCostPrice: 10 }]
-    const centerConfig = { vwapCost: { lookback: 120 } }
+describe('ChartWorkspace Pinia-backed lifecycle', () => {
+  it('routes lifecycle events to useChartWorkspace and forwards modal actions without 26-prop pass-through', async () => {
     const wrapper = mount(ChartWorkspace, {
-      props: {
-        rows: [],
-        costPath: [],
-        formulaPath: [],
-        entryPrice: 10,
-        replay: {},
-        overlays: {},
-        input: {},
-        drawingScope: 'BTC',
-        centerPath,
-        centerConfig,
-      },
+      props: { theme: 'dark', impactMap: null },
     })
     const engine = wrapper.getComponent({ name: 'TestNativeChart' })
-    expect(engine.props('centerPath')).toEqual(centerPath)
-    expect(engine.props('centerConfig')).toEqual(centerConfig)
+    expect(engine.props('theme')).toBe('dark')
     engine.vm.$emit('ready')
-    expect(wrapper.emitted('native-settings-change').at(-1)).toEqual([true])
+    expect(state.confirmReady).toHaveBeenCalledOnce()
     engine.vm.$emit('loading-change', true)
-    expect(wrapper.emitted('native-settings-change').at(-1)).toEqual([false])
-    engine.vm.$emit('ready')
     engine.vm.$emit('fatal-error', new Error('unavailable'))
-    expect(wrapper.emitted('native-settings-change').at(-1)).toEqual([false])
+    expect(state.fallback).toHaveBeenCalledOnce()
     await wrapper.get('button').trigger('click')
-    expect(wrapper.emitted('center-input-change')).toEqual([
-      [{ formula: 'vwapCost', key: 'lookback', value: 90, sourceKey: 'BTC' }],
-    ])
+    expect(wrapper.emitted('open-portfolio-rotation')).toHaveLength(1)
     wrapper.unmount()
   })
-  it('keeps history for data updates and creates a fresh native session for another source', async () => {
-    const wrapper = mount(ChartWorkspace, {
-      props: {
-        rows: [],
-        costPath: [],
-        formulaPath: [],
-        entryPrice: 10,
-        replay: {},
-        overlays: {},
-        input: {},
-        drawingScope: 'BTC',
-      },
-    })
+
+  it('keeps chart session for data updates and creates a fresh native session for another sourceKey', async () => {
+    const wrapper = mount(ChartWorkspace)
     await wrapper.get('button').trigger('click')
     expect(wrapper.text()).toBe('history:1')
-    await wrapper.setProps({ rows: [{ date: '2026-10-08', close: 10 }] })
+    state.lab.activeRows = [{ date: '2026-10-08', close: 10 }]
+    await wrapper.vm.$nextTick()
     expect(wrapper.text()).toBe('history:1')
     expect(state.workspaces).toHaveLength(1)
-    await wrapper.setProps({ drawingScope: '600519' })
+    state.lab.sourceKey = '600519'
+    await wrapper.vm.$nextTick()
     expect(wrapper.text()).toBe('history:0')
     expect(state.workspaces[0]).toEqual({ scope: 'BTC', disposed: true })
     expect(state.workspaces[1]).toEqual({ scope: '600519', disposed: false })

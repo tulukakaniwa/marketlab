@@ -1,5 +1,5 @@
 import { resolveAnnualBars } from '../formulas/deltaBandOperators.js'
-import { computeWoodburyMarginalAdjustment, estimateCausalFactorModel } from '../formulas/lowRankPrecision.js'
+import { computeTailAwareWoodburyAdjustment } from '../formulas/tailWoodburyPrecision.js'
 import { buildFormulaPath } from '../formula-research/path/formulaPath.js'
 import { buildMarketStatePath } from '../market-data/cost.js'
 import { analyzeIntradayMicrostructure } from '../market-data/intradayMicrostructure.js'
@@ -10,7 +10,7 @@ import {
   detectIntradayPinSniperSignalAt,
   detectSqueezeBreakoutSignalAt,
 } from './intradayStrategySignals.js'
-import { checkSpotExit, openTrendAtOpen, resolveMakerLadderEntry } from './makerLadderExecution.js'
+import { checkSpotExit } from './makerLadderExecution.js'
 import {
   CRYPTO_MAJOR_SYMBOLS,
   ROTATION_PRESETS,
@@ -20,17 +20,19 @@ import {
   scoreRotationCandidate,
   summarizePortfolioRotation,
 } from './portfolioRotationPresets.js'
+import {
+  buildMarketStressContext,
+  computeSlotEquityValue,
+  estimateTailFactorModel,
+  openPortfolioSlot,
+  settlePortfolioSlotExit,
+} from './portfolioRotationWoodbury.js'
 
 export { CRYPTO_MAJOR_SYMBOLS, ROTATION_PRESETS, scoreRotationCandidate }
 
 /**
- * Prefix-causal Cross-Asset Capital-Recycling Portfolio Rotation Engine.
- * Supports both daily equities/crypto and intraday (15m/1h/etc.) multi-symbol USDT rotation.
- *
- * Recycles idle cash across multiple instruments without lookahead:
- * - Signal observed at bar t close on asset k -> eligible to enter on asset k's next bar t+1.
- * - Ranks simultaneous candidates by `scoreRotationCandidate` = (E[Upside_k] - 2f) / H_bars,k.
- * - Sizes each slot via constant risk-budget sizing from makerLadderExecution.js.
+ * Prefix-causal bidirectional Cross-Asset Capital-Recycling Portfolio Rotation Engine
+ * with Tail-Aware Asymmetric Woodbury Precision risk adjustment.
  */
 export function evaluatePortfolioRotation({
   universe = [],
@@ -101,6 +103,7 @@ export function evaluatePortfolioRotation({
   const allDates = [...dateSet].sort()
   if (allDates.length < 5) return emptyPortfolioResult()
   const returnMatrix = useWoodburyFactorRisk ? buildAlignedCausalReturnMatrix(prepared, allDates) : null
+  const marketContext = useWoodburyFactorRisk ? buildMarketStressContext(returnMatrix, prepared, allDates) : null
 
   let cash = 1.0
   let peakEquity = 1.0
@@ -115,7 +118,6 @@ export function evaluatePortfolioRotation({
   for (let dIdx = 0; dIdx < allDates.length; dIdx += 1) {
     const date = allDates[dIdx]
 
-    // 1. Update mark close & process exits for assets trading on this bar
     for (const asset of prepared) {
       const barIdx = asset.indexByDate.get(date)
       if (barIdx === undefined) continue
@@ -128,14 +130,14 @@ export function evaluatePortfolioRotation({
 
       const exit = checkSpotExit(pos, row, market, barIdx)
       if (exit) {
-        const exitProceeds = pos.shares * exit.exitPrice * (1 - pos.exitFeeRate)
-        const netPnl = exitProceeds - pos.investedCapital
+        const { exitProceeds, netPnl } = settlePortfolioSlotExit(pos, exit)
         cash += exitProceeds
         openPositions.delete(asset.symbol)
         asset.cooldownUntil = barIdx + 1
         closedTrades.push({
           symbol: asset.symbol,
           label: asset.label,
+          side: pos.side ?? 'buy',
           leg: pos.leg,
           legLabel: pos.legLabel,
           entryDate: pos.entryDate,
@@ -151,7 +153,6 @@ export function evaluatePortfolioRotation({
       }
     }
 
-    // 2. Rank & fill pending T-1 signals across assets trading on this bar
     if (openPositions.size < slotCap && cash > 0.02) {
       const candidates = []
       for (let assetIdx = 0; assetIdx < prepared.length; assetIdx += 1) {
@@ -180,7 +181,9 @@ export function evaluatePortfolioRotation({
         dIdx >= woodburyMinHistory &&
         candidates.length > 0 &&
         (openPositions.size > 0 || candidates.length > 1)
-          ? estimateCausalFactorModel(returnMatrix, {
+          ? estimateTailFactorModel({
+              returnMatrix,
+              marketContext,
               endIndex: dIdx - 1,
               lookback: woodburyLookback,
               minSamples: Math.min(woodburyMinHistory, 8),
@@ -188,7 +191,9 @@ export function evaluatePortfolioRotation({
           : null
       const activeWeights = prepared.map((asset) => {
         const pos = openPositions.get(asset.symbol)
-        return pos && currentTotalEquity > 0 ? (pos.shares * asset.lastClose) / currentTotalEquity : 0
+        if (!pos || !(currentTotalEquity > 0)) return 0
+        const w = computeSlotEquityValue(pos, asset.lastClose) / currentTotalEquity
+        return pos.side === 'sell' ? -w : w
       })
 
       const remaining = [...candidates]
@@ -200,11 +205,12 @@ export function evaluatePortfolioRotation({
           const cand = remaining[k]
           if (cand.score > baseTop.score) baseTop = cand
           const adjScore = factorModel
-            ? computeWoodburyMarginalAdjustment({
+            ? computeTailAwareWoodburyAdjustment({
                 candidateIndex: cand.assetIdx,
                 activeWeights,
                 baseScore: cand.score,
-                factorModel,
+                tailModel: factorModel,
+                candidateSide: cand.signal.side ?? 'buy',
                 penaltyScale: woodburyPenaltyScale,
               }).adjustedScore
             : cand.score
@@ -216,6 +222,7 @@ export function evaluatePortfolioRotation({
         const [cand] = remaining.splice(winnerIdx, 1)
         if (cand !== baseTop) rerankedCount += 1
         cand.asset.pendingSignal = null
+        const sigmaYzBar = positive(cand.asset.states?.[cand.barIdx]?.yangZhangSigmaBar) ?? 0
         const filled = openPortfolioSlot({
           signal: cand.signal,
           row: cand.asset.rows[cand.barIdx],
@@ -226,17 +233,20 @@ export function evaluatePortfolioRotation({
           slotWeightCap,
           feeRate: drag,
           useMakerLadder,
+          sigmaYzBar,
         })
         if (filled) {
           cash -= filled.investedCapital
           openPositions.set(cand.asset.symbol, filled)
-          if (currentTotalEquity > 0) activeWeights[cand.assetIdx] = filled.investedCapital / currentTotalEquity
+          if (currentTotalEquity > 0) {
+            const w = filled.investedCapital / currentTotalEquity
+            activeWeights[cand.assetIdx] = filled.side === 'sell' ? -w : w
+          }
         }
       }
       for (const unused of remaining) unused.asset.pendingSignal = null
     }
 
-    // 3. Mark-to-market portfolio equity, utilization & equal-weight benchmark
     const investedValue = computeInvestedValue(openPositions, prepared)
     const totalEquity = cash + investedValue
     const utilization = totalEquity > 0 ? Math.min(1, investedValue / totalEquity) : 0
@@ -257,7 +267,6 @@ export function evaluatePortfolioRotation({
       activeSlots: openPositions.size,
     })
 
-    // 4. Detect new T close signals on flat assets
     for (const asset of prepared) {
       if (openPositions.has(asset.symbol)) continue
       const barIdx = asset.indexByDate.get(date)
@@ -302,6 +311,15 @@ export function evaluatePortfolioRotation({
             formulaPath: asset.formulas,
             macroPath: asset.macroPath,
             feeRate: drag,
+          }) ??
+          detectStrategySignalAt({
+            strategyId: 'overextension-fade',
+            index: barIdx,
+            rows: asset.rows,
+            marketStates: asset.states,
+            formulaPath: asset.formulas,
+            macroPath: asset.macroPath,
+            feeRate: drag,
           })
       }
     }
@@ -309,7 +327,9 @@ export function evaluatePortfolioRotation({
 
   const finalFactorModel =
     useWoodburyFactorRisk && returnMatrix
-      ? estimateCausalFactorModel(returnMatrix, {
+      ? estimateTailFactorModel({
+          returnMatrix,
+          marketContext,
           endIndex: allDates.length - 1,
           lookback: woodburyLookback,
           minSamples: Math.min(woodburyMinHistory, 8),
@@ -349,72 +369,11 @@ function resolveAssetBarsPerYear(asset) {
   return resolveAnnualBars({ tradingDaysPerYear: asset.tradingDaysPerYear })
 }
 
-function openPortfolioSlot({
-  signal,
-  row,
-  barIdx,
-  cash,
-  totalEquity,
-  riskBudget,
-  slotWeightCap,
-  feeRate,
-  useMakerLadder,
-}) {
-  if (!signal || signal.side !== 'buy') return null
-
-  const isLadderLeg = signal.leg === 'structural-repair' || signal.leg === 'intraday-pin-sniper'
-  if (useMakerLadder && isLadderLeg) {
-    const ladder = resolveMakerLadderEntry({ signal, row, index: barIdx, feeRate, riskBudget })
-    if (!ladder) return null
-    const desiredWeight = Math.min(slotWeightCap, ladder.positionWeight)
-    const investedCapital = Math.min(cash, totalEquity * desiredWeight)
-    if (investedCapital <= 0.01 * totalEquity) return null
-    const entryFeeRate = ladder.feeDrag * 0.5
-    const exitFeeRate = ladder.feeDrag * 0.5
-    return {
-      ...ladder,
-      entryFeeRate,
-      exitFeeRate,
-      investedCapital,
-      portfolioEquityAtEntry: totalEquity,
-      slotWeight: investedCapital / totalEquity,
-      shares: (investedCapital * (1 - entryFeeRate)) / ladder.entryPrice,
-    }
-  }
-
-  const opened = openTrendAtOpen(signal, row, barIdx, feeRate, {
-    riskBudget,
-    maxGapRatio: Math.max((signal.atr ?? 0.015) * 2.5, 0.045),
-  })
-  if (!opened) return null
-  if (
-    positive(opened.targetPrice) &&
-    (opened.entryPrice >= opened.targetPrice ||
-      (opened.targetPrice - opened.entryPrice) / (opened.entryPrice - opened.stopPrice) < 1.35)
-  ) {
-    return null
-  }
-  const desiredWeight = Math.min(slotWeightCap, opened.positionWeight)
-  const investedCapital = Math.min(cash, totalEquity * desiredWeight)
-  if (investedCapital <= 0.01 * totalEquity) return null
-  const entryFeeRate = opened.feeDrag * 0.5
-  const exitFeeRate = opened.feeDrag * 0.5
-  return {
-    ...opened,
-    entryFeeRate,
-    exitFeeRate,
-    investedCapital,
-    portfolioEquityAtEntry: totalEquity,
-    slotWeight: investedCapital / totalEquity,
-    shares: (investedCapital * (1 - entryFeeRate)) / opened.entryPrice,
-  }
-}
-
 function computeInvestedValue(openPositions, prepared) {
   let sum = 0
   for (const asset of prepared) {
     const pos = openPositions.get(asset.symbol)
-    if (pos) sum += pos.shares * asset.lastClose
+    if (pos) sum += computeSlotEquityValue(pos, asset.lastClose)
   }
   return sum
 }

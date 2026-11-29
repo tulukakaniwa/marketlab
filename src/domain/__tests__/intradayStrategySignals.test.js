@@ -43,7 +43,10 @@ describe('intradayStrategySignals (F12 & F13)', () => {
     expect(valid.recoveryQuantile).toBe(0.68)
     expect(valid.ratchetLockFraction).toBe(0.38)
     expect(valid.horizonBars).toBe(Math.ceil(6 * Math.log2(1 / (1 - 0.68))))
-    expect(valid.rungs.map((r) => r.weight)).toEqual([0.25, 0.35, 0.4])
+    expect(valid.rungs).toHaveLength(3)
+    expect(valid.rungs.every((r) => r.weight >= 0 && r.weight <= 1)).toBe(true)
+    expect(valid.rungs.reduce((s, r) => s + r.weight, 0)).toBeCloseTo(1, 12)
+    expect(valid.ladderOptimization?.allBlocked).toBe(false)
 
     expect(
       buildPinSniperTradePlan({
@@ -180,27 +183,64 @@ describe('intradayStrategySignals (F12 & F13)', () => {
     expect(report.trades[0].initialStop).toBeGreaterThan(0)
   })
 
-  it('detectIntradayPinSniperSignalAt preserves stopPrice <= pinLow for genuine wicks within 2.2 * atrPct', () => {
+  it('detectIntradayPinSniperSignalAt rejects anchor-collapse bar 33 and detects bidirectional stationary pins', () => {
     const btcPath = path.resolve(process.cwd(), 'public/data/crypto-intraday/BTCUSDT-15m.json')
-    const parsed = JSON.parse(fs.readFileSync(btcPath, 'utf8'))
-    const rows = parsed.bars ?? parsed
-    const states = buildMarketStatePath(rows, 35040)
-    const microPath = analyzeIntradayMicrostructure(rows, {
+    const parsedBtc = JSON.parse(fs.readFileSync(btcPath, 'utf8'))
+    const btcRows = parsedBtc.bars ?? parsedBtc
+    const btcStates = buildMarketStatePath(btcRows, 35040)
+    const btcMicro = analyzeIntradayMicrostructure(btcRows, {
       interval: '15m',
       barsPerYear: 35040,
-      marketStates: states,
+      marketStates: btcStates,
     }).path
 
-    const signal = detectIntradayPinSniperSignalAt({
-      index: 33,
-      rows,
-      states,
-      microPath,
+    expect(
+      detectIntradayPinSniperSignalAt({
+        index: 33,
+        rows: btcRows,
+        states: btcStates,
+        microPath: btcMicro,
+        barsPerYear: 35040,
+        feeRate: 0.001,
+      }),
+    ).toBeNull()
+
+    const ethPath = path.resolve(process.cwd(), 'public/data/crypto-intraday/ETHUSDT-15m.json')
+    const ethRows = JSON.parse(fs.readFileSync(ethPath, 'utf8')).bars
+    const ethStates = buildMarketStatePath(ethRows, 35040)
+    const ethMicro = analyzeIntradayMicrostructure(ethRows, {
+      interval: '15m',
+      barsPerYear: 35040,
+      marketStates: ethStates,
+    }).path
+    const buySig = detectIntradayPinSniperSignalAt({
+      index: 73,
+      rows: ethRows,
+      states: ethStates,
+      microPath: ethMicro,
       barsPerYear: 35040,
       feeRate: 0.001,
     })
-    const pinLow = Math.min(rows[32].low, rows[33].low)
-    expect(signal).not.toBeNull()
-    expect(signal.stopPrice).toBeLessThanOrEqual(pinLow)
+    expect(buySig?.side).toBe('buy')
+    expect(buySig.stopPrice).toBeLessThanOrEqual(Math.min(ethRows[72].low, ethRows[73].low))
+
+    const bnbPath = path.resolve(process.cwd(), 'public/data/crypto-intraday/BNBUSDT-15m.json')
+    const bnbRows = JSON.parse(fs.readFileSync(bnbPath, 'utf8')).bars
+    const bnbStates = buildMarketStatePath(bnbRows, 35040)
+    const bnbMicro = analyzeIntradayMicrostructure(bnbRows, {
+      interval: '15m',
+      barsPerYear: 35040,
+      marketStates: bnbStates,
+    }).path
+    const sellSig = detectIntradayPinSniperSignalAt({
+      index: 184,
+      rows: bnbRows,
+      states: bnbStates,
+      microPath: bnbMicro,
+      barsPerYear: 35040,
+      feeRate: 0.001,
+    })
+    expect(sellSig?.side).toBe('sell')
+    expect(sellSig.stopPrice).toBeGreaterThanOrEqual(Math.max(bnbRows[183].high, bnbRows[184].high))
   })
 })

@@ -21,15 +21,18 @@ import { buildEntryTiming } from '../strategy-planning/orderPlanTiming.js'
 
 function makeIntradaySeries(count, intervalMinutes = 15) {
   const startMs = Date.UTC(2026, 6, 1, 0, 0, 0)
+  let x = 0
   return Array.from({ length: count }, (_, idx) => {
     const ts = startMs + idx * intervalMinutes * 60000
-    const close = 100 + 4 * Math.exp(-idx / 24) * Math.sin(idx / 5) + 0.03 * Math.cos(idx / 3)
+    const shock = 4.5 * Math.sin(idx * 0.55) + 2.2 * Math.cos(idx * 1.07)
+    x = 0.88 * x + shock
+    const close = 100 + x
     return {
       date: new Date(ts).toISOString(),
       timestamp: ts,
-      open: close - 0.15,
-      high: close + 0.45,
-      low: close - 0.45,
+      open: close - 0.5,
+      high: close + 1.2,
+      low: close - 1.2,
       close,
       volume: 500 + (idx % 12) * 40,
     }
@@ -179,9 +182,9 @@ describe('R2 intraday pricing operators & barsPerYear unification', () => {
   })
 
   it('wires barsPerYear through buildMarketStatePath and buildFormulaPath with intraday funding carry', () => {
-    const rows = makeIntradaySeries(60, 15)
+    const rows = makeIntradaySeries(120, 15)
     const states = buildMarketStatePath(rows, { barsPerYear: 35040, tradingDaysPerYear: 365 })
-    expect(states).toHaveLength(60)
+    expect(states).toHaveLength(120)
     expect(states.at(-1).barsPerYear).toBe(35040)
     expect(states.at(-1).modelContext.tradingDaysPerYear).toBe(35040)
 
@@ -196,7 +199,7 @@ describe('R2 intraday pricing operators & barsPerYear unification', () => {
       recoveryNotionalBasis: 'cycle-start-quote-notional',
       fundingNotionalBasis: 'cycle-start-quote-notional',
     })
-    expect(path).toHaveLength(60)
+    expect(path).toHaveLength(120)
     const eligiblePoint = path.find((p) => Number.isFinite(p.deltaLower))
     expect(eligiblePoint).toBeTruthy()
     expect(eligiblePoint.barsPerYear).toBe(35040)
@@ -328,7 +331,7 @@ describe('R2 intraday pricing operators & barsPerYear unification', () => {
 
     // Non-crypto stock intraday interval extracts intervalMinutes without hardcoding crypto basis
     const us1hMeta = resolveBarsPerYear({ sample: { symbol: 'NVDA', market: '美股' }, interval: '1h' })
-    const usPath = buildFormulaPath(makeIntradaySeries(30, 60), {
+    const usPath = buildFormulaPath(makeIntradaySeries(120, 60), {
       interval: '1h',
       barsPerYear: us1hMeta.barsPerYear,
       tradingDaysPerYear: us1hMeta.tradingDaysPerYear,

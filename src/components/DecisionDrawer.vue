@@ -1,12 +1,9 @@
 <script setup>
 import { computed } from 'vue'
-import { summarizeReason } from '../domain/decision/narrative.js'
 import { formatFormulaBlockReason } from '../domain/formula-research/formulaInputLabels.js'
 import { buildOrderPlanReviewPresentation } from '../domain/formula-research/formulaPresentation.js'
-import { buildTraderChecklist } from '../domain/workbench/traderChecklist.js'
 import DisclosureSection from './DisclosureSection.vue'
 import OrderTable from './OrderTable.vue'
-import TraderChecklist from './TraderChecklist.vue'
 import DecisionResearchSections from './DecisionResearchSections.vue'
 
 const props = defineProps({
@@ -25,15 +22,12 @@ const props = defineProps({
   portfolioEnabled: { type: Boolean, default: false },
   profileList: { type: Array, required: true },
   input: { type: Object, default: () => ({}) },
-  centerConfig: { type: Object, default: () => ({}) },
   sourceKey: { type: String, default: '' },
-  nativeCenterSettings: { type: Boolean, default: false },
 })
 
 const emit = defineEmits([
   'set-profile',
   'set-auto-profile',
-  'center-input-change',
   'patch-input',
   'set-observation-date',
   'latest-observation',
@@ -52,16 +46,11 @@ const reasonText = computed(() => {
   const decision = props.graph?.decision
   const market = props.market
   if (!decision || !market) return decision?.path || '载入 K 线后生成状态'
-  return summarizeReason({
-    state: decision.state,
-    costDistance: market.costDistance,
-    atrPercent: market.atrPercent,
-    side: decision.timing?.side,
-  })
+  if (decision.timing?.reason) return decision.timing.reason
+  return `${decision.state || '观察'} · 锚偏离 ${pct(market.costDistance)} · ATR ${pct(market.atrPercent)}`
 })
 
 const ordersTitle = computed(() => (props.graph?.decision?.timing?.side === 'sell' ? '卖出挂单梯度' : '买入挂单梯度'))
-const checklist = computed(() => buildTraderChecklist({ graph: props.graph, market: props.market }))
 const primaryOrders = computed(() => props.graph?.plan?.primaryOrders ?? [])
 const orderReview = computed(() => buildOrderPlanReviewPresentation(props.graph))
 const extremenessPct = computed(() => Math.round((props.graph?.decision?.signalStrength ?? 0) * 100))
@@ -230,15 +219,6 @@ function pct(v) {
           <strong>{{ formatFormulaBlockReason(item) }}</strong>
         </div>
       </DisclosureSection>
-
-      <DisclosureSection
-        title="风控清单"
-        :meta="checklist.items?.length ? `${checklist.items.length} 项` : '等待'"
-        :default-open="false"
-        storage-key="decision.checklist"
-      >
-        <TraderChecklist :checklist="checklist" :show-header="false" :open-groups="['entry']" />
-      </DisclosureSection>
     </div>
 
     <DecisionResearchSections
@@ -251,10 +231,6 @@ function pct(v) {
       :portfolio-enabled="portfolioEnabled"
       :profile-list="profileList"
       :input="input"
-      :center-config="centerConfig"
-      :source-key="sourceKey"
-      :native-center-settings="nativeCenterSettings"
-      @center-input-change="emit('center-input-change', $event)"
       @patch-input="(patch) => emit('patch-input', patch)"
       @set-profile="(id) => emit('set-profile', id)"
       @set-auto-profile="(v) => emit('set-auto-profile', v)"

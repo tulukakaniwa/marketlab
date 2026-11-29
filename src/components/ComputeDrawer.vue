@@ -3,6 +3,7 @@ import { computed, defineAsyncComponent } from 'vue'
 import MetricStrip from './MetricStrip.vue'
 import ChainFlow from './ChainFlow.vue'
 import FormulaDrawerContent from './FormulaDrawerContent.vue'
+import FormulaPrdSection from './FormulaPrdSection.vue'
 import FormulaChart from './FormulaChart.vue'
 import FormulaNav from './FormulaNav.vue'
 import WorkbenchSummary from './WorkbenchSummary.vue'
@@ -20,6 +21,7 @@ const props = defineProps({
   sourceLabel: { type: String, default: '未载入' },
   activeFormulaId: { type: String, required: true },
   activeFormula: { type: Object, default: null },
+  formulaPrds: { type: Array, default: () => [] },
   portfolioEnabled: { type: Boolean, default: false },
   hoverRow: { type: Object, default: null },
   hoverPrevRow: { type: Object, default: null },
@@ -28,7 +30,7 @@ const props = defineProps({
   summary: { type: Object, default: null },
 })
 
-const emit = defineEmits(['select-formula'])
+const emit = defineEmits(['select-formula', 'set-perspective'])
 
 const viewMarket = computed(() => props.market)
 const viewDeltaBandState = computed(() =>
@@ -38,7 +40,11 @@ const viewDeltaBandState = computed(() =>
     graph: props.graph,
   }),
 )
-const viewDeltaBands = computed(() => (viewDeltaBandState.value.long ? { long: viewDeltaBandState.value.long } : null))
+const viewDeltaBands = computed(() =>
+  viewDeltaBandState.value.long
+    ? { long: viewDeltaBandState.value.long, short: viewDeltaBandState.value.short ?? null }
+    : null,
+)
 
 const metrics = computed(() => {
   const m = viewMarket.value
@@ -47,7 +53,7 @@ const metrics = computed(() => {
   return [
     { label: '观察价', value: money(m?.markPrice), unit: props.sourceLabel },
     { label: '成本锚', value: money(m?.costAnchor), unit: pct(m?.costDistance) },
-    { label: '历史波动', value: pct(m?.annualVol), unit: `ATR ${pct(m?.atrPercent)}` },
+    { label: 'Yang-Zhang 波动', value: pct(m?.yangZhangAnnualVol ?? m?.annualVol), unit: `ATR ${pct(m?.atrPercent)}` },
     {
       label: '入场价情景 GetDelta',
       value: bands?.long ? `${money(bands.long.low)} — ${money(bands.long.high)}` : deltaState.label,
@@ -175,6 +181,12 @@ function compactVolume(v) {
         />
       </details>
     </section>
+
+    <FormulaPrdSection
+      :formula-prds="formulaPrds"
+      :active-formula-id="activeFormulaId"
+      @set-perspective="(id, perspectiveId) => emit('set-perspective', id, perspectiveId)"
+    />
 
     <details class="cd-section cd-disclosure" open>
       <summary>公式目录 <small>点击切换上方图表</small></summary>

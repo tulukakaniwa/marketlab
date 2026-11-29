@@ -16,10 +16,10 @@ description: Use this skill for Market Lab A-share and Hong Kong stock screening
 
 ## 四大核心正交算子（严禁 MA / RSI / KDJ）
 
-1. **真实成交量成本结构（`costAnchor` / `costLow` / `costHigh` / `costSlopeRecent`）**：只在折价区（低于 `costLow`）且主力成本锚走平或抬升时找多头结构机会，拒绝在成本重心坍塌趋势中接飞刀。
-2. **单调 AR(1) 修复周期（`arCoefficient ∈ (0,1)` + `halfLifeSessions`）**：仅接受 `decayMode=monotonic-decay`；以严格有限分位 $0 < q < 1$（$q = \frac{P_{\text{target}} - P_{\text{start}}}{P_{\text{anchor}} - P_{\text{start}}}$）内生推导 $H = \lceil \text{HL} \cdot \log_2 \frac{1}{1-q} \rceil$（`modelHorizonSessions`），严禁 `q=1` 或固定 `30/60/90` 天或 `0.875` 常数。
+1. **左截断无关成交量成本结构（`costAnchor` / `costLow` / `costHigh` / `costSlopeRecent`，`turnover-ewma-invariant` $N_{\text{eff}}$ 尺度 + Yang–Zhang $\sigma_{\text{YZ}}$）**：只在折价区（低于 `costLow`）且主力成本锚走平或抬升时找多头结构机会，拒绝在成本重心坍塌趋势中接飞刀。
+2. **正交漂移分解与单调修复周期（`arCoefficient ∈ (0,1)` / 正交主动修复 $\kappa_{P,\text{adj}} > 0$ + `halfLifeSessions`）**：剔除锚点阴跌迁就伪回归，仅接受真实价格主动修复（`monotonic-decay`）；以严格有限分位 $0 < q < 1$（$q = \frac{P_{\text{target}} - P_{\text{start}}}{P_{\text{anchor}} - P_{\text{start}}}$）与统一 OU 吸收壁推导 $H = \lceil \text{HL} \cdot \log_2 \frac{1}{1-q} \rceil$（`modelHorizonSessions`），严禁 `q=1` 或固定 `30/60/90` 天或 `0.875` 常数。
 3. **右侧回撤相位门禁（`dynamicHolding`）**：偏离极值仅表示极端度，不代表回归概率；需等待相位从 `falling-expansion` / `low-compression` 切换至 `repair-start` 或 `mean-reverting` 才允许进入 `观察`。
-4. **`GetDelta` 价格带与 T+1 开盘重绑定**：次日开盘在允许跳空范围内按实际开盘价重算 $q$ 与 $H$；挂单落于 `[现价, √(现价·GetDelta下沿), GetDelta下沿]`，第一目标 `costLow`，中枢目标 `costAnchor`，跌破止损或耗尽 $H$ 离场。
+4. **无奇点指数 `GetDelta` 价格带与 T+1 开盘重绑定**：采用全域可逆指数律 $r_T = e^{4\omega}z$；次日开盘在允许跳空范围内按实际开盘价重算 $q$ 与 $H$，结合路径条件最优权重 $w^*$、Yang–Zhang 跳空风险底垫与穿透排队成交执行，跌破止损或耗尽 $H$ 离场。
 
 ## 标准 CLI 调用
 

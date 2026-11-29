@@ -6,6 +6,8 @@ import {
   invertDeltaBand,
   resolveAnnualBars,
 } from './deltaBandOperators.js'
+import { concentratedLpDerivative, concentratedLpValue } from './exactConvexityBleed.js'
+import { getExponentialDeltaBands } from './exponentialDeltaBands.js'
 
 export { bachelierCarryOption, getDeltaBandCurvature, getDeltaBandCurvatureBleed, invertDeltaBand }
 
@@ -15,16 +17,20 @@ export const GET_DELTA_SOURCE = {
   status: 'implemented',
 }
 
-export function getDeltaBands({
-  entryPrice,
-  formulaHorizonSessions,
-  horizonBars,
-  iv,
-  deltaSlope,
-  z = 1,
-  barsPerYear,
-  tradingDaysPerYear,
-} = {}) {
+export function getDeltaBands(params = {}) {
+  if (params?.mode !== 'pade-legacy') {
+    return getExponentialDeltaBands(params)
+  }
+  const {
+    entryPrice,
+    formulaHorizonSessions,
+    horizonBars,
+    iv,
+    deltaSlope,
+    z = 1,
+    barsPerYear,
+    tradingDaysPerYear,
+  } = params
   const d = deltaSlope
   const resolvedHorizon = horizonBars !== undefined && horizonBars !== null ? horizonBars : formulaHorizonSessions
   const annualBars = resolveAnnualBars({ barsPerYear, tradingDaysPerYear })
@@ -62,6 +68,7 @@ export function getDeltaBands({
   const resolvedTdpy = Number.isFinite(tradingDaysPerYear) && tradingDaysPerYear > 0 ? tradingDaysPerYear : annualBars
 
   return {
+    mode: 'pade-legacy',
     sourceId: GET_DELTA_SOURCE.id,
     sourceTitle: GET_DELTA_SOURCE.title,
     status: GET_DELTA_SOURCE.status,
@@ -105,23 +112,11 @@ export function getDeltaBands({
 }
 
 export function getDeltaBandValue({ price, cost, ratio }) {
-  if (![price, cost, ratio].every(Number.isFinite)) return null
-  if (price <= 0 || cost <= 0 || ratio <= 0 || ratio === 1) return null
-  const low = cost / ratio
-  const high = cost * ratio
-  if (price <= low) return price
-  if (price >= high) return cost
-  return (2 * Math.sqrt(price * cost * ratio) - price - cost) / (ratio - 1)
+  return concentratedLpValue(price, cost, ratio)
 }
 
 export function getDeltaBandSlope({ price, cost, ratio }) {
-  if (![price, cost, ratio].every(Number.isFinite)) return null
-  if (price <= 0 || cost <= 0 || ratio <= 0 || ratio === 1) return null
-  const low = cost / ratio
-  const high = cost * ratio
-  if (price <= low) return 1
-  if (price >= high) return 0
-  return (Math.sqrt((cost * ratio) / price) - 1) / (ratio - 1)
+  return concentratedLpDerivative(price, cost, ratio)
 }
 
 export function blackScholes({

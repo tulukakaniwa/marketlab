@@ -1,174 +1,160 @@
 # Market Lab
 
-Market Lab is a static market workbench for inspecting OHLCV paths, cost anchors, volatility bands, formula research outputs, and candidate order plans in one compact interface.
+**Zero-Backend Prefix-Causal Cross-Market Quantitative Terminal, Second-Order Microstructure Engine & Interactive WebGL 3D Formula Studio** (`Crypto 5m–1d · US · HK · CN Equities`)
 
-Live site: [https://www.0xff.tools/](https://www.0xff.tools/)
+> **Live Terminal:** [https://www.0xff.tools/](https://www.0xff.tools/) · **3D WebGL Formula Studio:** [`?view=formula-studio`](https://www.0xff.tools/?view=formula-studio) · **MathFin Monograph:** [`/paper/mathfin.html`](https://www.0xff.tools/paper/mathfin.html) · **Practitioner Preprint (`arXiv:2611.0XFFv2`):** [`/paper/index.html`](https://www.0xff.tools/paper/index.html) · **ETH Minute Replay:** [`?view=eth-replay`](https://www.0xff.tools/?view=eth-replay) · **A-Share Research Gate:** [`/recommended-pool/`](https://www.0xff.tools/recommended-pool/)
 
-中文简介：Market Lab 是一个纯静态市场路径实验台，用来把 K 线数据、成本锚、波动带、公式研究层和模拟挂单计划放在同一个可检查工作台里。
+Market Lab is a static, browser-native quantitative research and pre-execution workstation. Every computation—from left-truncation-invariant market state and singularity-free `GetDelta` bands to tridiagonal Ornstein–Uhlenbeck barrier hitting probabilities, path-conditioned limit-order ladders, and GPU-accelerated 3D physical surfaces—runs deterministically in pure client-side JavaScript (`src/domain/`) with zero backend services, zero lookahead bias, and strict separation between executable planning and research layers.
 
-Market Lab is not a blog, an auto-trading bot, or financial advice. It is a research and pre-execution workbench: charts, controls, state labels, source status, risk hints, and simulated plans belong in the app; long essays, research notes, and derivations belong in `docs/` or the external blog.
+---
 
-## Features
+## Navigation & Research Preprints
 
-- Three-panel market workbench: instrument/formula navigation, main chart, facts and plan panel.
-- Static OHLCV datasets for A-shares, Hong Kong stocks, US stocks, ETFs, and BTC.
-- Market state modeling: rolling VWAP cost anchor, cost band, ATR, annualized volatility, momentum, and observation date.
-- `GetDelta` price bands from entry price, holding time, IV, and target return.
-- Candidate order planning that consumes explicit domain outputs: cost state, formula bands, account inputs, and strategy profile.
-- Research-only visualization for option Greeks, LP inventory, funding, AMM geometry, portfolio curves, and liquidity fingerprinting.
-- Price reference map on Vela and HQ: historical OHLCV density nodes with POC rings and cost-band shading, computed from each closed-session prefix. See [the chart contract](./docs/development/price-reference-map.md).
-- Optional local ETH feed: continuously collect closed 5-minute candles, options samples and finalized LP observations; overlay capture-time price levels and relative strength without rewriting earlier chart points. See [continuous research collection](./docs/development/continuous-impact-feed.md).
-- ETH 决策回放可从工作台顶栏打开（手机在“更多”菜单）。日期与时间轴同步显示日线费后空间、五池同价深度、主动成交、现货与永续价格，以及截至该分钟的现货账本。
-- Explicit spot path replay side channel; research metrics do not silently become default trading conclusions.
-- Causal core-model panel: forward-filtered equilibrium, online regime weights, conditional volatility, and bounded session-close first-passage estimates using only the observation prefix. See [the model contract](./docs/development/causal-core-model.md).
+| Surface / Artifact                              | Route / Path                                                                                                                | Scope                                                                                                                                                                                             |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Main Quantitative Workbench**                 | `/` ([Live](https://www.0xff.tools/))                                                                                       | Cross-market OHLCV (`Crypto 5m–1d`, `US`, `HK`, `CN`), prefix-causal anchors, exponential `GetDelta` corridors, bidirectional strategy HUD, and order plans                                       |
+| **WebGL 3D Formula Studio**                     | `?view=formula-studio`                                                                                                      | Lazy-loaded `Three.js` (`vendor-three`) physical laboratory with GPU `Raycaster` picking, 3 real-data 3D scenes, and live Formula PRD perspective inversion                                       |
+| **Mathematical Finance Monograph**              | `/paper/mathfin.html` · [ZH Markdown](./docs/paper/market-lab-mathfin-zh.md) · [LaTeX](./docs/paper/market-lab-mathfin.tex) | Formal journal-grade treatment (`Definitions`, `Theorems`, `Proofs`, Counterparty Payoff Duality)                                                                                                 |
+| **Practitioner Preprint (`arXiv:2611.0XFFv2`)** | `/paper/index.html` · [ZH Markdown](./docs/paper/market-lab-arxiv-zh.md) · [LaTeX](./docs/paper/market-lab-arxiv.tex)       | Complete v2.0 practitioner monograph featuring _"Seven Plausible Lies That Fooled v1"_ & Formula PRD Matrix; shared [BibTeX](./docs/paper/references.bib) & [Paper Index](./docs/paper/README.md) |
+| **ETH Minute Decision Replay**                  | `?view=eth-replay`                                                                                                          | Synchronized minute-level spot, perpetual, five-pool depth, active flow, and cash-ledger replay                                                                                                   |
+| **A-Share Research Gate Report**                | `/recommended-pool/`                                                                                                        | Deterministic screening, diagnostic query re-ranking, and external LLM Agent evidence-contract verification                                                                                       |
 
-中文辅助：主界面是工作台，不是文章页；默认计划只能消费经过 domain 明确建模的结果。
+---
 
-## Quick Start
+## Core Mathematical Architecture (v2.0 Axioms)
 
-```bash
-pnpm install
-pnpm run dev
+Market Lab v2.0 replaces v1 expanding-prefix heuristics and Padé approximations with singularity-free, left-truncation-invariant, and adverse-selection-aware first-principles operators:
+
+| #     | Axiom & Domain Operator                                                                                                                                     | Mathematical Formulation                                                                                                                                                                                                                                                                           | Structural Guarantee                                                                                                                                                                     |
+| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **1** | **Left-Truncation-Invariant Cost State & Yang–Zhang Volatility** (`turnover-ewma-invariant`, $h=16$; `invariantMarketState.js`, `yangZhangVolatility.js`)   | $N_{\text{eff}}(t) = \dfrac{(\sum w_i)^2}{\sum w_i^2}$, $\sigma_{\text{YZ}}^2 = \sigma_{\text{overnight}}^2 + k\,\sigma_{\text{open-close}}^2 + (1-k)\,\sigma_{\text{RS}}^2$, $k = \dfrac{0.34}{1.34 + \frac{N_{\text{eff}}+1}{N_{\text{eff}}-1}}$                                                 | Converges identically on 500-bar vs. 3,000+ bar histories (rel. err. $< 10^{-6}$); captures intrabar wicks and overnight gaps                                                            |
+| **2** | **Singularity-Free Exponential `GetDelta` & Bregman Jump Bleed** (`exponentialDeltaBands.js`, `exactConvexityBleed.js`)                                     | $\tau = \dfrac{H_{\text{bars}}}{N_{\text{bars/yr}} \cdot 2\pi}$, $\omega = \sigma_{\text{YZ}}\sqrt{\tau}$, $r_T = e^{4\omega}z$, $C = P\dfrac{(d\cdot r_T - d + 1)^2}{r_T}$, $\Delta V_{\text{exact}}(P\!\to\!P') = V(P) + V'(P)(P'-P) - V(P')$                                                    | Closed-form global inverse `invertExponentialDeltaBand` never returns `null` for any $\omega \in (0,\infty)$; separates Fukasawa-damped diffusion from jump tails                        |
+| **3** | **Orthogonal Drift Decomposition & Unified OU Double-Barrier Solver** (`orthogonalMeanReversion.js`, `ouBarrierPassage.js`)                                 | $\Delta \ln P_t = -\kappa_P \tilde{x}_{t-1} + \mu_P + \varepsilon_{P,t}$ vs. $\Delta \ln A_t = +\kappa_A \tilde{x}_{t-1} + \mu_A + \varepsilon_{A,t}$; $\mathcal{L}u = 0,\; \mathcal{L}m = -1$ on $[S_{\text{stop}}, T_{\text{target}}]$                                                           | Hurwicz–Kendall bias correction $\kappa_{P,\text{adj}}$ blocks slow-bear anchor-collapse mirages; $\mathcal{O}(G)$ Thomas solver yields exact hit probability $u(P)$ and duration $m(P)$ |
+| **4** | **Conditional $\sqrt{P}$ Ladder, Gap-Floor Sizing & Queue Penetration** (`conditionalLadderOptimizer.js`, `makerLadderRules.js`, `makerLadderExecution.js`) | $e_j = p_{\text{fill},j}[q_{\text{win}\mid j} R_{\text{net}} - (1-q_{\text{win}\mid j}) L_{\text{net}}]$, $w_j^* \propto \max(0,e_j)/\sigma_j$; $w_{\text{pos}} = \min\!\left(1, \dfrac{\text{RiskBudget}}{\max(D_{\text{stop}}, k_{\text{gap}}\sigma_{\text{YZ,bar}} + 2f_{\text{slip}})}\right)$ | Zeroes negative-$e_j$ toxic waterfall rungs; caps squeeze-period leverage via $\sigma_{\text{YZ}}$ gap floor; models $\phi_0 = 0.20 \to 1.0$ queue fill & stop-first worst-case replay   |
+| **5** | **Dual Physical Ledgers, Mirror Symmetry, Tail Woodbury & Formula PRD** (`dualPhysicalLedger.js`, `tailWoodburyPrecision.js`, `formulaPrdCatalog.js`)       | `cex-perp-mm` (spread + Maker + 8h funding) vs. `onchain-v3-hedged` ($\Delta V_{\text{exact}}$ + taker/gas); $P_t \mapsto P_0^2/P_t$ involution; $\mathcal{O}(Mk^2)$ stress-frame $B^{\text{tail}}, F^{\text{tail}}$ precision                                                                     | Eliminates fictional on-chain fees on CEX perpetuals; enforces 100% long/short mirror symmetry, crash-correlation penalties, and live Counterparty/Perspective switching                 |
+
+> **Pine Parity Isolation:** Legacy `adaptive-prefix` ($\lfloor\sqrt{t+1}\rfloor$) and `mode: 'pade-legacy'` remain strictly isolated for `pnpm run verify:pine` (`30/30`) and historical parity tests. All production workbench panels, strategies, replay, and the 3D Studio execute exclusively on v2 operators.
+
+---
+
+## Interactive Surfaces & Architecture (DDD / MVVM / CQRS)
+
+```mermaid
+flowchart LR
+  subgraph Domain["src/domain/ (Zero IO · Pure Math · Formula PRD)"]
+    MD["market-data/<br/>invariantMarketState · yangZhangVolatility · cost"]
+    FM["formulas/<br/>exponentialDeltaBands · exactConvexityBleed<br/>orthogonalMeanReversion · ouBarrierPassage · tailWoodbury"]
+    SP["strategy-planning/ & replay/<br/>conditionalLadderOptimizer · dualPhysicalLedger<br/>bidirectional signals · dailyReplay"]
+    PRD["formula-research/<br/>formulaPrdCatalog (Counterparty & Perspective Duality)"]
+    MD --> FM --> SP
+    FM --> PRD
+  end
+
+  subgraph Store["src/stores/ & src/composables/ (MVVM / CQRS)"]
+    LAB["useLabStore (Pinia)<br/>Unified State · Shallow Revisions · Explicit Actions"]
+  end
+
+  subgraph Infra["src/infrastructure/ & src/components/"]
+    VELA["@luxalgo/vela WebGL2<br/>Main Chart · v2 Renderer Layer · Native Studies"]
+    THREE["Three.js WebGL 3D Studio<br/>?view=formula-studio (lazy vendor-three)"]
+    HQ["HQChart (lazy)<br/>Options Greeks & Payoff"]
+    PAPER["Dual-Edition Preprints<br/>/paper/mathfin.html & /paper/index.html"]
+  end
+
+  SP --> LAB
+  PRD --> LAB
+  LAB --> VELA
+  LAB --> THREE
+  LAB --> HQ
+  Domain -. "Formulas & Proofs" .-> PAPER
 ```
 
-Open the Vite dev server URL printed in your terminal.
-
-Common commands:
-
-```bash
-pnpm test              # Run Vitest
-pnpm run verify:domain # Verify domain-level numeric behavior
-pnpm run check:data    # Check static data index consistency
-pnpm run check:size    # Enforce src file size limits
-pnpm run build         # Full static production build into dist/
-pnpm run preview       # Preview the built dist/ output locally
-pnpm research:live     # Optional loopback collector for the local dev workbench
-```
-
-When Pine-related files are changed, also run:
-
-```bash
-pnpm run verify:pine
-```
-
-## Stack
-
-- Vue 3 + JavaScript + Vite
-- Pinia as the ViewModel/state layer
-- Vela as the sole main K-line & research chart engine; HQChart lazy-loaded exclusively for Option Greeks & payoff research
-- d3-dsv for CSV parsing
-- Vitest for domain and component tests
-- pnpm for package and script management
-
-The project stays fully static. Production output is `dist/`, with no backend service required.
-
-中文辅助：这是 Vue 3 + Vite 的纯静态部署项目，构建产物直接发布 `dist/`。
-
-## Project Structure
+### Repository Layout
 
 ```txt
 src/
-  App.vue                  # Three-panel workbench shell
-  main.js                  # Vue / Pinia / style entry
-  domain/                  # Pure domain logic; no Vue, Pinia, DOM, or chart dependency
-    formulas/              # GetDelta, option, LP, AMM, funding, and related formulas
-    market-data/           # OHLCV parsing, tdpy, cost path, market state
-    strategy-planning/     # Default condition table, account inputs, candidate orders
-    replay/                # Spot path replay query model
-    formula-research/      # Research-layer snapshot
-    research-visualization/# Research view models
-  stores/                  # Pinia facade / ViewModel orchestration
-  composables/             # UI commands, persistence, data loading, replay, overlays
-  components/              # Workbench components
-  styles/                  # CSS split by interface domain
-  data/                    # Instrument index
-
-public/data/               # Static CSV datasets
-docs/                      # Architecture boundaries, formula evidence, design handoffs
-scripts/                   # Build checks, formula audits, data preprocessing
+  App.vue                         # View router shell (workbench, formula-studio, paper, eth-replay, recommended-pool)
+  main.js                         # Vue 3 + Pinia entry
+  domain/                         # Pure zero-IO quantitative core (no Vue, Pinia, Three, DOM, or fetch)
+    market-data/                  # invariantMarketState.js, yangZhangVolatility.js, cost.js, intradayMicrostructure.js, ohlcv.js
+    formulas/                     # exponentialDeltaBands.js, exactConvexityBleed.js, orthogonalMeanReversion.js, ouBarrierPassage.js, tailWoodburyPrecision.js, options.js, lp.js
+    formula-research/             # formulaPrdCatalog.js, formulaStudioQuery.js, path/, researchSnapshot.js
+    strategy-planning/            # conditionalLadderOptimizer.js, dualPhysicalLedger.js, makerLadder*, directionalTradeExecution.js, portfolioRotation*, orderPlan*
+    replay/                       # dailyReplay*.js (worst-case & short execution)
+    research-visualization/       # Pure view-model projections for charts & option payoffs
+    eth-replay/ & market-impact/  # Synchronized ETH minute replay & microstructure feed models
+  infrastructure/
+    market-data/                  # Public data clients (binancePublicClient.js)
+    charting/                     # Idiomatic @luxalgo/vela plugin layers/studies & HQChart adapters
+    webgl/                        # Three.js WebGLRenderer, OrbitControls, GPU Raycaster & 3D scene builders (M4)
+  stores/ & composables/          # Unified Pinia useLabStore & CQRS command composables
+  components/                     # Compact workbench UI + lazy formula-studio/ & PaperPreprintPage.vue
+  styles/                         # Interface-domain CSS modules
+  data/                           # stock-index.json (448 indexed instruments), lp-onchain-snapshots.json, generated/
+public/
+  data/                           # 449 static CSVs (448 indexed in stock-index.json + btcusdt-1d-2017-2025.csv)
+  paper/                          # Printable dual-edition HTML preprints (index.html & mathfin.html)
+docs/                             # Bounded contexts, architecture, data pipeline, quality gates, and paper sources
+scripts/                          # Mechanical boundary/size/CQRS/data/formula/Pine verification & ETL scripts
+tests/e2e/                        # Multi-tier and headless Chrome CDP E2E verification suites
 ```
 
-See [docs/bounded-context-map.md](./docs/bounded-context-map.md) for the bounded context map.
+Further documentation: [Docs Index](./docs/README.md) · [Bounded Context Map](./docs/bounded-context-map.md) · [Architecture](./docs/development/architecture.md) · [Domain Boundaries](./docs/development/domain-boundaries.md) · [Price Reference Map](./docs/development/price-reference-map.md) · [Continuous Impact Feed](./docs/development/continuous-impact-feed.md) · [Formula Evidence](./docs/formula-evidence/README.md).
 
-## Architecture Rules
+---
 
-Market Lab is maintained around DDD, MVVM, high cohesion, low coupling, and CQRS:
+## Developer Workflow & Mechanical Verification Gates
 
-- `src/domain/` contains pure business rules and query models. It must not import Vue, Pinia, DOM APIs, chart libraries, or browser APIs.
-- Vue components handle presentation and interaction only.
-- Pinia stores and composables orchestrate ViewModel state and map domain outputs into UI-ready models.
-- Query paths stay pure and testable; commands such as importing data, changing inputs, switching modes, and triggering replay live in the ViewModel layer.
-- The default order plan can only consume explicitly modeled domain query results. Research visualizations cannot rewrite the executable plan.
-- Before adding behavior, place it in the right responsibility bucket: formula, market state, planning, replay, account simulation, ViewModel, or presentation.
-- Keep `markPrice`, `entryPrice`, `costAnchor`, `strikePrice`, and `startPrice` semantically separate.
-
-Source files should stay under 500 lines when possible. `pnpm run build` runs size, data, and domain checks before bundling.
-
-中文辅助：领域公式和业务规则先沉到 `src/domain/`；组件不写隐式业务公式，store/composable 负责命令和 ViewModel 编排。
-
-## Data and Formula Status
-
-The static data directory currently contains 448 indexed CSV samples. Datasets are exposed through `src/data/stock-index.json` and `src/domain/market-data/ohlcv.js`; the build checks that index entries and files stay consistent.
-
-Market data refresh is intentionally offline-first:
+Requires **Node.js `>= 20.10`** and **pnpm `11.1.2`**.
 
 ```bash
-python3 -m pip install -r scripts/requirements-market-data.txt
-pnpm run plan:market-data
-pnpm run refresh:market-data
+pnpm install
+pnpm run dev           # Generates inline data assets and starts Vite dev server
 ```
 
-`scripts/fetch-market-data.py` builds a local OHLCV workbook from real providers: Binance public klines for crypto; BaoStock with AkShare fallback for A-shares; AkShare-adjusted data with adjusted Tencent fallback for Hong Kong; and Nasdaq with AkShare-adjusted and optional Alpha Vantage fallback for US instruments. The default coverage policy keeps completed daily bars from `2021-01-01` to now; instruments without that much history keep the latest two years. `scripts/convert-stocks-xlsx.mjs` converts that workbook into `public/data/*.csv` and merges refreshed entries into `src/data/stock-index.json`, so a partial provider run does not shrink the right-side market list. Use `--replace-index` only when intentionally rebuilding the whole index. `scripts/fetch-lp-onchain-data.mjs` writes Uniswap v3 pool / optional position snapshots into `src/data/lp-onchain-snapshots.json`. `scripts/csv2js.mjs` then bundles the CSV files into `src/data/generated/` so Vite owns data delivery on Amplify instead of relying on runtime `/data/*.csv` fetches.
-
-中文辅助：不要把 CSV 当成线上运行时接口。刷新数据后必须重新跑 `generate:data`，让 Amplify 发布 JS 化的数据资产。
-
-`refresh:market-data` 链路在 `generate:data` 之后会自动运行 `generate:recommended-pool`。报告生成器直接消费 `china-stock-selection` 的 canonical A 股 screen 与 `combo/latest` JSON：候选状态和执行门禁保持固定，可配置权重只调整同一状态组内的诊断排序。结果写入 `src/data/recommended-pools/stock-pool-YYYY-MM-DD.json`、`src/data/recommended-pool-latest.json` 和静态入口 `public/recommended-pool/`。
-
-确定性算法只生成数据、门禁和排序证据。研究结论来自与当前 `evidenceDigest` 匹配的外部 LLM Agent 产物；Codex、Claude Code 或其他能输出合同 JSON 的 Agent 均可接入。产物路径为 `src/data/recommended-pool-agent-review.json`，未提供或摘要不匹配时，页面明确显示待复核，不会由浏览器评分自动补写结论。手动重新生成可运行：
+Before merging to `main` (see [Quality Gates](./docs/development/quality-gates.md) & [Release GitFlow](./docs/development/release-gitflow.md)), all eight canonical gates must pass:
 
 ```bash
-pnpm run generate:recommended-pool
+pnpm run check:size             # Target <= 450 lines, hard error > 500 lines across src/
+pnpm run check:domain-boundary  # Enforces zero UI/WebGL/DOM/fetch imports in src/domain/ (with --self-test)
+pnpm run check:cqrs             # Enforces unidirectional data flow in src/components/ (with --self-test)
+pnpm run lint                   # ESLint flat config + Vue + domain import guard
+pnpm test                       # Generates data, runs Vitest, Node eth-lp/options/market suites, and skill runtime checks
+pnpm run verify:pine            # Pine Script v5 parity & 30/30 equivalence verification
+pnpm run audit:formulas         # Python numerical & wiring audits (formula_audit.py, chart_formula_audit.py, formula_wiring_audit.py)
+pnpm run build                  # Runs data, size, domain, CQRS, domain-verify checks and bundles static dist/
 ```
 
-Formula surfaces are split into two categories:
-
-- Executable layer: market path, cost anchor, volatility basis, `GetDelta` bands, default condition table, and candidate order plan.
-- Research layer: Black-Scholes, LP inventory, AMM, funding, capital efficiency, portfolio curves, and liquidity fingerprint. Research outputs must carry source, status, and limitation labels; they do not drive default order conclusions.
-
-Formula evidence and audit docs live in [docs/formula-evidence/README.md](./docs/formula-evidence/README.md).
-
-## Deployment
-
-The project is configured for automatic static deployment. The live site is [https://www.0xff.tools/](https://www.0xff.tools/).
-
-The hosting platform reads [amplify.yml](./amplify.yml):
-
-1. Install pnpm.
-2. Run `pnpm install --frozen-lockfile`.
-3. Run `pnpm run build`.
-4. Publish `dist/`.
-
-Before merging to `main`, run:
+Additional dataset checks:
 
 ```bash
-pnpm test
-pnpm run build
+pnpm run verify:domain          # Domain numerical invariant verification
+pnpm run check:data             # Verifies public/data/*.csv against src/data/stock-index.json
+pnpm run check:generated-data   # Verifies inline JS bundle parity in src/data/generated/
+pnpm run preview                # Serves built dist/ locally
+pnpm run research:live          # Optional loopback collector for local ETH 5m research feed
 ```
 
-中文辅助：自动发布已配置好，合并到 `main` 后会按 `amplify.yml` 构建并发布 `dist/`。
+---
 
-## License
+## Offline-First Data Pipeline & Static Deployment
 
-This project is released under `AGPL-3.0-or-later`. See [LICENSE](./LICENSE) for the full legal text.
+1. **Market Data Refresh** (see [Data Pipeline](./docs/development/data-pipeline.md)):
+   `public/data/` holds **449** CSV datasets (**448** entries indexed in `src/data/stock-index.json` across A-shares, HK, US, ETFs, and crypto, plus `btcusdt-1d-2017-2025.csv`). Refresh locally via:
+   ```bash
+   python3 -m pip install -r scripts/requirements-market-data.txt
+   pnpm run plan:market-data
+   pnpm run refresh:market-data
+   ```
+   `scripts/fetch-market-data.py` aggregates Binance public klines, BaoStock/AkShare (A-shares), AkShare/Tencent (HK), and Nasdaq/AkShare/Alpha Vantage (US); `scripts/convert-stocks-xlsx.mjs` updates `public/data/*.csv` and `src/data/stock-index.json`; `scripts/csv2js.mjs` (`pnpm run generate:data`) compiles datasets into `src/data/generated/` so production builds never depend on runtime `/data/*.csv` fetches.
+2. **A-Share Research Gate Report**:
+   `pnpm run generate:recommended-pool` executes deterministic screening and short-hold replay, builds `src/data/recommended-pool-latest.json` with a cryptographic `evidenceDigest`, and renders the static report at `public/recommended-pool/index.html`. External LLM Agent commentary is accepted strictly via `src/data/recommended-pool-agent-review.json` matching the active `evidenceDigest`.
+3. **Static Deployment (`dist/`)**:
+   Configured declaratively via [amplify.yml](./amplify.yml): installs `pnpm@11.1.2`, runs `pnpm install --frozen-lockfile`, executes `pnpm run build`, and publishes `dist/` directly as static assets.
 
-If you distribute this project, distribute modified versions, build derivative works, or provide a modified version over a network, you must comply with the AGPL source-sharing obligations. For closed-source products, closed-source SaaS, closed internal distribution, or scenarios where AGPL compliance is not possible, obtain separate written permission first.
+---
 
-This README summarizes the licensing posture for collaboration only. The `LICENSE` file is authoritative.
+## License & Risk Notice
 
-中文辅助：本项目不是宽松许可证项目；闭源集成、闭源 SaaS 或无法履行 AGPL 义务的使用场景需要单独授权。
-
-## Risk Notice
-
-Market Lab provides research, observation, and simulation outputs only. It is not investment advice, trading advice, or a promise of returns. Users must independently verify market data, formula outputs, research indicators, and candidate order plans.
-
-中文辅助：所有数据、公式和模拟挂单都只用于研究与观察，不构成投资建议。
+- **License:** Released under [`AGPL-3.0-or-later`](./LICENSE). Distributing modified versions or operating a modified network service triggers AGPL source-sharing obligations. Commercial closed-source or non-AGPL integrations require separate written licensing.
+- **Risk Notice:** Market Lab provides quantitative research, visualization, and pre-execution simulation only. It does not constitute investment advice, automated execution, or a guarantee of returns. Users are responsible for independently verifying market data, model assumptions, and risk limits.

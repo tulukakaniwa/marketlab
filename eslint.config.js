@@ -20,7 +20,6 @@ export default [
       'public/recommended-pool/**',
       'coverage/**',
       '.agents/**',
-      '.claude/**',
       '.venv/**',
       'scripts/_*.mjs',
     ],

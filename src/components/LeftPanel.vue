@@ -13,7 +13,6 @@ const props = defineProps({
   activeTab: { type: String, required: true },
   lab: { type: Object, required: true },
   theme: { type: String, default: 'dark' },
-  nativeCenterSettings: { type: Boolean, default: false },
 })
 
 const emit = defineEmits([
@@ -22,6 +21,7 @@ const emit = defineEmits([
   'set-profile',
   'set-auto-profile',
   'select-formula',
+  'set-perspective',
   'override-tdpy',
   'reset-tdpy',
   'set-theme',
@@ -101,10 +101,7 @@ const collapsedLabel = computed(() => TABS.find((t) => t.key === props.activeTab
           :portfolio-enabled="lab.featureFlags.portfolioResearch"
           :profile-list="lab.strategyProfileList"
           :input="lab.input"
-          :center-config="lab.centerConfig"
           :source-key="lab.sourceKey"
-          :native-center-settings="nativeCenterSettings"
-          @center-input-change="lab.setCenterInput"
           @patch-input="lab.patchInput"
           @set-profile="(id) => emit('set-profile', id)"
           @set-auto-profile="(v) => emit('set-auto-profile', v)"
@@ -121,6 +118,7 @@ const collapsedLabel = computed(() => TABS.find((t) => t.key === props.activeTab
           :source-label="lab.sourceLabel"
           :active-formula-id="lab.activeFormulaId"
           :active-formula="lab.activeFormula"
+          :formula-prds="lab.formulaPrds || []"
           :portfolio-enabled="lab.featureFlags.portfolioResearch"
           :hover-row="lab.hoverRow"
           :hover-prev-row="lab.hoverPrevRow"
@@ -128,6 +126,7 @@ const collapsedLabel = computed(() => TABS.find((t) => t.key === props.activeTab
           :is-hovering="lab.isHovering"
           :summary="lab.workbenchSummary"
           @select-formula="(id) => emit('select-formula', id)"
+          @set-perspective="(formulaId, perspectiveId) => emit('set-perspective', formulaId, perspectiveId)"
         />
         <SettingsDrawer
           v-else-if="activeTab === 'settings'"

@@ -1,6 +1,8 @@
 import { clamp, normalCdf, normalPdf } from './probability.js'
 import { frictionAdjustedCurvatureBleed, impulseRebalanceBuffer } from './frontierMicrostructure.js'
 import { resolveAnnualBarsBasis } from '../market-data/tdpy.js'
+import { computeExactConvexityBleed, concentratedLpCurvature, concentratedLpValue } from './exactConvexityBleed.js'
+import { invertExponentialDeltaBand } from './exponentialDeltaBands.js'
 
 export function resolveAnnualBars({ barsPerYear, tradingDaysPerYear } = {}) {
   return resolveAnnualBarsBasis({ barsPerYear, tradingDaysPerYear }).barsPerYear
@@ -15,22 +17,16 @@ export function resolveAnnualBars({ barsPerYear, tradingDaysPerYear } = {}) {
  * Outside (K/r, K*r), V(P) is linear (slope 1 below, slope 0 above), so V''(P) = 0.
  */
 export function getDeltaBandCurvature({ price, cost, ratio }) {
-  if (![price, cost, ratio].every(Number.isFinite)) return null
-  if (price <= 0 || cost <= 0 || ratio <= 1) return null
-  const low = cost / ratio
-  const high = cost * ratio
-  const eps = Math.max(price, 1) * 1e-12
-  if (price < low - eps || price > high + eps) return 0
-  return -Math.sqrt(cost * ratio) / (2 * (ratio - 1) * Math.pow(price, 1.5))
+  return concentratedLpCurvature(price, cost, ratio)
 }
 
 /**
- * Single-bar negative convexity bleed rate from concentrated-liquidity / GetDelta curvature:
- *   bleedPerBar = 0.5 * |V''(P)| * P^2 * sigma_bar^2
- *   bleedRatePerBar = bleedPerBar / P
+ * Single-bar negative convexity bleed rate from concentrated-liquidity / GetDelta curvature,
+ * upgraded with exact Bregman finite-difference jump-diffusion accounting.
  */
 export function getDeltaBandCurvatureBleed({
   price,
+  nextPrice = null,
   cost,
   ratio,
   barVol = null,
@@ -38,12 +34,16 @@ export function getDeltaBandCurvatureBleed({
   barsPerYear = null,
   tradingDaysPerYear = null,
   arbFriction = 0,
+  feeRate = null,
+  sigmaJumpBar = 0,
   rebalanceCost = 0,
   referenceValue = null,
 } = {}) {
   const curvature = getDeltaBandCurvature({ price, cost, ratio })
   if (curvature === null) return null
   if (!Number.isFinite(arbFriction) || arbFriction < 0) return null
+  if (feeRate !== null && feeRate !== undefined && (!Number.isFinite(feeRate) || feeRate < 0)) return null
+  if (!Number.isFinite(sigmaJumpBar) || sigmaJumpBar < 0) return null
   if (!Number.isFinite(rebalanceCost) || rebalanceCost < 0) return null
   if (
     referenceValue !== null &&
@@ -68,6 +68,7 @@ export function getDeltaBandCurvatureBleed({
     return null
   }
 
+  const resolvedFeeRate = feeRate !== null && feeRate !== undefined ? feeRate : arbFriction
   const absCurvature = Math.abs(curvature)
   const dollarConvexity = curvature * price * price
   const bleedPerBar = 0.5 * absCurvature * price * price * sigmaBar * sigmaBar
@@ -75,9 +76,18 @@ export function getDeltaBandCurvatureBleed({
   const friction = frictionAdjustedCurvatureBleed({
     curvatureBleed: bleedPerBar,
     sigmaBar,
-    arbFriction,
+    arbFriction: resolvedFeeRate,
   })
-  const rawBandValue = (2 * Math.sqrt(price * cost * ratio) - price - cost) / (ratio - 1)
+  const exactBleed = computeExactConvexityBleed({
+    price,
+    nextPrice,
+    sigmaDiffBar: sigmaBar,
+    sigmaJumpBar,
+    feeRate: resolvedFeeRate,
+    C: cost,
+    r: ratio,
+  })
+  const rawBandValue = concentratedLpValue(price, cost, ratio)
   const resolvedRef =
     referenceValue !== null && referenceValue !== undefined
       ? referenceValue
@@ -90,7 +100,7 @@ export function getDeltaBandCurvatureBleed({
     referenceValue: resolvedRef,
     rebalanceCost,
   })
-  const effectiveBleedPerBar = friction ? friction.effectiveBleed : bleedPerBar
+  const effectiveBleedPerBar = exactBleed ? exactBleed.totalBleed : (friction?.effectiveBleed ?? bleedPerBar)
 
   return {
     status: 'ok',
@@ -105,11 +115,17 @@ export function getDeltaBandCurvatureBleed({
     barVolSource,
     bleedPerBar,
     bleedRatePerBar,
-    arbFriction,
+    arbFriction: resolvedFeeRate,
     deadzoneRatio: friction?.deadzoneRatio ?? 0,
-    bleedAttenuationFactor: friction?.attenuationFactor ?? 1,
+    bleedAttenuationFactor: exactBleed?.fukasawaDamping ?? friction?.attenuationFactor ?? 1,
     effectiveBleedPerBar,
     effectiveBleedRatePerBar: effectiveBleedPerBar / price,
+    totalBleed: exactBleed?.totalBleed ?? effectiveBleedPerBar,
+    diffusionBleed: exactBleed?.diffusionBleed ?? effectiveBleedPerBar,
+    jumpBleed: exactBleed?.jumpBleed ?? 0,
+    bregmanLoss: exactBleed?.bregmanLoss ?? 0,
+    jumpTriggered: exactBleed?.jumpTriggered ?? false,
+    exactBleed,
     gammaNorm: impulse?.gammaNorm ?? 0,
     hysteresisBuffer: impulse?.hysteresisBuffer ?? 0,
     claimClass: 'exact-identity',
@@ -119,23 +135,23 @@ export function getDeltaBandCurvatureBleed({
 
 /**
  * Exact inverse bijection of getDeltaBands:
- * Given an observed or target concentrated range [lowerPrice, upperPrice],
- * entryPrice in [lowerPrice, upperPrice], and horizon horizonBars/formulaHorizonSessions > 0,
- * recovers the unique (impliedVol, impliedDeltaSlope, impliedAnchor) such that
- * getDeltaBands({ entryPrice, horizonBars, iv: impliedVol, deltaSlope: impliedDeltaSlope, z, barsPerYear }).long
- * reproduces [lowerPrice, impliedAnchor, upperPrice] to machine precision.
+ * Defaults to singularity-free exponential law; isolates Padé strictly behind `mode === 'pade-legacy'`.
  */
-export function invertDeltaBand({
-  lowerPrice,
-  upperPrice,
-  entryPrice,
-  formulaHorizonSessions,
-  horizonBars,
-  z = 1,
-  barsPerYear,
-  tradingDaysPerYear,
-  realizedVol = null,
-} = {}) {
+export function invertDeltaBand(params = {}) {
+  if (params?.mode !== 'pade-legacy') {
+    return invertExponentialDeltaBand(params)
+  }
+  const {
+    lowerPrice,
+    upperPrice,
+    entryPrice,
+    formulaHorizonSessions,
+    horizonBars,
+    z = 1,
+    barsPerYear,
+    tradingDaysPerYear,
+    realizedVol = null,
+  } = params
   const resolvedHorizon = horizonBars !== undefined && horizonBars !== null ? horizonBars : formulaHorizonSessions
   const annualBars = resolveAnnualBars({ barsPerYear, tradingDaysPerYear })
   if (annualBars === null || ![lowerPrice, upperPrice, entryPrice, resolvedHorizon, z].every(Number.isFinite)) {
@@ -178,6 +194,7 @@ export function invertDeltaBand({
   const resolvedTdpy = Number.isFinite(tradingDaysPerYear) && tradingDaysPerYear > 0 ? tradingDaysPerYear : annualBars
 
   return {
+    mode: 'pade-legacy',
     status: 'ok',
     lowerPrice,
     upperPrice,

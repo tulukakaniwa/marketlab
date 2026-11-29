@@ -8,14 +8,13 @@ import {
 import { formulaStages } from '../formulas/registry.js'
 
 describe('formula availability query', () => {
-  it('对 22 个注册阶段都返回当前可用性，不把研究层提升为可执行', () => {
+  it('对 20 个注册阶段都返回当前可用性，不把研究层提升为可执行', () => {
     const map = buildFormulaAvailabilityMap(completeContext())
 
     expect(Object.keys(map)).toEqual(formulaStages.map((stage) => stage.id))
     expect(map.path.state).toBe('viewable')
     expect(map['option-greeks'].state).toBe('research-only')
     expect(map.funding.state).toBe('proxy-only')
-    expect(map['amm-geometry'].state).toBe('protocol-unverified')
     expect(map['net-lp-efficiency'].state).toBe('missing-input')
     expect(Object.values(map).every((item) => item.executionAuthority === 'none')).toBe(true)
   })
@@ -244,7 +243,6 @@ function completeContext() {
       asian: { price: 3 },
       bachelier: { price: 3.2 },
       lpV3: { value: 20 },
-      liquidityFingerprint: { prices: [{ price: 90, density: 1 }] },
       efficiency: { efficiency: 2.1 },
       funding: { basisFraction: 0.001, cumulativeFundingProxy: 0.002 },
       portfolioResearch: { pnl: { scenarioTotal: 2 }, missingInputs: [] },

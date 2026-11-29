@@ -40,14 +40,19 @@ export async function resolvePlaywright() {
   throw new Error(`Unable to resolve Playwright module. Tried:\n${errors.join('\n')}`)
 }
 
-export async function launchHeadlessChrome() {
+export async function launchHeadlessChrome({ angle = process.env.E2E_WEBGL_ANGLE || 'swiftshader' } = {}) {
   const pw = await resolvePlaywright()
+  const webglArgs =
+    process.env.E2E_WEBGL === 'off'
+      ? ['--no-sandbox', '--disable-gpu']
+      : ['--no-sandbox', '--enable-webgl', '--use-gl=angle', `--use-angle=${angle}`, '--ignore-gpu-blocklist']
   const launchOptions = {
     headless: true,
-    args: ['--no-sandbox', '--disable-gpu'],
+    args: webglArgs,
   }
-  if (existsSync(CHROME_BINARY_PATH)) {
-    launchOptions.executablePath = CHROME_BINARY_PATH
+  const binary = process.env.CHROME_PATH || (existsSync(CHROME_BINARY_PATH) ? CHROME_BINARY_PATH : null)
+  if (binary) {
+    launchOptions.executablePath = binary
   }
   return pw.chromium.launch(launchOptions)
 }

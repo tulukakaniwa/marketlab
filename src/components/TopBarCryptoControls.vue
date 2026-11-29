@@ -89,6 +89,7 @@ function formatFunding(rate) {
         type="text"
         placeholder="输入 USDT 交易对"
         aria-label="自定义 USDT 交易对"
+        @keydown.enter.prevent="submitPair"
       />
       <button type="submit" class="tb-pair-go" :disabled="loading">切换</button>
     </form>

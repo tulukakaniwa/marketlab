@@ -5,15 +5,12 @@ import {
 } from '../domain/formula-research/formulaAvailability.js'
 import { formulaStages } from '../domain/formulas/registry.js'
 import {
-  ammCurve,
   asianOption,
   bachelierOption,
   capitalEfficiencyFrontier,
   ckCapitalEfficiencyReference,
   deviationScore,
-  liquidityFingerprint,
   lpResearchAttribution,
-  numoenSnapshot,
   riskSurface,
   sampleCapitalEfficiencyCurve,
 } from '../domain/formulas/core.js'
@@ -67,7 +64,7 @@ export function useFormulaChartModel(props) {
     const first = r[0]; const last = r.at(-1)
     const totalReturn = last.close / first.close - 1
     const logReturn = Math.log(last.close / first.close)
-    const annualVol = props.market?.annualVol ?? 0
+    const annualVol = props.market?.yangZhangAnnualVol ?? props.market?.annualVol ?? 0
     return { count: r.length, firstDate: first.date, lastDate: last.date, firstClose: first.close, lastClose: last.close, totalReturn, logReturn, annualVol }
   })
 
@@ -79,7 +76,7 @@ export function useFormulaChartModel(props) {
   const volData = computed(() => {
     const m = props.market; const g = props.graph
     if (!m) return null
-    return { annualVol: m.annualVol, atr: m.atrPercent, momentumFast: m.momentumFast, momentumSlow: m.momentumSlow, windowSpec: m.windowSpec, iv: g.inputs?.iv, ivSource: researchInputs.value.volatilitySource ?? g.inputs?.ivSource ?? 'scenario-unspecified' }
+    return { annualVol: m.yangZhangAnnualVol ?? m.annualVol, atr: m.atrPercent, momentumFast: m.momentumFast, momentumSlow: m.momentumSlow, windowSpec: m.windowSpec, iv: g.inputs?.iv, ivSource: researchInputs.value.volatilitySource ?? g.inputs?.ivSource ?? 'scenario-unspecified' }
   })
 
   const bandData = computed(() => {
@@ -234,7 +231,7 @@ export function useFormulaChartModel(props) {
     if (props.graph.asian) return props.graph.asian
     const m = props.market; const g = props.graph
     const ep = m?.markPrice || g.inputs?.entryPrice
-    const iv = m?.annualVol || g.inputs?.iv
+    const iv = m?.yangZhangAnnualVol ?? m?.annualVol ?? g.inputs?.iv
     const tenor = researchInputs.value.optionTenorSessions
     if (!ep || !iv || !Number.isFinite(tenor)) return null
     return asianOption({ entryPrice: ep, strikePrice: ep * 1.05, timeToExpirySessions: tenor, iv, riskFreeRate: 0.04, type: 'put', tradingDaysPerYear: g.inputs?.tradingDaysPerYear })
@@ -243,43 +240,15 @@ export function useFormulaChartModel(props) {
     if (props.graph.bachelier) return props.graph.bachelier
     const m = props.market; const g = props.graph
     const ep = m?.markPrice || g.inputs?.entryPrice
-    const iv = m?.annualVol || g.inputs?.iv
+    const iv = m?.yangZhangAnnualVol ?? m?.annualVol ?? g.inputs?.iv
     const tenor = researchInputs.value.optionTenorSessions
     if (!ep || !iv || !Number.isFinite(tenor)) return null
     return bachelierOption({ entryPrice: ep, strikePrice: ep * 1.05, timeToExpirySessions: tenor, normalVol: iv * ep, riskFreeRate: 0.04, type: 'put', tradingDaysPerYear: g.inputs?.tradingDaysPerYear })
   })
 
-  const ammData = computed(() => {
-    const mp = props.market?.markPrice || props.graph.inputs?.entryPrice
-    if (!mp) return null
-    return {
-      curve: ammCurve({ price: mp, invariant: mp, n: 50 }),
-      numoen: props.graph.numoen ?? numoenSnapshot(),
-    }
-  })
-
-  const fingerprintData = computed(() => {
-    if (props.graph.liquidityFingerprint) return props.graph.liquidityFingerprint
-    const mp = props.market?.markPrice || props.graph.inputs?.entryPrice
-    if (!mp) return null
-    return liquidityFingerprint({
-      entryPrice: props.market?.costAnchor || mp,
-      priceGrid: 60, distribution: 'log-laplace',
-      lambda: 2,
-      kappa: 1,
-      segmentCount: 12,
-      activePrice: mp,
-      costAnchor: props.market?.costAnchor,
-      targetRange: { lower: props.market?.costLow, upper: props.market?.costHigh },
-      orderLevels: props.graph.plan?.primaryOrders,
-      volatility: props.market?.annualVol || props.graph.inputs?.iv,
-      tradingDaysPerYear: props.graph.inputs?.tradingDaysPerYear ?? props.market?.tradingDaysPerYear,
-    })
-  })
-
   const devScoreData = computed(() => {
     const m = props.market; const g = props.graph
-    return deviationScore({ costDistance: m?.costDistance, annualVol: m?.annualVol, formulaHorizonSessions: g.inputs?.formulaHorizonSessions, tradingDaysPerYear: g.inputs?.tradingDaysPerYear })
+    return deviationScore({ costDistance: m?.costDistance, annualVol: m?.yangZhangAnnualVol ?? m?.annualVol, formulaHorizonSessions: g.inputs?.formulaHorizonSessions, tradingDaysPerYear: g.inputs?.tradingDaysPerYear })
   })
   const normalCurve = computed(() => buildNormalCurve(geometry))
   const zMarker = computed(() => buildZMarker(devScoreData.value, geometry))
@@ -288,7 +257,7 @@ export function useFormulaChartModel(props) {
     const g = props.graph; const m = props.market; const b = g.deltaBands
     const ep = m?.markPrice || g.inputs?.entryPrice
     const tenor = researchInputs.value.optionTenorSessions
-    const iv = m?.annualVol || g.inputs?.iv
+    const iv = m?.yangZhangAnnualVol ?? m?.annualVol ?? g.inputs?.iv
     if (!ep || !iv || !Number.isFinite(tenor) || !b?.long) return null
     return riskSurface({ entryPrice: ep, strikePrice: ep, timeToExpirySessions: tenor, iv, bandLow: b.long.low, bandHigh: b.long.high, tradingDaysPerYear: g.inputs?.tradingDaysPerYear })
   })
@@ -375,7 +344,7 @@ export function useFormulaChartModel(props) {
     stage, availability, orderReview, activeIndex, fmt, f4, pctFmt, pathData, costData, volData, bandData,
     greeksData, lpData, syH, lpV3Curve, lpV3Marker, lpRealMarker, lpV3Bounds, ceData,
     ceCurve, ceDot, ceFrontierDot, fundData, portData, waterfallBars, portfolioCurves, asianData,
-    bachelierData, bachelierCarryData, deltaInversionData, dynamicCkData, ammData, fingerprintData, devScoreData,
+    bachelierData, bachelierCarryData, deltaInversionData, dynamicCkData, devScoreData,
     normalCurve, zMarker, riskSurfaceData, lpPoolData, netLpData, netCarryData, netCarryDisplay, guide, mrData,
     dynamicHoldingData, decayCurve, hlMarker, gpData, gammaCurve, gpMarker, vcData, stateRecurrenceData,
     recurrenceChart, orderData, W, H, PL, PR, PT, PB, pw, ph, sx, sy,

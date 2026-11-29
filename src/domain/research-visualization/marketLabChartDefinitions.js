@@ -1,5 +1,4 @@
 import { getMarketLabSeriesStyle } from './marketLabSeriesStyles.js'
-import { CENTER_SERIES_CATALOG } from './marketLabCenterSeries.js'
 
 export const MARKET_LAB_CHART_INDICATOR_GROUPS = Object.freeze([
   group('price', '价格层', 'main', 'priceBands'),
@@ -7,26 +6,10 @@ export const MARKET_LAB_CHART_INDICATOR_GROUPS = Object.freeze([
   group('lp', 'LP 情景 / 链上', 'lp', 'lpPane'),
   group('carry', 'Funding / Carry', 'carry', 'carryPane'),
   group('equity', '回放权益', 'equity', 'equityPane'),
-  group('kdj', 'Lab KDJ', 'kdj', 'kdjPane'),
-  group('rsi', 'Lab RSI', 'rsi', 'rsiPane'),
 ])
 
 export const DEFINITIONS = Object.freeze([
-  pathIndicator(
-    'causalEquilibrium',
-    '价格滤波参考',
-    'price',
-    'price',
-    '#a855f7',
-    'main',
-    'price.causalEquilibrium',
-    'equilibriumPrice',
-    {
-      source: 'causalPath',
-      controls: ['causalEquilibrium'],
-    },
-  ),
-  pathIndicator('cost', '成本锚', 'price', 'price', '#0e7558', 'main', 'price.costBand', 'costAnchor', {
+  pathIndicator('cost', '成本锚 N_eff', 'price', 'price', '#0e7558', 'main', 'price.costBand', 'costAnchor', {
     fallback: ['costPath', 'anchor'],
     controls: ['priceBands', 'costBand'],
   }),
@@ -40,7 +23,7 @@ export const DEFINITIONS = Object.freeze([
   }),
   pathIndicator(
     'deltaUpper',
-    '动态周期 GetDelta 上沿',
+    '指数 GetDelta 多头上沿',
     'price',
     'price',
     '#9a4f00',
@@ -53,13 +36,39 @@ export const DEFINITIONS = Object.freeze([
   ),
   pathIndicator(
     'deltaLower',
-    '动态周期 GetDelta 下沿',
+    '指数 GetDelta 多头下沿',
     'price',
     'price',
     '#1f5fbf',
     'main',
     'price.deltaBand',
     'deltaLower',
+    {
+      controls: ['priceBands', 'volBand'],
+    },
+  ),
+  pathIndicator(
+    'deltaShortUpper',
+    '指数 GetDelta 空头上沿',
+    'price',
+    'price',
+    '#b3261e',
+    'main',
+    'price.deltaBand',
+    'deltaShortUpper',
+    {
+      controls: ['priceBands', 'volBand'],
+    },
+  ),
+  pathIndicator(
+    'deltaShortLower',
+    '指数 GetDelta 空头下沿',
+    'price',
+    'price',
+    '#c2410c',
+    'main',
+    'price.deltaBand',
+    'deltaShortLower',
     {
       controls: ['priceBands', 'volBand'],
     },
@@ -219,19 +228,9 @@ export const DEFINITIONS = Object.freeze([
       state: 'ready',
     },
   ),
-  derivedIndicator('kdjK', 'Lab KDJ K/D 均', 'num', 'kdj', '#cc8400', 'kdj', 'paneOn.kdj', 'computedKDJ', 'meanKD', {
-    controls: ['kdjPane'],
-  }),
-  derivedIndicator('kdjJ', 'Lab KDJ J', 'num', 'kdj', '#4e4e4e', 'kdj', 'paneOn.kdj', 'computedKDJ', 'j', {
-    controls: ['kdjPane'],
-  }),
-  derivedIndicator('rsi', 'Lab RSI', 'num', 'rsi', '#2e2e2e', 'rsi', 'paneOn.rsi', 'computedRSI', 'custom', {
-    controls: ['rsiPane'],
-  }),
 ])
 
 export const MARKET_LAB_CHART_INDICATOR_CATALOG = Object.freeze([
-  ...CENTER_SERIES_CATALOG,
   ...DEFINITIONS.map((definition) => Object.freeze(publicMeta(definition, definition.sources[0]))),
 ])
 
@@ -274,8 +273,18 @@ function constantIndicator(id, label, unit, groupId, color, pane, gate, source, 
 }
 
 function derivedIndicator(id, label, unit, groupId, color, pane, gate, source, field, options = {}) {
-  const kind = id === 'equity' ? 'equity' : id === 'kdjK' ? 'kdj-mean' : id === 'kdjJ' ? 'kdj-j' : 'rsi'
-  return definition({ id, label, unit, groupId, color, pane, gate, sources: [{ source, field }], ...options, kind })
+  return definition({
+    id,
+    label,
+    unit,
+    groupId,
+    color,
+    pane,
+    gate,
+    sources: [{ source, field }],
+    ...options,
+    kind: 'equity',
+  })
 }
 
 function definition({

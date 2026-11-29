@@ -253,8 +253,8 @@ describe('buildDecisionGraph', () => {
       costDistance: 0.1,
       annualVol: 0.4,
       atrPercent: 0.02,
-      momentumFast: 0,
-      momentumSlow: 0,
+      momentumFast: -0.03,
+      momentumSlow: -0.01,
       costSlopeRecent: 0,
     }
     const g = buildDecisionGraph({
@@ -278,8 +278,8 @@ describe('buildDecisionGraph', () => {
       costDistance: 0.1,
       annualVol: 0.4,
       atrPercent: 0.02,
-      momentumFast: 0,
-      momentumSlow: 0,
+      momentumFast: -0.03,
+      momentumSlow: -0.01,
       costSlopeRecent: 0,
     }
     const g = buildDecisionGraph({
@@ -325,8 +325,8 @@ describe('buildDecisionGraph', () => {
       costDistance: 0.1,
       annualVol: 0.4,
       atrPercent: 0.02,
-      momentumFast: 0,
-      momentumSlow: 0,
+      momentumFast: -0.03,
+      momentumSlow: -0.01,
       costSlopeRecent: 0,
     }
     const g = buildDecisionGraph({

@@ -1,9 +1,10 @@
-# Causal Core Model
+# Causal Core Model (Archived v1 Historical Note)
 
-The workbench exposes a separate `graph.causalModel` query. Its pure domain owner
-is `src/domain/market-model/`; `useCausalModel` schedules the query and the
-legacy price-filter disclosure presents its results. It has no order execution authority.
-Independent statistical, cost, clearing and dividend formulas now live in
+> **Historical Archive**: The legacy pseudo-Kalman causal state filter (`causalStateAssumptions.js`, `causalStateFilter.js`, `causalStatePath.js`, and `useCausalModel`) was removed in v2.0 in favor of orthogonal log-deviation decomposition (`src/domain/formulas/orthogonalMeanReversion.js`) and the unified tridiagonal Ornstein–Uhlenbeck absorbing-barrier solver (`src/domain/formulas/ouBarrierPassage.js`), alongside the finite-volume `firstPassage.js` Markov fallback.
+
+The workbench previously exposed a separate `graph.causalModel` query under
+`src/domain/market-model/`, superseded by v2 first-principles operators.
+Independent statistical, cost, clearing and dividend formulas live in
 [`market-center-formulas.md`](./market-center-formulas.md).
 
 ## Information boundary
@@ -46,8 +47,7 @@ dispersion between their means; `innovationAnnualized` preserves the base EWMA
 quantity. This implementation is an adaptive Gaussian regime ensemble, not a
 joint Bayesian switching filter, fitted GARCH, or Student-t model.
 
-Fixed priors and numerical floors are listed in `causalStateAssumptions.js` and
-copied to `state.modelAssumptions`. No-future-input does not mean parameter-free.
+Fixed priors and numerical floors were historically copied to `state.modelAssumptions`. No-future-input does not mean parameter-free.
 The initial volatility, persistence priors, learning rates, shock variance ratio,
 and minimum contiguous sample count are declared modeling choices, not market
 facts. `ready` indicates input readiness, not statistical certainty.

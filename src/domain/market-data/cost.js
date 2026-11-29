@@ -1,7 +1,8 @@
 // 成本与市场态计算：每个历史点的窗口只由当时可见前缀自适应推导，
 // 不使用模块级可变状态，确保不同样本/不同入口调用之间不会互相污染。
 
-import { buildMarketModelContext, DELTA_ANCHOR_SOURCES, MARKET_MODEL_VERSION } from './modelVersion.js'
+import { buildInvariantMarketStatePath } from './invariantMarketState.js'
+import { buildMarketModelContext, DELTA_ANCHOR_SOURCES, LEGACY_MARKET_MODEL_VERSION } from './modelVersion.js'
 import { resolveAnnualBarsBasis } from './tdpy.js'
 
 const PREFIX_CAUSAL_PATH = Symbol('market-lab-prefix-causal-state-path')
@@ -20,15 +21,52 @@ export function deriveWindows(n, override = {}) {
   return { cost, recent, vol }
 }
 
-export function buildMarketState(rows, tradingDaysPerYearOrOptions) {
+function hasExplicitWindowOverride(windowsOrOptions) {
+  return Boolean(
+    windowsOrOptions &&
+    typeof windowsOrOptions === 'object' &&
+    (windowsOrOptions.cost !== undefined ||
+      windowsOrOptions.recent !== undefined ||
+      windowsOrOptions.vol !== undefined),
+  )
+}
+
+function resolveRequestedMode(tradingDaysPerYearOrOptions, windowsOrOptions) {
+  const fromFirst =
+    tradingDaysPerYearOrOptions && typeof tradingDaysPerYearOrOptions === 'object'
+      ? tradingDaysPerYearOrOptions.mode
+      : null
+  const fromSecond = windowsOrOptions && typeof windowsOrOptions === 'object' ? windowsOrOptions.mode : null
+  return fromFirst ?? fromSecond ?? 'turnover-ewma-invariant'
+}
+
+function attachPrefixCausalFingerprint(path) {
+  Object.defineProperty(path, PREFIX_CAUSAL_PATH, {
+    value: statePathFingerprint(path),
+    enumerable: false,
+    configurable: false,
+    writable: false,
+  })
+  return path
+}
+
+export function buildMarketState(rows, tradingDaysPerYearOrOptions, windowsOrOptions = null) {
   const { barsPerYear } = resolveAnnualBarsBasis(tradingDaysPerYearOrOptions)
   if (!Array.isArray(rows) || rows.length < 2 || !Number.isFinite(barsPerYear) || barsPerYear <= 0) return null
-  return buildMarketStatePath(rows, tradingDaysPerYearOrOptions).at(-1)
+  return buildMarketStatePath(rows, tradingDaysPerYearOrOptions, windowsOrOptions).at(-1)
 }
 
 export function buildMarketStatePath(rows, tradingDaysPerYearOrOptions, windows = null) {
   const { barsPerYear: annualBars } = resolveAnnualBarsBasis(tradingDaysPerYearOrOptions)
   if (!Array.isArray(rows) || rows.length < 2 || !Number.isFinite(annualBars) || annualBars <= 0) return []
+
+  const explicitWindows = hasExplicitWindowOverride(windows) ? windows : null
+  const mode = resolveRequestedMode(tradingDaysPerYearOrOptions, windows)
+  if (mode !== 'adaptive-prefix' && !explicitWindows) {
+    const invariantPath = buildInvariantMarketStatePath(rows, tradingDaysPerYearOrOptions, windows)
+    return attachPrefixCausalFingerprint(invariantPath)
+  }
+
   const returns = rows.map((row, index) => (index > 0 ? Math.log(row.close / rows[index - 1].close) : 0))
   const trueRanges = rows.map((row, index) => {
     if (index === 0) return 0
@@ -40,10 +78,10 @@ export function buildMarketStatePath(rows, tradingDaysPerYearOrOptions, windows 
   let peakDrawdown = 0
 
   const path = rows.map((last, index) => {
-    const w = windows ?? deriveWindows(index + 1)
+    const w = explicitWindows ?? deriveWindows(index + 1)
     const windowSpec = {
       ...w,
-      mode: windows ? 'explicit-scenario' : 'adaptive-prefix',
+      mode: explicitWindows ? 'explicit-scenario' : 'adaptive-prefix',
       visiblePrefixRows: index + 1,
       futureRowsUsed: false,
     }
@@ -59,7 +97,7 @@ export function buildMarketStatePath(rows, tradingDaysPerYearOrOptions, windows 
     const momentumSlow = momentumAt(rows, index, w.cost)
     const costSlopeRecent = previousCost.anchor > 0 ? (cost.anchor - previousCost.anchor) / previousCost.anchor : 0
     return {
-      modelVersion: MARKET_MODEL_VERSION,
+      modelVersion: LEGACY_MARKET_MODEL_VERSION,
       modelContext: buildMarketModelContext({
         windowSpec,
         deltaAnchorSource: DELTA_ANCHOR_SOURCES.adaptiveCostAnchor,
@@ -93,13 +131,7 @@ export function buildMarketStatePath(rows, tradingDaysPerYearOrOptions, windows 
       range: `${first.date} ~ ${last.date}`,
     }
   })
-  Object.defineProperty(path, PREFIX_CAUSAL_PATH, {
-    value: statePathFingerprint(path),
-    enumerable: false,
-    configurable: false,
-    writable: false,
-  })
-  return path
+  return attachPrefixCausalFingerprint(path)
 }
 
 export function isPrefixCausalMarketStatePath(states, rows) {
@@ -156,18 +188,34 @@ function momentumAt(rows, index, window) {
 
 export function buildCostPath(rows, windows = null, tradingDaysPerYearOrOptions = null) {
   if (!Array.isArray(rows) || rows.length === 0) return []
+  const explicitWindows = hasExplicitWindowOverride(windows) ? windows : null
+  const mode = resolveRequestedMode(tradingDaysPerYearOrOptions, windows)
+  if (mode !== 'adaptive-prefix' && !explicitWindows) {
+    return buildInvariantMarketStatePath(rows, tradingDaysPerYearOrOptions, windows).map((point) => ({
+      modelVersion: point.modelVersion,
+      modelContext: point.modelContext,
+      date: point.date,
+      close: point.close,
+      anchor: point.costAnchor,
+      lower: point.costLow,
+      upper: point.costHigh,
+      nEff: point.nEff,
+      yangZhangAnnualVol: point.yangZhangAnnualVol,
+      windowSpec: point.windowSpec,
+    }))
+  }
   const { barsPerYear: annualBars } = resolveAnnualBarsBasis(tradingDaysPerYearOrOptions)
   return rows.map((row, index) => {
-    const w = windows ?? deriveWindows(index + 1)
+    const w = explicitWindows ?? deriveWindows(index + 1)
     const cost = rollingCost(rows, index, w)
     const windowSpec = {
       ...w,
-      mode: windows ? 'explicit-scenario' : 'adaptive-prefix',
+      mode: explicitWindows ? 'explicit-scenario' : 'adaptive-prefix',
       visiblePrefixRows: index + 1,
       futureRowsUsed: false,
     }
     return {
-      modelVersion: MARKET_MODEL_VERSION,
+      modelVersion: LEGACY_MARKET_MODEL_VERSION,
       modelContext: buildMarketModelContext({
         windowSpec,
         deltaAnchorSource: DELTA_ANCHOR_SOURCES.adaptiveCostAnchor,

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import {
   FEE_BARRIER_MULTIPLIER,
   MAKER_FEE_DISCOUNT_FACTOR,
-  MAKER_LADDER_WEIGHTS,
   MIN_REWARD_RISK_RATIO,
   clampStopPrice,
   computeConstantRiskWeight,
@@ -114,7 +113,7 @@ describe('R3.3 fee barrier, sqrt(P) Maker ladder & constant risk sizing', () => 
     expect(wHighVol).toBeCloseTo(0.5, 12)
   })
 
-  it('evaluates sqrt(P) [0.25, 0.35, 0.40] Maker ladder with solveFirstPassage and blocks failing R/R in resolveMakerLadderEntry', () => {
+  it('evaluates sqrt(P) conditional Maker ladder with OU barrier passage and blocks failing R/R in resolveMakerLadderEntry', () => {
     const evalResult = evaluateSqrtMakerLadder({
       signalClose: 100,
       floorPrice: 94,
@@ -129,7 +128,9 @@ describe('R3.3 fee barrier, sqrt(P) Maker ladder & constant risk sizing', () => 
     })
 
     expect(evalResult.status).toBe('ready')
-    expect(evalResult.rungs.map((r) => r.weight)).toEqual([...MAKER_LADDER_WEIGHTS])
+    expect(evalResult.rungs).toHaveLength(3)
+    expect(evalResult.rungs.every((r) => r.weight >= 0 && r.weight <= 1)).toBe(true)
+    expect(evalResult.rungs.reduce((s, r) => s + r.weight, 0)).toBeCloseTo(1, 12)
     expect(evalResult.makerFeeRate).toBeCloseTo(0.001 * MAKER_FEE_DISCOUNT_FACTOR, 12)
     expect(evalResult.passed).toBe(true)
     for (const rung of evalResult.rungs) {
@@ -202,7 +203,10 @@ describe('R3.3 fee barrier, sqrt(P) Maker ladder & constant risk sizing', () => 
 
     expect(diag.orders[1].geometricPrice).toBeCloseTo(Math.sqrt(9200), 12)
     expect(diag.orders[1].sqrtPrice).toBeCloseTo(Math.pow(0.5 * Math.sqrt(100) + 0.5 * Math.sqrt(92), 2), 12)
-    expect(diag.orders.map((o) => o.makerWeight)).toEqual([...MAKER_LADDER_WEIGHTS])
+    const diagWeights = diag.orders.map((o) => o.makerWeight)
+    expect(diagWeights.every((w) => w >= 0 && w <= 1)).toBe(true)
+    expect(diagWeights.reduce((s, w) => s + w, 0)).toBeCloseTo(1, 12)
+    expect(diagWeights[2]).toBeGreaterThan(diagWeights[0])
     expect(
       diag.orders[1].sqrtPassage.fillBeforeTargetProb +
         diag.orders[1].sqrtPassage.targetBeforeFillProb +
@@ -213,10 +217,10 @@ describe('R3.3 fee barrier, sqrt(P) Maker ladder & constant risk sizing', () => 
     expect(diag.sqrtLadderSummary.constantRiskWeight).toBeLessThanOrEqual(1)
   })
 
-  it('first-principles rewrite: interpolateSqrtRungs, OrderPlan sqrt(P) [0.25,0.35,0.40] ladder, explicit makerFeeRate, and directional stop clamps in orderPlanTiming', () => {
+  it('first-principles rewrite: interpolateSqrtRungs uniform prior, OrderPlan conditional sqrt(P) ladder, explicit makerFeeRate, and directional stop clamps', () => {
     const rungs = interpolateSqrtRungs({ startPrice: 100, endPrice: 81 })
     expect(rungs.map((r) => r.limitPrice)).toEqual([100, 90.25, 81])
-    expect(rungs.map((r) => r.weight)).toEqual([...MAKER_LADDER_WEIGHTS])
+    expect(rungs.map((r) => r.weight)).toEqual([1 / 3, 1 / 3, 1 / 3])
 
     // Explicit makerFeeRate and omitted feeRate must produce finite feeDrag (never NaN)
     const filledNoFeeArg = resolveMakerLadderEntry({
@@ -253,7 +257,7 @@ describe('R3.3 fee barrier, sqrt(P) Maker ladder & constant risk sizing', () => 
     })
     expect(filledExplicitMaker.feeDrag).toBeCloseTo(0.0002, 12)
 
-    // orderPlanExecution uses sqrt(P) [0.25, 0.35, 0.40] ladder
+    // orderPlanExecution uses path-conditioned OU sqrt(P) ladder
     const buyMarket = {
       rows: 120,
       markPrice: 90,
@@ -302,14 +306,13 @@ describe('R3.3 fee barrier, sqrt(P) Maker ladder & constant risk sizing', () => 
         },
       },
     })
-    expect(graph.plan.primaryOrders).toHaveLength(3)
+    expect(graph.plan.primaryOrders.length).toBeGreaterThanOrEqual(2)
     const p0 = graph.plan.primaryOrders[0].price
     const p1 = graph.plan.primaryOrders[1].price
-    const p2 = graph.plan.primaryOrders[2].price
-    expect(Math.sqrt(p0) - Math.sqrt(p1)).toBeCloseTo(Math.sqrt(p1) - Math.sqrt(p2), 12)
-    expect(graph.plan.primaryOrders[0].notional / graph.position.maxNotional).toBeCloseTo(0.25, 12)
-    expect(graph.plan.primaryOrders[1].notional / graph.position.maxNotional).toBeCloseTo(0.35, 12)
-    expect(graph.plan.primaryOrders[2].notional / graph.position.maxNotional).toBeCloseTo(0.4, 12)
+    expect(p0).toBeGreaterThan(p1)
+    const totalPlanned = graph.plan.primaryOrders.reduce((s, o) => s + o.notional, 0)
+    expect(totalPlanned).toBeCloseTo(graph.position.maxNotional, 6)
+    expect(graph.plan.primaryOrders.every((o) => o.notional > 0 && o.conditionalWinProb > 0)).toBe(true)
 
     // orderPlanTiming clamps wide long stop via Math.max (>= markPrice*(1-maxRiskDistance))
     // and wide short stop via Math.min (<= markPrice*(1+maxRiskDistance))
@@ -331,7 +334,7 @@ describe('R3.3 fee barrier, sqrt(P) Maker ladder & constant risk sizing', () => 
     expect(longTiming.side).toBe('buy')
     expect(longTiming.stop).toBeCloseTo(90 * 0.9, 12)
 
-    const sellMarket = { ...buyMarket, markPrice: 110, costDistance: 0.1, momentumFast: 0 }
+    const sellMarket = { ...buyMarket, markPrice: 110, costDistance: 0.1, momentumFast: -0.03 }
     const shortTiming = buildEntryTiming(
       sellMarket,
       { long: { low: 90, cost: 100, high: 120 }, short: { low: 90, cost: 100, high: 160 } },

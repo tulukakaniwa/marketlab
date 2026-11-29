@@ -42,7 +42,7 @@ function fmtPct(v, digits = 2) {
       </div>
       <div class="fs-kv-grid">
         <div class="fs-kv">
-          <span>GetDelta 区间</span>
+          <span>GetDelta 指数区间</span>
           <strong>{{ fmtNum(displayBandLow, 2) }} ~ {{ fmtNum(displayBandHigh, 2) }}</strong>
         </div>
         <div class="fs-kv">
@@ -54,8 +54,11 @@ function fmtPct(v, digits = 2) {
           <strong>{{ fmtCurv(displayCurvature) }}</strong>
         </div>
         <div class="fs-kv">
-          <span>波数 ω / 有效IV</span>
-          <strong>{{ fmtNum(baseline?.wave, 3) }} / {{ fmtPct(baseline?.annualVol, 1) }}</strong>
+          <span>波数 ω / σ_YZ</span>
+          <strong
+            >{{ fmtNum(baseline?.wave, 3) }} /
+            {{ fmtPct(baseline?.yangZhangAnnualVol ?? baseline?.annualVol, 1) }}</strong
+          >
         </div>
       </div>
     </section>
@@ -143,28 +146,25 @@ function fmtPct(v, digits = 2) {
 
     <section class="fs-card">
       <div class="fs-card-head">
-        <h3>前沿算子 & Woodbury O(M·k²) 分解</h3>
+        <h3>v2 算子 & 下尾 Woodbury 分解</h3>
         <span class="fs-badge">
           {{ woodbury?.status === 'ready' ? `M=${woodbury.assetCount} · k=${woodbury.rank}` : '单标的基线' }}
         </span>
       </div>
       <div class="fs-kv-grid">
         <div class="fs-kv">
-          <span>LVR_eff / 原始 LVR₀</span>
-          <strong>{{ fmtNum(baseline?.effectiveBleedPerBar, 4) }} / {{ fmtNum(baseline?.bleedPerBar, 4) }}</strong>
+          <span>ΔV_exact 跳跃流血 / 死区</span>
+          <strong>{{ fmtNum(baseline?.effectiveBleedPerBar, 4) }} / {{ fmtNum(baseline?.hysteresisBuffer, 3) }}</strong>
         </div>
         <div class="fs-kv">
-          <span>δ_hyst / 拥挤偏斜</span>
-          <strong>
-            {{ fmtNum(baseline?.hysteresisBuffer, 4) }} /
-            {{ fmtPct(surface3d?.sqrtLinearization?.skewFraction ?? 0, 1) }}
-          </strong>
+          <span>正交 κ_P / OU u(P)</span>
+          <strong>{{ fmtNum(baseline?.kappaPAdj, 3) }} / {{ fmtPct(baseline?.uTargetProb, 1) }}</strong>
         </div>
         <div class="fs-kv">
-          <span>因子方差 vs 特质残差</span>
-          <strong>
-            {{ fmtPct(woodbury?.factorVarianceShare, 1) }} / {{ fmtPct(woodbury?.idiosyncraticVarianceShare, 1) }}
-          </strong>
+          <span>尾部压力帧 / 降权标的</span>
+          <strong
+            >{{ woodbury?.crashFrameCount ?? 0 }} 帧 / {{ woodbury?.penaltyAppliedSymbols?.length ?? 0 }} 标的</strong
+          >
         </div>
         <div class="fs-kv">
           <span>有效分散度 (Woodbury)</span>

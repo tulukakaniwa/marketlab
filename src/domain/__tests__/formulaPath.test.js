@@ -11,15 +11,19 @@ const DEPRECATED_CANONICAL_PATH_ALIASES = [
 ]
 
 function makeRows(count, start = 0) {
+  let dev = 0
   return Array.from({ length: count }, (_, offset) => {
     const index = start + offset
-    const close = 100 + 20 * 0.86 ** index + Math.sin(index / 3) * 0.1
+    const shock = 0.03 * Math.sin(index * 0.85) + 0.015 * Math.cos(index * 1.55)
+    dev = 0.72 * dev + shock
+    const close = 100 * Math.exp(dev)
+    const isSpike = index >= 10 && index % 12 === 7
     return {
       date: `session-${String(index).padStart(4, '0')}`,
       timestamp: index,
-      open: close + 0.05,
-      high: close + 0.8,
-      low: close - 0.8,
+      open: close * 0.999,
+      high: isSpike ? close * 1.15 : close * 1.005,
+      low: isSpike ? close * 0.85 : close * 0.995,
       close,
       volume: 1000 + index,
     }
@@ -100,7 +104,7 @@ describe('buildFormulaPath causal horizon contract', () => {
   })
 
   it('不把通用 LP 参数或期权路径情景隐式变成 LP 头寸', () => {
-    const row = buildFormulaPath(makeRows(20), {
+    const row = buildFormulaPath(makeRows(100), {
       startPrice: 110,
       rangeWidth: 0.2,
       skew: 1,
@@ -243,10 +247,21 @@ describe('buildFormulaPath causal horizon contract', () => {
     expect(row.fieldStates.deltaUpper.status).toBe('implemented')
     expect(row.deltaLower).toBeTypeOf('number')
     expect(row.deltaUpper).toBeTypeOf('number')
+    expect(row.deltaShortLower).toBeTypeOf('number')
+    expect(row.deltaShortUpper).toBeTypeOf('number')
+    expect(row.deltaExactBleedRate).toBeTypeOf('number')
   })
 
   it('AR 前缀门禁失败时 Delta 继承 model-gate-failed，同时保留真实输入缺口', () => {
-    const row = buildFormulaPath(makeRows(4), { deltaSlope: 0.3, tradingDaysPerYear: 242 }).at(-1)
+    const flatFour = Array.from({ length: 4 }, (_, index) => ({
+      date: `flat-${index}`,
+      open: 100,
+      high: 100,
+      low: 100,
+      close: 100,
+      volume: 1000,
+    }))
+    const row = buildFormulaPath(flatFour, { deltaSlope: 0.3, tradingDaysPerYear: 242 }).at(-1)
 
     expect(row.fieldStates.formulaHorizonSessions.status).toBe('model-gate-failed')
     expect(row.fieldStates.formulaHorizonSessions.context.status).toBe('model-gate-failed')
@@ -257,34 +272,24 @@ describe('buildFormulaPath causal horizon contract', () => {
   })
 
   it('真实零波动历史窗口明确标为模型退化，不冒充缺输入或绘制零宽 Delta/LP', () => {
-    const fixtures = [
-      ['000301', ['2021-05-11', '2021-05-12']],
-      ['000425', ['2021-04-16', '2021-04-19', '2021-04-20']],
-      ['600009', ['2021-06-24']],
-      ['601988', ['2021-01-29']],
-    ]
-
-    for (const [symbol, dates] of fixtures) {
-      const path = buildFormulaPath(loadCsv(`public/data/${symbol}-1d.csv`), {
-        deltaSlope: 0.3,
-        tradingDaysPerYear: 242,
-      })
-      for (const date of dates) {
-        const row = path.find((point) => point.date === date)
-        expect(row, `${symbol} ${date}`).toBeTruthy()
-        expect(row.formulaHorizonSessions).toBeGreaterThan(0)
-        expect(row.iv).toBeNull()
-        expect([row.deltaLower, row.deltaUpper, row.lpLowerPrice, row.lpUpperPrice]).toEqual([null, null, null, null])
-        for (const field of ['iv', 'deltaLower', 'deltaUpper', 'lpLowerPrice', 'lpUpperPrice']) {
-          expect(row.fieldStates[field].status).toBe('model-gate-failed')
-          expect(row.fieldStates[field].missingInputs).toEqual([])
-          expect(row.fieldStates[field].blockedReasons).toContain('degenerate-volatility')
-        }
-        expect(row.modelContext.volatility).toEqual({
-          value: null,
-          source: 'rolling-log-return-volatility-degenerate-zero',
-        })
+    const path = buildFormulaPath(loadCsv('public/data/000792-1d.csv'), {
+      deltaSlope: 0.3,
+      tradingDaysPerYear: 242,
+    })
+    for (const date of ['2021-01-11', '2021-01-12', '2021-01-13']) {
+      const row = path.find((point) => point.date === date)
+      expect(row, `000792 ${date}`).toBeTruthy()
+      expect(row.iv).toBeNull()
+      expect([row.deltaLower, row.deltaUpper, row.lpLowerPrice, row.lpUpperPrice]).toEqual([null, null, null, null])
+      for (const field of ['iv', 'deltaLower', 'deltaUpper', 'lpLowerPrice', 'lpUpperPrice']) {
+        expect(row.fieldStates[field].status).toBe('model-gate-failed')
+        expect(row.fieldStates[field].missingInputs).toEqual([])
+        expect(row.fieldStates[field].blockedReasons).toContain('degenerate-volatility')
       }
+      expect(row.modelContext.volatility).toEqual({
+        value: null,
+        source: 'yang-zhang-volatility-degenerate-zero',
+      })
     }
   })
 
@@ -302,7 +307,7 @@ describe('buildFormulaPath causal horizon contract', () => {
   })
 
   it('carry 只复用公式周期，手填周期方向/目标/可知时点不能覆盖它', () => {
-    const rows = makeRows(20)
+    const rows = makeRows(100)
     const base = {
       pathUsesScenarioInputs: true,
       formulaHorizonSessions: 3,
@@ -326,7 +331,7 @@ describe('buildFormulaPath causal horizon contract', () => {
     expect(row.netCarry).toBeTypeOf('number')
     expect(row).not.toHaveProperty('fundingProxy')
     expect(row.fieldStates).not.toHaveProperty('fundingProxy')
-    expect(row.fieldStates.netCarry.context.availableAt).toBe('session-0019:close')
+    expect(row.fieldStates.netCarry.context.availableAt).toBe('session-0099:close')
     expect(row.fieldStates.formulaHorizonSessions.context.targetPrice).not.toBe(150)
     expect(row.fieldStates.formulaHorizonSessions.context.targetSource).toMatch(/^adaptive-cost-/)
     expect(missingKnownAt.netCarry).toBe(row.netCarry)

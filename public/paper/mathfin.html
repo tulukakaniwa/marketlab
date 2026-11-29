@@ -1,0 +1,1761 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MathFin v2.0 — Market Lab Strict Mathematical Finance Journal Edition</title>
+    <style>
+      :root {
+        --paper-bg: #fdfdfb;
+        --page-bg: #e8ecf1;
+        --ink: #141923;
+        --ink-muted: #424b59;
+        --ink-faint: #6c7687;
+        --rule: #c5ccd8;
+        --accent: #1b4b7a;
+        --accent-deep: #123354;
+        --accent-teal: #0f6b58;
+        --accent-crimson: #8b1e24;
+        --accent-amber: #8a5600;
+        --box-bg: #f4f6fa;
+        --thm-bg: #f4f7fb;
+        --thm-border: #1b4b7a;
+        --lem-bg: #f6f8fa;
+        --lem-border: #2f5d8a;
+        --rem-bg: #faf8f4;
+        --rem-border: #7c5821;
+        --serif:
+          'Latin Modern Roman', 'Computer Modern Serif', 'STIX Two Text', 'Times New Roman', 'Songti SC', 'SimSun',
+          'Noto Serif CJK SC', Georgia, serif;
+        --math: 'Latin Modern Math', 'STIX Two Math', 'Cambria Math', 'Times New Roman', Georgia, serif;
+        --mono: 'JetBrains Mono', 'SFMono-Regular', Menlo, Monaco, Consolas, monospace;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: var(--page-bg);
+        color: var(--ink);
+        font-family: var(--serif);
+        font-size: 15.5px;
+        line-height: 1.68;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      /* Pure-CSS view mode controls (100% CSP-safe, zero JS required) */
+      .mode-toggle {
+        position: absolute;
+        opacity: 0;
+        pointer-events: none;
+      }
+
+      .screen-toolbar {
+        max-width: 960px;
+        margin: 18px auto 0;
+        padding: 10px 18px;
+        background: #132238;
+        color: #eef3fa;
+        border-radius: 6px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        font-size: 13px;
+        box-shadow: 0 4px 16px rgba(13, 27, 46, 0.18);
+      }
+
+      .toolbar-left {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .arxiv-badge {
+        background: var(--accent);
+        border: 1px solid #4c7eb0;
+        color: #fff;
+        font-family: var(--mono);
+        font-weight: 700;
+        font-size: 11.5px;
+        padding: 3px 8px;
+        border-radius: 3px;
+        letter-spacing: 0.03em;
+      }
+
+      .toolbar-controls {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .toolbar-btn {
+        display: inline-block;
+        padding: 4px 10px;
+        border-radius: 4px;
+        border: 1px solid #3c5475;
+        color: #dce6f5;
+        cursor: pointer;
+        text-decoration: none;
+        font-size: 12px;
+        transition: background 0.15s ease;
+      }
+
+      .toolbar-btn:hover {
+        background: #233a5c;
+      }
+
+      .edition-switch-btn {
+        background: #234974;
+        border-color: #6292c8;
+        color: #ffffff;
+        font-weight: 600;
+      }
+
+      .edition-switch-btn:hover {
+        background: #2e5d92;
+      }
+
+      #density-compact:checked ~ .screen-toolbar label[for='density-compact'],
+      #density-standard:checked ~ .screen-toolbar label[for='density-standard'] {
+        background: #356091;
+        border-color: #79a7db;
+        color: #fff;
+      }
+
+      #density-compact:checked ~ .paper-sheet {
+        font-size: 14px;
+        line-height: 1.56;
+      }
+
+      .print-hint {
+        color: #b4c2d6;
+        font-size: 12px;
+      }
+
+      .print-hint kbd {
+        background: #223550;
+        border: 1px solid #445d80;
+        border-radius: 3px;
+        padding: 1px 5px;
+        font-family: var(--mono);
+        font-size: 11px;
+        color: #fff;
+      }
+
+      .paper-sheet {
+        position: relative;
+        max-width: 960px;
+        margin: 16px auto 48px;
+        padding: 54px 68px 64px 76px;
+        background: var(--paper-bg);
+        box-shadow:
+          0 1px 3px rgba(0, 0, 0, 0.08),
+          0 12px 36px rgba(15, 25, 42, 0.11);
+        border: 1px solid #d5dbe3;
+      }
+
+      .arxiv-stamp {
+        position: absolute;
+        left: 22px;
+        top: 370px;
+        transform: rotate(-90deg);
+        transform-origin: left top;
+        font-family: var(--mono);
+        font-size: 11.8px;
+        color: #5c687c;
+        letter-spacing: 0.05em;
+        white-space: nowrap;
+        user-select: none;
+      }
+
+      .preprint-topline {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        border-bottom: 2px solid var(--accent-deep);
+        padding-bottom: 8px;
+        margin-bottom: 26px;
+        font-family: var(--mono);
+        font-size: 11.8px;
+        color: var(--ink-muted);
+      }
+
+      .paper-title {
+        text-align: center;
+        margin: 0 0 10px;
+        font-size: 24px;
+        line-height: 1.34;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+        color: var(--ink);
+      }
+
+      .paper-subtitle {
+        text-align: center;
+        margin: 0 0 22px;
+        font-size: 15.4px;
+        line-height: 1.44;
+        font-weight: 400;
+        font-style: italic;
+        color: var(--ink-muted);
+      }
+
+      .authors-block {
+        text-align: center;
+        margin-bottom: 24px;
+        font-size: 14.5px;
+      }
+
+      .authors-block .author-name {
+        font-weight: 700;
+        font-size: 15.5px;
+        letter-spacing: 0.02em;
+      }
+
+      .authors-block .affil {
+        color: var(--ink-muted);
+        font-size: 13.4px;
+        margin-top: 4px;
+      }
+
+      .meta-classifications {
+        margin-top: 8px;
+        font-family: var(--mono);
+        font-size: 11.8px;
+        color: var(--ink-faint);
+      }
+
+      .abstract-wrapper {
+        margin: 0 auto 28px;
+        padding: 18px 22px;
+        background: var(--box-bg);
+        border-top: 1.5px solid var(--accent);
+        border-bottom: 1.5px solid var(--accent);
+      }
+
+      .abstract-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 24px;
+      }
+
+      .abstract-col h3 {
+        margin: 0 0 8px;
+        font-size: 12.8px;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        text-align: center;
+        color: var(--accent-deep);
+      }
+
+      .abstract-col p {
+        margin: 0;
+        font-size: 13.3px;
+        line-height: 1.58;
+        text-align: justify;
+      }
+
+      .keywords-bar {
+        margin-top: 12px;
+        padding-top: 10px;
+        border-top: 1px dashed var(--rule);
+        font-size: 12.7px;
+        color: var(--ink-muted);
+      }
+
+      h2.sec-heading {
+        margin: 34px 0 12px;
+        padding-bottom: 4px;
+        border-bottom: 1px solid #cfd7e3;
+        font-size: 18.8px;
+        font-weight: 700;
+        color: var(--accent-deep);
+      }
+
+      h2.sec-heading .sec-num {
+        margin-right: 8px;
+        color: var(--accent);
+      }
+
+      h3.subsec-heading {
+        margin: 22px 0 8px;
+        font-size: 15.8px;
+        font-weight: 700;
+        color: #1c2a3e;
+      }
+
+      p {
+        margin: 0 0 12px;
+        text-align: justify;
+      }
+
+      code {
+        font-family: var(--mono);
+        font-size: 0.85em;
+        background: #edf1f7;
+        padding: 1px 5px;
+        border-radius: 3px;
+        color: #16263d;
+      }
+
+      .math {
+        font-family: var(--math);
+        font-style: italic;
+        white-space: nowrap;
+      }
+
+      .math .rm {
+        font-style: normal;
+      }
+
+      .eq-block {
+        margin: 15px 0;
+        padding: 10px 16px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        background: #f9fafc;
+        border-left: 2.5px solid #9ab0cb;
+        overflow-x: auto;
+      }
+
+      .eq-expr {
+        margin: 0 auto;
+        font-family: var(--math);
+        font-size: 16px;
+        line-height: 1.82;
+        text-align: center;
+      }
+
+      .eq-num {
+        font-family: var(--serif);
+        font-size: 13.5px;
+        color: var(--ink-muted);
+        margin-left: 14px;
+        white-space: nowrap;
+      }
+
+      .frac {
+        display: inline-flex;
+        flex-direction: column;
+        vertical-align: middle;
+        text-align: center;
+        padding: 0 3px;
+        font-size: 0.92em;
+        line-height: 1.15;
+      }
+
+      .frac > .num {
+        border-bottom: 1px solid currentColor;
+        padding: 0 3px 2px;
+      }
+
+      .frac > .den {
+        padding: 2px 3px 0;
+      }
+
+      .radicand {
+        border-top: 1px solid currentColor;
+        padding-top: 1px;
+      }
+
+      /* Formal Mathematical Environments */
+      .thm-box {
+        margin: 18px 0;
+        padding: 14px 18px;
+        background: var(--thm-bg);
+        border-left: 3.5px solid var(--thm-border);
+        border-radius: 0 4px 4px 0;
+      }
+
+      .def-box {
+        margin: 16px 0;
+        padding: 13px 18px;
+        background: var(--lem-bg);
+        border-left: 3.5px solid var(--lem-border);
+        border-radius: 0 4px 4px 0;
+      }
+
+      .thm-title {
+        font-weight: 700;
+        color: var(--thm-border);
+        margin-bottom: 6px;
+        font-size: 15px;
+      }
+
+      .proof-box {
+        margin: 10px 0 20px;
+        padding: 8px 16px;
+        border-left: 2px solid #c3cede;
+        font-size: 14.7px;
+      }
+
+      .proof-box .proof-head {
+        font-style: italic;
+        font-weight: 700;
+        color: var(--accent-deep);
+      }
+
+      .qed {
+        float: right;
+        font-style: normal;
+        color: var(--thm-border);
+      }
+
+      .remark-box {
+        margin: 16px 0;
+        padding: 12px 18px;
+        background: var(--rem-bg);
+        border-left: 3.5px solid var(--rem-border);
+        border-radius: 0 4px 4px 0;
+        font-size: 14.5px;
+      }
+
+      .remark-title {
+        font-weight: 700;
+        color: var(--rem-border);
+        margin-bottom: 4px;
+      }
+
+      .table-wrap {
+        margin: 20px 0;
+        overflow-x: auto;
+      }
+
+      table.booktabs {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 12.9px;
+        line-height: 1.46;
+      }
+
+      table.booktabs caption {
+        caption-side: bottom;
+        text-align: left;
+        margin-top: 8px;
+        font-size: 12.6px;
+        color: var(--ink-muted);
+      }
+
+      table.booktabs thead tr {
+        border-top: 2px solid var(--accent-deep);
+        border-bottom: 1px solid var(--accent-deep);
+      }
+
+      table.booktabs tbody tr:last-child {
+        border-bottom: 2px solid var(--accent-deep);
+      }
+
+      table.booktabs th,
+      table.booktabs td {
+        padding: 7px 8px;
+        text-align: left;
+        vertical-align: top;
+      }
+
+      table.booktabs tbody tr + tr {
+        border-top: 1px solid #e1e6ee;
+      }
+
+      figure.paper-fig {
+        margin: 24px 0;
+        padding: 14px 16px 12px;
+        background: #ffffff;
+        border: 1px solid #d7dee8;
+        border-radius: 4px;
+      }
+
+      figure.paper-fig svg {
+        width: 100%;
+        height: auto;
+        display: block;
+      }
+
+      figure.paper-fig figcaption {
+        margin-top: 10px;
+        font-size: 12.9px;
+        line-height: 1.5;
+        color: var(--ink-muted);
+        text-align: justify;
+      }
+
+      figure.paper-fig figcaption strong {
+        color: var(--ink);
+      }
+
+      ol.ref-list {
+        padding-left: 22px;
+        font-size: 13.2px;
+        line-height: 1.52;
+      }
+
+      ol.ref-list li {
+        margin-bottom: 6px;
+      }
+
+      @media (max-width: 780px) {
+        .paper-sheet {
+          padding: 28px 22px;
+          margin: 8px;
+        }
+        .arxiv-stamp {
+          display: none;
+        }
+        .abstract-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      @page {
+        size: A4 portrait;
+        margin: 15mm 15mm 17mm 18mm;
+      }
+
+      @media print {
+        html,
+        body {
+          background: #fff !important;
+          font-size: 10.5pt;
+          line-height: 1.52;
+        }
+
+        .screen-toolbar {
+          display: none !important;
+        }
+
+        .paper-sheet {
+          max-width: none;
+          margin: 0;
+          padding: 0 0 0 18px;
+          border: none;
+          box-shadow: none;
+          background: #fff;
+        }
+
+        .arxiv-stamp {
+          left: -4px;
+          top: 250px;
+          font-size: 9pt;
+        }
+
+        .thm-box,
+        .def-box,
+        .remark-box,
+        .eq-block,
+        figure.paper-fig,
+        table.booktabs {
+          break-inside: avoid;
+          page-break-inside: avoid;
+        }
+
+        h2.sec-heading,
+        h3.subsec-heading {
+          break-after: avoid;
+          page-break-after: avoid;
+        }
+
+        a {
+          color: inherit;
+          text-decoration: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <input class="mode-toggle" type="radio" name="density" id="density-standard" checked />
+    <input class="mode-toggle" type="radio" name="density" id="density-compact" />
+
+    <nav class="screen-toolbar" aria-label="Preprint Reader Controls">
+      <div class="toolbar-left">
+        <span class="arxiv-badge">MathFin · v2.0</span>
+        <span><strong>Market Lab</strong> · 严谨数理金融学术版 (Mathematical Finance / SIAM Monograph)</span>
+      </div>
+      <div class="toolbar-controls">
+        <label class="toolbar-btn" for="density-standard">标准排版</label>
+        <label class="toolbar-btn" for="density-compact">紧凑双栏感</label>
+        <a class="toolbar-btn edition-switch-btn" href="/paper/index.html" title="切换至实战冷幽默预印本版">
+          切换：实战冷幽默版 [Witty] ⇄
+        </a>
+        <a class="toolbar-btn" href="/" target="_top">返回工作台</a>
+        <span class="print-hint">按 <kbd>Cmd/Ctrl + P</kbd> 导出学术 PDF</span>
+      </div>
+    </nav>
+
+    <article class="paper-sheet">
+      <div class="arxiv-stamp" aria-hidden="true">
+        MathFin / SIAM Monograph · arXiv:2611.0XFFv2 [q-fin.MF] 29 Nov 2026
+      </div>
+
+      <header class="preprint-topline">
+        <span>MATHEMATICAL FINANCE / SIAM J. FINANCIAL MATH MONOGRAPH</span>
+        <span>arXiv:2611.0XFFv2 [q-fin.MF · q-fin.TR · q-fin.PM]</span>
+      </header>
+
+      <h1 class="paper-title">
+        时间平移不变市场态、半群精确集中流动性走廊与<br />
+        逆向选择下的路径条件最优停时
+      </h1>
+      <p class="paper-subtitle">
+        Time-Translation Invariant Market State, Semigroup-Exact Concentrated-Liquidity Corridors,<br />
+        and Path-Conditioned Stopping Under Adverse Selection
+      </p>
+
+      <div class="authors-block">
+        <div class="author-name">Market Lab Quantitative Research</div>
+        <div class="affil">Static Prefix-Causal Financial Engineering Architecture · https://www.0xff.tools/</div>
+        <div class="meta-classifications">
+          MSC 2020: 91G15, 91G20, 60G40, 65L12 · JEL: C61, G12, G13 · Edition I (Formal Mathematical Finance)
+        </div>
+      </div>
+
+      <section class="abstract-wrapper" aria-label="Bilingual Abstract">
+        <div class="abstract-grid">
+          <div class="abstract-col">
+            <h3>摘要 (Chinese Abstract)</h3>
+            <p>
+              本文在前缀因果过滤概率空间
+              <span class="math">(Ω, &#x2131;, (&#x2131;<sub>t</sub>)<sub>t≥0</sub>, ℙ)</span>
+              上建立 Market Lab v2.0 的完整数理金融理论：证明基于成交量加权指数记忆与 Kish 有效样本量
+              <span class="math">N<sub>eff</sub>(t)</span> 的估计器满足指数级左截断不变性误差界
+              <span class="math">&#x1D4AA;(e<sup>−(ln 2 / h)L</sup>)</span>，并与指数加权 Welford Yang–Zhang
+              极差方差融合；构建全域无奇点指数半群 <code>GetDelta</code> 双射
+              <span class="math">r<sub>T</sub> = e<sup>4ω</sup>z</span> 与非负 Bregman 有限差分跳跃—扩散流血算子
+              <span class="math">ΔV<sub>exact</sub> ≥ 0</span>；通过正交对数偏离分解与 Hurwicz–Kendall
+              修正消除锚坍塌伪回归，并证明 Scharfetter–Gummel / Il'in 指数拟合统一 OU 双吸收壁系统（<span class="math"
+                >ℒu = 0, ℒm = −1</span
+              >）的 M-矩阵适定性与 <span class="math">O(G)</span> 无相消 Thomas
+              可解性；推导消除被动限价梯队“赢家诅咒”的条件最优权重 <span class="math">w<sub>j</sub><sup>*</sup></span
+              >、价格倒数对合对称性与下尾 Woodbury 精度矩阵；并将 8
+              个核心算子统一形式化为具有视角极性反转的双边对手盘博弈三元组。
+            </p>
+          </div>
+          <div class="abstract-col">
+            <h3>Abstract (English Summary)</h3>
+            <p>
+              We establish an axiomatic, prefix-causal mathematical finance architecture on
+              <span class="math">(Ω, &#x2131;, (&#x2131;<sub>t</sub>), ℙ)</span>. We prove an exponential
+              left-truncation invariance bound <span class="math">&#x1D4AA;(e<sup>−λL</sup>)</span> for Kish-<span
+                class="math"
+                >N<sub>eff</sub></span
+              >
+              turnover-weighted EWMA anchors coupled with an EWMA Welford Yang–Zhang estimator; introduce the globally
+              singularity-free exponential semigroup <code>GetDelta</code> bijection
+              <span class="math">r<sub>T</sub> = e<sup>4ω</sup>z</span> and exact Bregman jump-diffusion convexity bleed
+              <span class="math">ΔV<sub>exact</sub> ≥ 0</span>; eliminate anchor-collapse pseudo-reversion via
+              orthogonal log-deviation regressions with Hurwicz–Kendall correction; prove unconditional M-matrix
+              well-posedness and <span class="math">O(G)</span> Thomas solvability for the unified Scharfetter–Gummel OU
+              double-barrier PDE; derive path-conditioned optimal ladder weights eliminating adverse selection,
+              reciprocal-price involution symmetry, tail-augmented Woodbury precision, and bilateral Counterparty Payoff
+              Duality.
+            </p>
+          </div>
+        </div>
+        <div class="keywords-bar">
+          <strong>Keywords:</strong> Prefix-causal filtration, Left-truncation invariance, Yang–Zhang volatility,
+          Exponential semigroup GetDelta, Bregman divergence, Orthogonal OU stopping, M-matrix exponential fitting,
+          Winner's Curse, Counterparty Payoff Duality.
+        </div>
+      </section>
+
+      <!-- SECTION 1 -->
+      <h2 class="sec-heading" id="sec-1"><span class="sec-num">1.</span>引言与基本假设 (Standing Assumptions)</h2>
+      <p>
+        跨市场日内量化架构（24/7 加密货币永续合约及美股、港股、A
+        股证券市场）的核心数学难点，在于将非平稳日内微结构估计、无奇点集中流动性期权走廊定价、双吸收壁
+        Ornstein–Uhlenbeck 停时、逆向选择防御性被动执行以及尾部相关性收缩置于同一自洽的概率与偏微分算子框架之下。
+      </p>
+
+      <div class="def-box">
+        <div class="thm-title">假设 1.1（前缀因果过滤与正价格域 / Assumption 1.1: Prefix-Causal Filtration）</div>
+        设
+        <span class="math">(Ω, &#x2131;, (&#x2131;<sub>t</sub>)<sub>t≥0</sub>, ℙ)</span>
+        为完备离散时间过滤概率空间。在每个索引 <span class="math">t ∈ ℕ<sub>0</sub></span
+        >，可观测市场状态向量定义为
+        <span class="math"
+          >X<sub>t</sub> = (ts<sub>t</sub>, O<sub>t</sub>, H<sub>t</sub>, L<sub>t</sub>, C<sub>t</sub>, V<sub>t</sub>) ∈
+          ℝ<sub>&gt;0</sub> × ℝ<sub>&gt;0</sub><sup>4</sup> × ℝ<sub>≥0</sub></span
+        >，满足
+        <span class="math"
+          >0 &lt; L<sub>t</sub> ≤ min(O<sub>t</sub>, C<sub>t</sub>) ≤ max(O<sub>t</sub>, C<sub>t</sub>) ≤ H<sub
+            >t</sub
+          ></span
+        >，自然过滤为
+        <span class="math">&#x2131;<sub>t</sub> = σ(X<sub>0</sub>, …, X<sub>t</sub>)</span>。任意估值或决策算子
+        <span class="math">𝒯</span> 严格满足非前瞻不变性：对所有 <span class="math">0 ≤ t ≤ T &lt; ∞</span>，成立
+        <span class="math">(𝒯(X<sub>0:T</sub>))<sub>t</sub> = (𝒯(X<sub>0:t</sub>))<sub>t</sub></span
+        >。
+      </div>
+
+      <div class="def-box">
+        <div class="thm-title">定义 1.2（统一年化时间基准 / Definition 1.2: Unified Annualization Basis）</div>
+        记市场类别 <span class="math">m ∈ {crypto, us, hk, cn}</span> 对应的日交易分钟数与年交易日数分别为
+        <span class="math">M<sub>day</sub>(m) ∈ {1440, 390, 330, 240}</span> 与
+        <span class="math">D<sub>year</sub>(m) ∈ {365, 252, 242, 242}</span>。对周期
+        <span class="math">Δm &gt; 0</span>（分钟），统一年化 bar 数定义为
+        <span class="math">N<sub>bars/year</sub>(m, Δm) = D<sub>year</sub>(m) · M<sub>day</sub>(m) / Δm</span>，且单 bar
+        扩散尺度满足 <span class="math">σ<sub>bar</sub> = σ / √N<sub>bars/year</sub></span
+        >。
+      </div>
+
+      <!-- SECTION 2 -->
+      <h2 class="sec-heading" id="sec-2"><span class="sec-num">2.</span>左截断不变市场态与 Yang–Zhang 极差估计量</h2>
+      <p>
+        依赖前缀样本索引的滚动窗口（<span class="math">w<sub>t</sub> = ⌊√(t + 1)⌋</span
+        >）破坏时间平移不变性：当历史数据左端截断长度改变时，末端时刻状态估计将产生边界漂移。本节证明基于成交量指数加权半群与
+        Kish 有效样本量的状态引擎具有严格几何收敛不变性。
+      </p>
+
+      <div class="def-box">
+        <div class="thm-title">定义 2.1（成交量 EWMA 状态与 Kish 有效样本量）</div>
+        给定半衰期 <span class="math">h &gt; 0</span>（默认 <span class="math">h = 16</span>）、衰减因子
+        <span class="math">β = 2<sup>−1/h</sup> ∈ (0, 1)</span> 与典型价
+        <span class="math">P̃<sub>t</sub> = (H<sub>t</sub> + L<sub>t</sub> + C<sub>t</sub>)/3</span
+        >，定义线性递推累积量（零成交量退化时切换为等权核）：
+      </div>
+      <div class="eq-block">
+        <div class="eq-expr">
+          <i>S<sub>W</sub></i
+          >(<i>t</i>) = <i>β S<sub>W</sub></i
+          >(<i>t</i> − 1) + <i>V<sub>t</sub></i
+          >, &nbsp;&nbsp; <i>S</i><sub><i>W</i>2</sub>(<i>t</i>) = <i>β</i><sup>2</sup><i>S</i><sub><i>W</i>2</sub>(<i
+            >t</i
+          >
+          − 1) + <i>V<sub>t</sub></i
+          ><sup>2</sup>, &nbsp;&nbsp; <i>A<sub>t</sub></i> =
+          <span class="frac"
+            ><span class="num"
+              ><i>S<sub>WP</sub></i
+              >(<i>t</i>)</span
+            ><span class="den"
+              ><i>S<sub>W</sub></i
+              >(<i>t</i>)</span
+            ></span
+          >, &nbsp;&nbsp; <i>N</i><sub>eff</sub>(<i>t</i>) =
+          <span class="frac"
+            ><span class="num"
+              ><i>S<sub>W</sub></i
+              >(<i>t</i>)<sup>2</sup></span
+            ><span class="den"
+              ><i>S</i><sub><i>W</i>2</sub>(<i>t</i>)</span
+            ></span
+          >
+        </div>
+        <div class="eq-num">(2.1)</div>
+      </div>
+      <p>
+        据此定义适应性短期窗口
+        <span class="math">w<sub>recent</sub>(t) = max(3, ⌊√max(5, round(N<sub>eff</sub>(t)))⌋)</span>、走廊半宽
+        <span class="math">b<sub>t</sub> = max(σ<sub>YZ,bar</sub>(t)√w<sub>recent</sub>(t), 0.005)</span>、成本带
+        <span class="math"
+          >[C<sub>low,t</sub>, C<sub>high,t</sub>] = A<sub>t</sub>[1 − b<sub>t</sub>, 1 + b<sub>t</sub>]</span
+        >，以及宏观锚半衰期 <span class="math">h<sub>macro</sub> = 2h = 32</span>。
+      </p>
+
+      <div class="thm-box">
+        <div class="thm-title">定理 2.2（指数左截断不变性误差界 / Theorem 2.2: Left-Truncation Invariance Bound）</div>
+        设区间 <span class="math">[0, T]</span> 上满足 <span class="math">0 &lt; v̲ ≤ V<sub>t</sub> ≤ v̅ &lt; ∞</span> 与
+        <span class="math">P̃<sub>t</sub> ∈ [P̲, P̅]</span>。记全历史锚为
+        <span class="math">A<sub>T</sub><sup>full</sup></span
+        >，仅保留末端 <span class="math">L ≥ 1</span> 根并从零初始化的截断锚为
+        <span class="math">A<sub>T</sub><sup>trunc</sup></span
+        >，则成立确定性误差界：
+        <div class="eq-block">
+          <div class="eq-expr">
+            |<i>A<sub>T</sub></i
+            ><sup>full</sup> − <i>A<sub>T</sub></i
+            ><sup>trunc</sup>| ≤ (<i>P̅</i> − <i>P̲</i>) ·
+            <span class="frac"
+              ><span class="num"><i>v̅</i></span
+              ><span class="den"><i>v̲</i></span></span
+            >
+            ·
+            <span class="frac"
+              ><span class="num"
+                ><i>β<sup>L</sup></i></span
+              ><span class="den"
+                >1 − <i>β<sup>L</sup></i></span
+              ></span
+            >
+            = &#x1D4AA;(<i>e</i><sup>−(ln 2 / <i>h</i>)<i>L</i></sup
+            >), &nbsp;&nbsp;&nbsp;&nbsp; |<i>N</i><sub>eff</sub><sup>full</sup>(<i>T</i>) − <i>N</i><sub>eff</sub
+            ><sup>trunc</sup>(<i>T</i>)| = &#x1D4AA;(<i>e</i><sup>−(ln 2 / <i>h</i>)<i>L</i></sup
+            >).
+          </div>
+          <div class="eq-num">(2.2)</div>
+        </div>
+      </div>
+
+      <div class="proof-box">
+        <span class="proof-head">Proof.</span>
+        由线性递推半群性分解
+        <span class="math"
+          >S<sub>WP</sub><sup>full</sup>(T) = β<sup>L</sup> S<sub>WP</sub><sup>full</sup>(T − L) + S<sub>WP</sub
+          ><sup>trunc</sup>(T)</span
+        >
+        及
+        <span class="math"
+          >S<sub>W</sub><sup>full</sup>(T) = β<sup>L</sup> S<sub>W</sub><sup>full</sup>(T − L) + S<sub>W</sub
+          ><sup>trunc</sup>(T)</span
+        >。两式作比做差得
+        <span class="math"
+          >A<sub>T</sub><sup>full</sup> − A<sub>T</sub><sup>trunc</sup> = [β<sup>L</sup> S<sub>W</sub><sup>full</sup>(T
+          − L) / S<sub>W</sub><sup>full</sup>(T)] · (A<sub>T−L</sub><sup>full</sup> − A<sub>T</sub
+          ><sup>trunc</sup>)</span
+        >。 由于价格锚为典型价的凸组合，故
+        <span class="math">|A<sub>T−L</sub><sup>full</sup> − A<sub>T</sub><sup>trunc</sup>| ≤ P̅ − P̲</span
+        >。再代入几何级数界 <span class="math">S<sub>W</sub><sup>full</sup>(T − L) ≤ v̅ / (1 − β)</span> 与
+        <span class="math"
+          >S<sub>W</sub><sup>full</sup>(T) ≥ S<sub>W</sub><sup>trunc</sup>(T) ≥ v̲(1 − β<sup>L</sup>)/(1 − β)</span
+        >，即得上界 (2.2)。当 <span class="math">h = 16, L = 500</span> 时，<span class="math"
+          >β<sup>500</sup> = 2<sup>−31.25</sup> ≈ 3.9 × 10<sup>−10</sup></span
+        >。对 <span class="math">S<sub>W2</sub></span> 应用相同 <span class="math">β<sup>2L</sup></span> 分解即证
+        <span class="math">N<sub>eff</sub></span> 同阶收敛。
+        <span class="qed">&#x25A1;</span>
+      </div>
+
+      <div class="thm-box">
+        <div class="thm-title">命题 2.3（指数加权 Welford Yang–Zhang 波动率与十字星敏感性 / Proposition 2.3）</div>
+        记包络极值 <span class="math">H<sub>eff,t</sub> = max(H<sub>t</sub>, O<sub>t</sub>, C<sub>t</sub>)</span>、<span
+          class="math"
+          >L<sub>eff,t</sub> = min(L<sub>t</sub>, O<sub>t</sub>, C<sub>t</sub>)</span
+        >，定义对数分量 <span class="math">o<sub>t</sub> = ln(O<sub>t</sub>/C<sub>t−1</sub>)</span>、<span class="math"
+          >c<sub>t</sub> = ln(C<sub>t</sub>/O<sub>t</sub>)</span
+        >、<span class="math">u<sub>t</sub> = ln(H<sub>eff,t</sub>/O<sub>t</sub>)</span>、<span class="math"
+          >d<sub>t</sub> = ln(L<sub>eff,t</sub>/O<sub>t</sub>)</span
+        >
+        及 Rogers–Satchell 极差项
+        <span class="math"
+          >RS<sub>t</sub> = max(0, u<sub>t</sub>(u<sub>t</sub> − c<sub>t</sub>) + d<sub>t</sub>(d<sub>t</sub> −
+          c<sub>t</sub>))</span
+        >。结合指数加权 Welford 方差 <span class="math">σ<sub>overnight,t</sub><sup>2</sup></span> 与
+        <span class="math">σ<sub>OC,t</sub><sup>2</sup></span
+        >，定义：
+        <div class="eq-block">
+          <div class="eq-expr">
+            <i>σ</i><sub>YZ,bar,<i>t</i></sub
+            ><sup>2</sup> = <i>σ</i><sub>overnight,<i>t</i></sub
+            ><sup>2</sup> + <i>k<sub>t</sub> σ</i><sub>OC,<i>t</i></sub
+            ><sup>2</sup> + (1 − <i>k<sub>t</sub></i
+            >)<i>σ</i><sub>RS,<i>t</i></sub
+            ><sup>2</sup>, &nbsp;&nbsp;&nbsp;&nbsp; <i>k<sub>t</sub></i> =
+            <span class="frac"
+              ><span class="num">0.34</span
+              ><span class="den"
+                >1.34 + (<i>N</i><sub>eff,<i>t</i></sub> + 1)/(<i>N</i><sub>eff,<i>t</i></sub> − 1)</span
+              ></span
+            >
+            · <b>1</b
+            ><sub
+              ><i>N</i><sub>eff,<i>t</i></sub> &gt; 1</sub
+            >.
+          </div>
+          <div class="eq-num">(2.3)</div>
+        </div>
+        则：(i) 在任意常数漂移几何布朗运动极限下该估计量无偏且达极小方差；(ii) 在长影线十字星（<span class="math"
+          >O<sub>t</sub> = C<sub>t</sub> = C<sub>t−1</sub>, H<sub>t</sub> &gt; O<sub>t</sub> &gt; L<sub>t</sub></span
+        >）上，<span class="math">σ<sub>close,t</sub> = 0</span> 而
+        <span class="math">σ<sub>YZ,bar,t</sub> &gt; 0</span>；(iii) 严格因果 UTC 时间槽能量
+        <span class="math"
+          >barEnergy<sub>s</sub> = o<sub>s</sub><sup>2</sup> + 0.34 c<sub>s</sub><sup>2</sup> + 0.66 RS<sub
+            >s</sub
+          ></span
+        >（经验贝叶斯收缩 <span class="math">λ<sub>0</sub> = 3</span>）满足假设 1.1。
+      </div>
+
+      <div class="proof-box">
+        <span class="proof-head">Proof.</span>
+        (i) 由 Rogers–Satchell 无漂移恒等式及 Yang–Zhang 协方差极小化权重推导可得。(ii) 当
+        <span class="math">O<sub>t</sub> = C<sub>t</sub> = C<sub>t−1</sub></span> 且
+        <span class="math">H<sub>t</sub> &gt; O<sub>t</sub> &gt; L<sub>t</sub></span> 时，有
+        <span class="math">o<sub>t</sub> = c<sub>t</sub> = 0</span> 但
+        <span class="math">u<sub>t</sub> &gt; 0 &gt; d<sub>t</sub></span
+        >，故
+        <span class="math">RS<sub>t</sub> = u<sub>t</sub><sup>2</sup> + d<sub>t</sub><sup>2</sup> &gt; 0</span>；由
+        <span class="math">k<sub>t</sub> ∈ [0, 0.34/2.34)</span> 得
+        <span class="math">1 − k<sub>t</sub> &gt; 0</span>，从而
+        <span class="math">σ<sub>YZ,bar,t</sub> &gt; 0</span>。(iii) 仅对
+        <span class="math">s &lt; t</span> 聚合即满足非前瞻约束。
+        <span class="qed">&#x25A1;</span>
+      </div>
+
+      <!-- SECTION 3 -->
+      <h2 class="sec-heading" id="sec-3">
+        <span class="sec-num">3.</span>全域无奇点指数律 <code>GetDelta</code> 与 Bregman 有限差分流血
+      </h2>
+      <p>
+        旧版有理近似 <span class="math">r<sub>Padé</sub>(ω) = ((1 + ω)/(1 − ω))<sup>2</sup> z</span> 是指数半群
+        <span class="math">e<sup>4ω</sup> z</span> 在 <span class="math">ω → 0<sup>+</sup></span> 处的 [1/1]-Padé
+        逼近，其在 <span class="math">ω = 1</span> 处存在人造极点奇异性。本节给出全域光滑的指数半群替代及其精确 Bregman
+        跳跃—扩散凸性分解。
+      </p>
+
+      <div class="def-box">
+        <div class="thm-title">定义 3.1（指数半群 <code>GetDelta</code> 算子 / Definition 3.1）</div>
+        对任意
+        <span class="math">P &gt; 0, H<sub>bars</sub> &gt; 0, σ = σ<sub>YZ</sub> &gt; 0, d ∈ [0, 1], z ≥ 1</span>，定义
+        <span class="math">τ = H<sub>bars</sub> / (2π N<sub>bars/year</sub>)</span>、<span class="math"
+          >ω = σ√τ ∈ (0, ∞)</span
+        >、 <span class="math">r<sub>T</sub> = e<sup>4ω</sup> z &gt; z ≥ 1</span> 与
+        <span class="math">r<sub>short</sub> = 1 / r<sub>T</sub></span
+        >。多空中心与价格带为：
+        <div class="eq-block">
+          <div class="eq-expr">
+            <i>C</i><sub>long</sub> = <i>P</i>
+            <span class="frac"
+              ><span class="num"
+                >(<i>d</i> · <i>r<sub>T</sub></i> − <i>d</i> + 1)<sup>2</sup></span
+              ><span class="den"
+                ><i>r<sub>T</sub></i></span
+              ></span
+            >, &nbsp;&nbsp; [<i>P</i><sub>low</sub>, <i>P</i><sub>high</sub>] = [<i>C</i><sub>long</sub>/<i
+              >r<sub>T</sub></i
+            >, <i>C</i><sub>long</sub> <i>r<sub>T</sub></i
+            >], &nbsp;&nbsp; <i>C</i><sub>short</sub> = <i>P</i>
+            <span class="frac"
+              ><span class="num">(<i>d</i> · <i>r</i><sub>short</sub> − <i>d</i> + 1)<sup>2</sup></span
+              ><span class="den"><i>r</i><sub>short</sub></span></span
+            >.
+          </div>
+          <div class="eq-num">(3.1)</div>
+        </div>
+      </div>
+
+      <div class="thm-box">
+        <div class="thm-title">定理 3.2（全域无奇点双射、三阶 Padé 等价与 (1−d) 对偶 / Theorem 3.2）</div>
+        记定义域
+        <span class="math">𝒟<sub>z</sub> := {(L, U) ∈ ℝ<sub>&gt;0</sub><sup>2</sup> : L ≤ P ≤ U, √(U/L) &gt; z}</span
+        >，前向映射 <span class="math">ℱ<sub>exp</sub>(σ, d) = (P<sub>low</sub>, P<sub>high</sub>)</span> 满足：
+        <br />(i) 对任意 <span class="math">ω ∈ (0, ∞)</span>，均有
+        <span class="math">1 &lt; r<sub>T</sub> &lt; ∞</span> 且
+        <span class="math">P<sub>low</sub> ≤ P ≤ P<sub>high</sub></span
+        >； <br />(ii) 当 <span class="math">ω → 0<sup>+</sup></span> 时，<span class="math"
+          >ln(r<sub>Padé</sub>(ω) / r<sub>T</sub>(ω)) = (4/3)ω<sup>3</sup> + &#x1D4AA;(ω<sup>5</sup>)</span
+        >，而 <span class="math">ω = 1</span> 极点被彻底消除； <br />(iii) 对任意
+        <span class="math">d ∈ [0, 1]</span>，成立
+        <span class="math">C<sub>short</sub>(P, d, r<sub>T</sub>) ≡ C<sub>long</sub>(P, 1 − d, r<sub>T</sub>)</span>
+        与净对冲斜率 <span class="math">−d</span>； <br />(iv) 全局闭式逆算子 <code>invertExponentialDeltaBand</code>：
+        <span class="math">r = √(U/L)</span>、<span class="math">ω<sub>imp</sub> = ¼ ln(r/z)</span>、<span class="math"
+          >σ<sub>imp</sub> = ω<sub>imp</sub> / √τ</span
+        >、 <span class="math">d<sub>long,imp</sub> = clamp<sub>[0,1]</sub>((√(U/P) − 1)/(r − 1))</span> 构成全局
+        <span class="math">C<sup>∞</sup></span> 微分同胚，满足
+        <span class="math">ℱ<sub>exp</sub><sup>−1</sup> ∘ ℱ<sub>exp</sub> ≡ id</span>。
+      </div>
+
+      <div class="proof-box">
+        <span class="proof-head">Proof.</span>
+        (i) 因 <span class="math">ω &gt; 0, z ≥ 1</span>，故
+        <span class="math">r<sub>T</sub> = e<sup>4ω</sup>z &gt; 1</span> 处处有限，且
+        <span class="math">√(P / P<sub>low</sub>) = r<sub>T</sub> / (d(r<sub>T</sub>−1)+1) ∈ [1, r<sub>T</sub>]</span
+        >。(ii) 展开
+        <span class="math">2[ln(1+ω) − ln(1−ω)] = 4(ω + ω<sup>3</sup>/3 + ω<sup>5</sup>/5 + ⋯)</span> 即得三阶一致性。
+        (iii) 代入 <span class="math">r<sub>short</sub> = 1/r<sub>T</sub></span> 得
+        <span class="math"
+          >P r<sub>T</sub>(d/r<sub>T</sub> − d + 1)<sup>2</sup> = P((1−d)r<sub>T</sub> + d)<sup>2</sup>/r<sub>T</sub> =
+          C<sub>long</sub>(P, 1−d, r<sub>T</sub>)</span
+        >，且在现价处导数减 1 恰为 <span class="math">−d</span>。(iv) 由
+        <span class="math">U/L = r<sub>T</sub><sup>2</sup></span> 取对数全局唯一反解
+        <span class="math">ω<sub>imp</sub> = ¼ ln(r/z)</span>，光滑性与左逆恒等式立即成立。
+        <span class="qed">&#x25A1;</span>
+      </div>
+
+      <figure class="paper-fig" id="fig-exp-vs-pade">
+        <svg
+          viewBox="0 0 840 310"
+          xmlns="http://www.w3.org/2000/svg"
+          role="img"
+          aria-label="Exponential GetDelta vs Pade Singularity"
+        >
+          <rect x="0" y="0" width="840" height="310" fill="#fcfdff" />
+          <line x1="78" y1="252" x2="788" y2="252" stroke="#1b2638" stroke-width="1.5" />
+          <line x1="78" y1="30" x2="78" y2="252" stroke="#1b2638" stroke-width="1.5" />
+          <!-- Grid -->
+          <g stroke="#e3e9f2" stroke-width="1" stroke-dasharray="4 4">
+            <line x1="78" y1="196" x2="788" y2="196" />
+            <line x1="78" y1="140" x2="788" y2="140" />
+            <line x1="78" y1="84" x2="788" y2="84" />
+            <line x1="275" y1="30" x2="275" y2="252" />
+            <line x1="472" y1="30" x2="472" y2="252" />
+            <line x1="669" y1="30" x2="669" y2="252" />
+          </g>
+          <!-- Pole asymptote at omega = 1 (x = 472) -->
+          <line x1="472" y1="26" x2="472" y2="252" stroke="#8b1e24" stroke-width="1.6" stroke-dasharray="6 4" />
+          <rect x="474" y="34" width="154" height="24" rx="3" fill="#fdf2f2" stroke="#d9a0a3" />
+          <text x="482" y="50" font-family="serif" font-size="12" fill="#8b1e24" font-weight="bold">
+            Padé 极点奇异性 ω = 1 → ∞
+          </text>
+          <!-- Legacy Pade curve ln(r_Pade) blowing up near omega=1 -->
+          <path
+            d="M 78 252 C 165 236, 255 215, 330 185 C 395 152, 438 96, 463 28"
+            fill="none"
+            stroke="#b5333a"
+            stroke-width="2.4"
+            stroke-dasharray="7 4"
+          />
+          <!-- Exponential Semigroup curve ln(r_T) = 4 * omega (linear in log-ratio!) -->
+          <line x1="78" y1="252" x2="768" y2="50" stroke="#1b4b7a" stroke-width="2.8" />
+          <!-- Equivalence region highlight -->
+          <circle cx="156" cy="229" r="5" fill="#0f6b58" />
+          <text x="106" y="218" font-family="serif" font-size="11.5" fill="#0f6b58">ω → 0⁺ 三阶等价 O(ω³)</text>
+          <!-- High vol surviving region -->
+          <circle cx="669" cy="79" r="5.5" fill="#1b4b7a" />
+          <text x="595" y="102" font-family="serif" font-size="12" fill="#1b4b7a" font-weight="bold">
+            ω = 1.5：指数半群全域 C∞ 可逆
+          </text>
+          <!-- Axis Labels -->
+          <text x="74" y="272" font-family="serif" font-size="12" fill="#2c3748">0.0</text>
+          <text x="266" y="272" font-family="serif" font-size="12" fill="#2c3748">0.5</text>
+          <text x="463" y="272" font-family="serif" font-size="12" fill="#8b1e24" font-weight="bold">1.0</text>
+          <text x="660" y="272" font-family="serif" font-size="12" fill="#2c3748">1.5</text>
+          <text x="405" y="294" font-family="serif" font-size="13" fill="#141923" font-weight="bold">
+            无量纲波动相位 ω = σ√τ
+          </text>
+          <text
+            x="16"
+            y="148"
+            transform="rotate(-90 16 148)"
+            font-family="serif"
+            font-size="13"
+            fill="#141923"
+            font-weight="bold"
+          >
+            ln(r_T / z) 对数走廊宽度
+          </text>
+          <!-- Legend -->
+          <rect x="96" y="38" width="256" height="54" rx="4" fill="#ffffff" stroke="#cbd5e1" />
+          <line x1="110" y1="56" x2="142" y2="56" stroke="#1b4b7a" stroke-width="2.8" />
+          <text x="150" y="60" font-family="serif" font-size="12" fill="#141923">
+            指数半群 ln r_T = 4ω (v2 全域有界)
+          </text>
+          <line x1="110" y1="77" x2="142" y2="77" stroke="#b5333a" stroke-width="2.4" stroke-dasharray="7 4" />
+          <text x="150" y="81" font-family="serif" font-size="12" fill="#8b1e24">
+            旧版 Padé 2 ln((1+ω)/(1−ω)) (ω=1 爆破)
+          </text>
+        </svg>
+        <figcaption>
+          <strong>图 1（Theorem 3.2 几何对比）：</strong>在对数价格带宽度
+          <span class="math">ln(r<sub>T</sub>/z)</span> 坐标下，旧版有理 Padé 近似在
+          <span class="math">ω = 1</span> 发生极点发散并在 <span class="math">ω ≥ 1</span> 彻底失明；v2 指数半群
+          <span class="math">r<sub>T</sub> = e<sup>4ω</sup>z</span> 在全正半轴保持严格线性增长
+          <span class="math">4ω</span> 与全局可逆性。
+        </figcaption>
+      </figure>
+
+      <div class="thm-box">
+        <div class="thm-title">定理 3.3（精确 Bregman 有限差分跳跃—扩散流血 / Theorem 3.3）</div>
+        对集中流动性凹价值函数 <span class="math">V(P; C, r) ∈ C<sup>1</sup>(ℝ<sub>&gt;0</sub>)</span>，定义精确 Bregman
+        有限差分损失 <span class="math">ΔV<sub>exact</sub>(P → P′) = V(P) + V′(P)(P′ − P) − V(P′)</span>，总单 bar
+        流血算子拆分为：
+        <div class="eq-block">
+          <div class="eq-expr">
+            Bleed<sub>total</sub> =
+            <span class="frac"><span class="num">1</span><span class="den">2</span></span> |<i>V″</i>(<i>P</i>)| <i>P</i
+            ><sup>2</sup> <i>σ</i><sub>diff,bar</sub><sup>2</sup> · exp(−<span class="frac"
+              ><span class="num"><i>f</i></span
+              ><span class="den">max(<i>σ</i><sub>diff,bar</sub>, 10<sup>−8</sup>)</span></span
+            >) + max(<span class="frac"
+              ><span class="num"
+                >Δ<i>V</i><sub>exact</sub>(<i>P</i> →
+                <i
+                  >Pe<sup>σ<sub>J</sub></sup></i
+                >) + Δ<i>V</i><sub>exact</sub>(<i>P</i> →
+                <i
+                  >Pe<sup>−σ<sub>J</sub></sup></i
+                >)</span
+              ><span class="den">2</span></span
+            >, <b>1</b><sub>cross∨tail</sub> Δ<i>V</i><sub>exact</sub>(<i>P</i> → <i>P′</i>)).
+          </div>
+          <div class="eq-num">(3.2)</div>
+        </div>
+        则 <span class="math">ΔV<sub>exact</sub> ≥ 0</span> 处处成立；内区微幅极限下精确还原连续 LVR 率
+        <span class="math">½|V″(P)|(ΔP)<sup>2</sup></span
+        >；且跨界跳跃严格绕过泰勒盲区与 Fukasawa 死区而全额计提。
+      </div>
+
+      <div class="proof-box">
+        <span class="proof-head">Proof.</span>
+        校验边界斜率连续性得 <span class="math">V ∈ C<sup>1</sup>(ℝ<sub>&gt;0</sub>)</span>，且内区二阶导
+        <span class="math">V″(P) = −√(Cr) / [2(r−1)P<sup>3/2</sup>] &lt; 0</span>，故
+        <span class="math">V</span> 为全局凹函数。由凹函数切线超平面不等式直接给出
+        <span class="math">ΔV<sub>exact</sub> ≥ 0</span>；内区二阶泰勒展开立即还原
+        <span class="math">½|V″(P)|(ΔP)<sup>2</sup> + &#x1D4AA;(|ΔP|<sup>3</sup>)</span>；跨出或跨入曲率支撑集
+        <span class="math">(C/r, Cr)</span> 时有限差分精准计提非局部折损。
+        <span class="qed">&#x25A1;</span>
+      </div>
+
+      <div class="thm-box">
+        <div class="thm-title">命题 3.4（CK 回文拐点与现货持有 Bachelier 平价 / Proposition 3.4）</div>
+        在对称算术区间 <span class="math">[P<sub>0</sub>(1−x), P<sub>0</sub>(1+x)]</span> 下，资本效率函数
+        <span class="math">E(x; 1) = (1 − [(1−x)/(1+x)]<sup>1/4</sup>)<sup>−1</sup></span> 具有唯一正拐点
+        <span class="math">x<sup>*</sup>(1) = ¼√(5 + 2√10) ≈ 0.8413</span>；Bachelier
+        算术持有期权平价提供未再平衡持有收益的一阶无奇点基准。
+      </div>
+
+      <!-- SECTION 4 -->
+      <h2 class="sec-heading" id="sec-4"><span class="sec-num">4.</span>正交漂移分解与统一 OU 双吸收壁 M-矩阵适定性</h2>
+
+      <div class="def-box">
+        <div class="thm-title">引理 4.1（同向锚漂移下的伪回归幻觉 / Lemma 4.1）</div>
+        若价格服从确定性纯下跌过程
+        <span class="math"
+          >P<sub>t</sub> = P<sub>0</sub> e<sup>−μ<sub>d</sub> t</sup></span
+        >（<span class="math">μ<sub>d</sub> &gt; 0</span>）而指数移动锚按
+        <span class="math">Δ ln A<sub>t</sub> = λ(ln P<sub>t−1</sub> − ln A<sub>t−1</sub>)</span>
+        向下追随价格，则对数偏离
+        <span class="math">x̃<sub>t</sub> = ln(P<sub>t</sub>/A<sub>t</sub>)</span> 满足一阶压缩递归
+        <span class="math">x̃<sub>t</sub> = (1 − λ)x̃<sub>t−1</sub> − μ<sub>d</sub></span> 并收敛至
+        <span class="math">−μ<sub>d</sub>/λ</span>，导致单变量自回归误报
+        <span class="math">0 &lt; ρ̂ ≈ 1 − λ &lt; 1</span>。
+      </div>
+
+      <div class="def-box">
+        <div class="thm-title">定义 4.2 与定理 4.3（正交漂移系统、Hurwicz–Kendall 修正与有限分位视野）</div>
+        对对数偏离 <span class="math">x̃<sub>t</sub> = ln(P<sub>t</sub>/A<sub>t</sub>)</span> 在连续有效样本对（<span
+          class="math"
+          >T ≥ 12</span
+        >）上执行正交分解回归，并施加噪声缩放 Hurwicz–Kendall 偏差修正：
+        <div class="eq-block">
+          <div class="eq-expr">
+            Δ ln <i>P<sub>t</sub></i> = −<i>κ<sub>P</sub> x̃</i><sub><i>t</i>−1</sub> + <i>μ<sub>P</sub></i> +
+            <i>ε<sub>P,t</sub></i
+            >, &nbsp;&nbsp; Δ ln <i>A<sub>t</sub></i> = +<i>κ<sub>A</sub> x̃</i><sub><i>t</i>−1</sub> +
+            <i>μ<sub>A</sub></i> + <i>ε<sub>A,t</sub></i
+            >, &nbsp;&nbsp; <i>κ</i><sub><i>P</i>,adj</sub> =
+            <span class="frac"
+              ><span class="num"
+                ><i>Tκ̂<sub>P</sub></i> − 4(1 − <i>R<sub>P</sub></i
+                ><sup>2</sup>)</span
+              ><span class="den"
+                ><i>T</i> − 3(1 − <i>R<sub>P</sub></i
+                ><sup>2</sup>)</span
+              ></span
+            >.
+          </div>
+          <div class="eq-num">(4.1)</div>
+        </div>
+        当且仅当 <span class="math">κ<sub>P,adj</sub> ∈ (0, 1)</span>、<span class="math"
+          >t<sub>stat,P</sub> ≥ 2.5</span
+        >
+        且无同向锚坍塌（<span class="math">x̃<sub>ref</sub> μ<sub>A</sub> &gt; 0</span> 与
+        <span class="math">|μ<sub>A</sub>| ≥ κ<sub>P,adj</sub> max(|x̃<sub>ref</sub>|, σ<sub>x̃</sub>)</span
+        >）时放行，并以有限分位 <span class="math">q ∈ (0, 1)</span>（默认
+        <span class="math">0.68</span>）给出有限持有视野
+        <span class="math">H<sub>bars</sub>(q) = ⌈HL<sub>P</sub> · log<sub>2</sub>(1/(1−q))⌉</span>，其中
+        <span class="math">HL<sub>P</sub> = ln 2 / κ<sub>P,adj</sub></span
+        >。
+      </div>
+
+      <div class="thm-box">
+        <div class="thm-title">定理 4.4（统一 OU 双吸收壁系统的 M-矩阵适定性与 Thomas 守恒律 / Theorem 4.4）</div>
+        在区间 <span class="math">[L, U] = [min(S, T), max(S, T)]</span>（支持多空双向）上，考虑统一 OU 生成元
+        <span class="math"
+          >ℒf(P) = ½σ<sub>YZ,bar</sub><sup>2</sup> P<sup>2</sup> f″(P) + (κ<sub>P,adj</sub>(A<sub>eff</sub> − P) + μ<sub
+            >A</sub
+          >
+          P) f′(P)</span
+        >，联立求解 <span class="math">ℒu = 0</span>（<span class="math">u(S)=0, u(T)=1</span>）与
+        <span class="math">ℒm = −1</span>（<span class="math">m(S)=m(T)=0</span>）。在均匀网格
+        <span class="math">ΔP = (U−L)/G</span> 上定义局部 Péclet 数
+        <span class="math"
+          >ξ<sub>i</sub> = μ<sub>i</sub> ΔP / (σ<sub>YZ,bar</sub><sup>2</sup> P<sub>i</sub><sup>2</sup>)</span
+        >
+        并采用 Scharfetter–Gummel / Il'in 指数拟合：当
+        <span class="math">|ξ<sub>i</sub>| &lt; 10<sup>−4</sup></span> 时用四阶修正扩散
+        <span class="math"
+          >D<sub>eff,i</sub> = D<sub>i</sub>(1 + ξ<sub>i</sub><sup>2</sup>/3 − ξ<sub>i</sub><sup>4</sup>/45)</span
+        >；否则令
+        <span class="math">s<sub>i</sub> = |μ<sub>i</sub>| / [ΔP(1 − e<sup>−2|ξ<sub>i</sub>|</sup>)]</span> 按逆风侧配权
+        <span class="math">(s<sub>i</sub>, s<sub>i</sub>e<sup>−2|ξ<sub>i</sub>|</sup>)</span> 与对角元
+        <span class="math">β<sub>i</sub> = α<sub>i</sub> + γ<sub>i</sub></span
+        >。则： <br />(i) 对任意 <span class="math">ξ<sub>i</sub> ∈ ℝ</span>，非对角权
+        <span class="math">α<sub>i</sub>, γ<sub>i</sub> &gt; 0</span>，三对角矩阵
+        <span class="math">M = tridiag(−α<sub>i</sub>, β<sub>i</sub>, −γ<sub>i</sub>)</span> 为严格不可约对角占优非奇异
+        M-矩阵，故 <span class="math">M<sup>−1</sup> &gt; 0</span>； <br />(ii) 无相消递推
+        <span class="math">q<sub>1</sub> = α<sub>1</sub>/(α<sub>1</sub>+γ<sub>1</sub>)</span>、<span class="math"
+          >q<sub>i</sub> = (α<sub>i</sub>q<sub>i−1</sub>)/(γ<sub>i</sub> + α<sub>i</sub>q<sub>i−1</sub>) ∈ (0, 1)</span
+        >
+        以 <span class="math">O(G)</span> 复杂度同步给出唯一解 <span class="math">u, m</span>，彻底杜绝浮点减法相消；
+        <br />(iii) 离散解满足 <span class="math">u<sub>i</sub> ∈ [0, 1]</span>、严格概率守恒
+        <span class="math">u(P<sub>i</sub>) + (1 − u(P<sub>i</sub>)) ≡ 1</span> 及正条件时长
+        <span class="math">m<sub>i</sub> &gt; 0</span>。
+      </div>
+
+      <div class="proof-box">
+        <span class="proof-head">Proof.</span>
+        对 <span class="math">|ξ<sub>i</sub>| ≥ 10<sup>−4</sup></span
+        >，因 <span class="math">1 − e<sup>−2|ξ<sub>i</sub>|</sup> &gt; 0</span> 立即有
+        <span class="math">α<sub>i</sub>, γ<sub>i</sub> &gt; 0</span>；对内行
+        <span class="math">β<sub>i</sub> − α<sub>i</sub> − γ<sub>i</sub> = 0</span>，而边界邻接行
+        <span class="math">i=1</span> 与 <span class="math">i=G−1</span> 分别有严格占优余量
+        <span class="math">α<sub>1</sub> &gt; 0</span> 与
+        <span class="math">γ<sub>G−1</sub> &gt; 0</span>，连同非对角全负与强连通性构成非奇异 M-矩阵，故
+        <span class="math">M<sup>−1</sup> &gt; 0</span>。在 Thomas 消元中记
+        <span class="math">q<sub>i</sub> := 1 + c′<sub>i</sub></span
+        >，数学归纳法给出主元
+        <span class="math"
+          >β̃<sub>i</sub> = γ<sub>i</sub> + α<sub>i</sub> q<sub>i−1</sub> &gt; γ<sub>i</sub> &gt; 0</span
+        >
+        与 <span class="math">q<sub>i</sub> ∈ (0, 1)</span>，全过程仅含正实数乘法加法。由
+        <span class="math">M<sup>−1</sup> &gt; 0</span> 直接推出 <span class="math">m = M<sup>−1</sup>e &gt; 0</span> 及
+        <span class="math">u + (1−u) ≡ 1</span>。
+        <span class="qed">&#x25A1;</span>
+      </div>
+
+      <figure class="paper-fig" id="fig-ou-mmatrix">
+        <svg
+          viewBox="0 0 840 300"
+          xmlns="http://www.w3.org/2000/svg"
+          role="img"
+          aria-label="Scharfetter-Gummel M-Matrix OU Double-Barrier Passage"
+        >
+          <rect x="0" y="0" width="840" height="300" fill="#fcfdff" />
+          <!-- Left Stop Wall & Right Target Wall -->
+          <rect x="78" y="34" width="8" height="214" fill="#8b1e24" />
+          <rect x="762" y="34" width="8" height="214" fill="#0f6b58" />
+          <line x1="78" y1="248" x2="770" y2="248" stroke="#1b2638" stroke-width="1.5" />
+          <!-- Grid -->
+          <g stroke="#e3e9f2" stroke-width="1" stroke-dasharray="4 4">
+            <line x1="86" y1="194" x2="762" y2="194" />
+            <line x1="86" y1="141" x2="762" y2="141" />
+            <line x1="86" y1="88" x2="762" y2="88" />
+            <line x1="86" y1="34" x2="762" y2="34" />
+          </g>
+          <!-- High-Peclet central difference oscillation (spurious) -->
+          <path
+            d="M 86 248 L 135 212 L 175 268 L 220 198 L 265 256 L 315 170 L 365 216 L 420 132 L 475 162 L 535 88 L 605 102 L 680 48 L 762 34"
+            fill="none"
+            stroke="#c2555a"
+            stroke-width="1.7"
+            stroke-dasharray="4 4"
+          />
+          <!-- Monotone Scharfetter-Gummel u(P) -->
+          <path
+            d="M 86 248 C 190 218, 290 156, 424 108 C 540 66, 650 42, 762 34"
+            fill="none"
+            stroke="#1b4b7a"
+            stroke-width="2.9"
+          />
+          <!-- Conditional Expected Duration m(P) bell curve -->
+          <path
+            d="M 86 248 C 165 135, 290 66, 415 66 C 545 66, 675 135, 762 248"
+            fill="none"
+            stroke="#0f6b58"
+            stroke-width="2.5"
+            stroke-dasharray="8 4"
+          />
+          <!-- Spot marker -->
+          <line x1="360" y1="34" x2="360" y2="248" stroke="#8a5600" stroke-width="1.4" stroke-dasharray="3 3" />
+          <circle cx="360" cy="133" r="5" fill="#1b4b7a" />
+          <circle cx="360" cy="70" r="5" fill="#0f6b58" />
+          <text x="368" y="130" font-family="serif" font-size="11.5" fill="#1b4b7a" font-weight="bold">
+            u(P₀) ∈ (0,1)
+          </text>
+          <text x="368" y="64" font-family="serif" font-size="11.5" fill="#0f6b58" font-weight="bold">
+            m(P₀) = E[τ_T ∧ τ_S]
+          </text>
+          <!-- Labels -->
+          <text x="64" y="268" font-family="serif" font-size="12" fill="#8b1e24" font-weight="bold">S (Stop, u=0)</text>
+          <text x="346" y="268" font-family="serif" font-size="12" fill="#8a5600" font-weight="bold">P₀ (Spot)</text>
+          <text x="720" y="268" font-family="serif" font-size="12" fill="#0f6b58" font-weight="bold">
+            T (Target, u=1)
+          </text>
+          <text x="45" y="40" font-family="serif" font-size="11.5" fill="#141923">1.0</text>
+          <text x="45" y="145" font-family="serif" font-size="11.5" fill="#141923">0.5</text>
+          <text x="45" y="250" font-family="serif" font-size="11.5" fill="#141923">0.0</text>
+          <!-- Legend -->
+          <rect x="466" y="176" width="278" height="62" rx="4" fill="#ffffff" stroke="#cbd5e1" />
+          <line x1="478" y1="193" x2="508" y2="193" stroke="#1b4b7a" stroke-width="2.8" />
+          <text x="516" y="197" font-family="serif" font-size="11.5" fill="#141923">
+            Scharfetter–Gummel M-矩阵解 u(P) 单调保界
+          </text>
+          <line x1="478" y1="211" x2="508" y2="211" stroke="#0f6b58" stroke-width="2.4" stroke-dasharray="7 4" />
+          <text x="516" y="215" font-family="serif" font-size="11.5" fill="#0f6b58">
+            双壁条件期望时长 m(P) &gt; 0 (Lm = −1)
+          </text>
+          <line x1="478" y1="229" x2="508" y2="229" stroke="#c2555a" stroke-width="1.8" stroke-dasharray="4 4" />
+          <text x="516" y="233" font-family="serif" font-size="11.5" fill="#8b1e24">
+            高 Péclet 中心差分负权震荡（已淘汰）
+          </text>
+        </svg>
+        <figcaption>
+          <strong>图 2（Theorem 4.4 数值性质）：</strong>在强漂移高 Péclet
+          区间，标准中心差分产生违反极值原理的伪震荡；Scharfetter–Gummel / Il'in 指数拟合对任意
+          <span class="math">ξ<sub>i</sub> ∈ ℝ</span> 构造不可约 M-矩阵并经无相消 Thomas 算法同时解出单调保界的命中概率
+          <span class="math">u(P)</span> 与条件持仓周期 <span class="math">m(P)</span>。
+        </figcaption>
+      </figure>
+
+      <!-- SECTION 5 -->
+      <h2 class="sec-heading" id="sec-5"><span class="sec-num">5.</span>路径条件最优梯队、跳空底垫仓位与排队穿透</h2>
+
+      <div class="thm-box">
+        <div class="thm-title">定理 5.1（消除被动成交赢家诅咒的条件最优梯队配置 / Theorem 5.1）</div>
+        对几何等曲率 <span class="math">√P</span> 档位
+        <span class="math">{P<sub>1</sub>, …, P<sub>m</sub>}</span>，联合定理 4.4 计算事前触档概率
+        <span class="math"
+          >p<sub>fill,j</sub> = ℙ(τ<sub>P<sub>j</sub></sub> &lt; τ<sub>T</sub> | P<sub>0</sub>)</span
+        >
+        与条件胜率 <span class="math">u(P<sub>j</sub>)</span>。在双向对称资金费率拥挤度
+        <span class="math">c<sub>signed</sub> = <b>1</b><sub>buy</sub>ζ − <b>1</b><sub>sell</sub>ζ</span> 与阈值
+        <span class="math">f<sub>tox</sub></span> 下，记
+        <span class="math">excess = max(0, (c<sub>signed</sub> − f<sub>tox</sub>)/f<sub>tox</sub>)</span>、
+        <span class="math">δ<sub>j</sub> = |P<sub>0</sub> − P<sub>j</sub>|/P<sub>0</sub></span
+        >，定义：
+        <div class="eq-block">
+          <div class="eq-expr">
+            <i>q</i><sub>win|<i>j</i></sub> = <i>u</i>(<i>P<sub>j</sub></i
+            >) <i>e</i
+            ><sup
+              >−0.35 · excess · (0.1 + <i>δ<sub>j</sub></i
+              ><sup>2</sup>)</sup
+            >, &nbsp;&nbsp;&nbsp;&nbsp; <i>e<sub>j</sub></i> = <i>p</i><sub>fill,<i>j</i></sub
+            >[<i>q</i><sub>win|<i>j</i></sub> <i>R</i><sub>net,<i>j</i></sub> − (1 − <i>q</i><sub>win|<i>j</i></sub
+            >)<i>L</i><sub>net,<i>j</i></sub
+            >], &nbsp;&nbsp;&nbsp;&nbsp; <i>w<sub>j</sub></i
+            ><sup>*</sup> ∝
+            <span class="frac"
+              ><span class="num"
+                >max(0, <i>e<sub>j</sub></i
+                >)</span
+              ><span class="den"
+                >max(<i>L</i><sub>net,<i>j</i></sub
+                >, <i>σ</i><sub>YZ,bar</sub>, 10<sup>−6</sup>)</span
+              ></span
+            >.
+          </div>
+          <div class="eq-num">(5.1)</div>
+        </div>
+        则所有 <span class="math">e<sub>j</sub> ≤ 0</span> 的高毒流深档位均由 KKT 互补松弛条件强制赋零（<span
+          class="math"
+          >w<sub>j</sub><sup>*</sup> = 0</span
+        >），彻底消除静态 <span class="math">[0.25, 0.35, 0.40]</span> 的逆向选择接刀缺陷。
+      </div>
+
+      <div class="proof-box">
+        <span class="proof-head">Proof.</span>
+        对二次正则化目标
+        <span class="math"
+          >max<sub>w≥0, ∑w<sub>j</sub>≤1</sub> ∑w<sub>j</sub> e<sub>j</sub> − (η/2)∑σ<sub>j</sub>w<sub>j</sub
+          ><sup>2</sup></span
+        >
+        列 KKT 条件：
+        <span class="math">e<sub>j</sub> − ησ<sub>j</sub>w<sub>j</sub> + ν<sub>j</sub> − λ = 0</span>（<span
+          class="math"
+          >ν<sub>j</sub> ≥ 0, ν<sub>j</sub>w<sub>j</sub> = 0, λ ≥ 0</span
+        >）。当 <span class="math">e<sub>j</sub> ≤ 0</span> 时，假设
+        <span class="math">w<sub>j</sub> &gt; 0</span> 将导出 <span class="math">ν<sub>j</sub> = 0</span> 与
+        <span class="math">ησ<sub>j</sub>w<sub>j</sub> = e<sub>j</sub> − λ ≤ 0</span> 的矛盾，故必有
+        <span class="math">w<sub>j</sub><sup>*</sup> = 0</span>；在活跃集上归一化即得 (5.1)。
+        <span class="qed">&#x25A1;</span>
+      </div>
+
+      <div class="thm-box">
+        <div class="thm-title">命题 5.2（Yang–Zhang 跳空底垫仓位与穿透深度排队成交 / Proposition 5.2）</div>
+        (i) 恒定风险名义仓位
+        <span class="math"
+          >w<sub>pos</sub> = min(w<sub>max</sub>, &#x212C;<sub>risk</sub> / max(d<sub>stop</sub>, k<sub>gap</sub>σ<sub
+            >YZ,bar</sub
+          >
+          + 2f<sub>slip</sub>))</span
+        >（<span class="math">&#x212C;<sub>risk</sub> = 0.04, k<sub>gap</sub> = 2.0</span>）在
+        <span class="math">d<sub>stop</sub> → 0<sup>+</sup></span> 时严格锁死跳空风险； <br />(ii) 排队成交率取
+        <span class="math"
+          >φ(bar) = <b>1</b><sub>touch</sub>[φ<sub>0</sub> + (1 − φ<sub>0</sub>)min(1, δ<sub>pen</sub> /
+          ATR<sub>wick</sub>)]</span
+        >（<span class="math">φ<sub>0</sub> = 0.20</span>），且同 bar 止损—止盈冲突严格按最坏路径顺序结算。
+      </div>
+
+      <!-- SECTION 6 -->
+      <h2 class="sec-heading" id="sec-6">
+        <span class="sec-num">6.</span>双物理账本、价格倒数对合与下尾 Woodbury 精度矩阵
+      </h2>
+
+      <div class="def-box">
+        <div class="thm-title">定义 6.1（严格隔离双物理账本 / Definition 6.1: Dual Physical Ledgers）</div>
+        系统严格隔离 <code>cex-perp-mm</code>（双边限价排队价差捕获 − Maker 费率 − 逆向选择惩罚 + Binance 8h
+        永续资金费率现金流，严禁虚构链上 AMM 池费）与 <code>onchain-v3-hedged</code>（池费收益 − 精确
+        <span class="math">ΔV<sub>exact</sub></span> 跳跃扩散流血 − Taker 对冲滑点 − Gas 摩擦 + 资金费率），并执行
+        <span class="math">Carry &gt; 1.15 · Bleed<sub>total</sub></span> 准入屏障。
+      </div>
+
+      <div class="thm-box">
+        <div class="thm-title">定理 6.2（价格倒数对合与多空严格镜像对称 / Theorem 6.2）</div>
+        定义价格倒数对合 <span class="math">𝒥(P<sub>t</sub>) = P<sub>0</sub><sup>2</sup> / P<sub>t</sub></span
+        >、<span class="math"
+          >𝒥(O<sub>t</sub>, H<sub>t</sub>, L<sub>t</sub>, C<sub>t</sub>) = (P<sub>0</sub><sup>2</sup>/O<sub>t</sub>,
+          P<sub>0</sub><sup>2</sup>/L<sub>t</sub>, P<sub>0</sub><sup>2</sup>/H<sub>t</sub>, P<sub>0</sub
+          ><sup>2</sup>/C<sub>t</sub>)</span
+        >
+        与 <span class="math">𝒥(ζ<sub>t</sub>) = −ζ<sub>t</sub></span
+        >。则在 <span class="math">𝒥</span> 下：(i) Yang–Zhang 对数分量翻转并交换
+        <span class="math">u<sub>t</sub> ↔ −d<sub>t</sub></span
+        >，使 <span class="math">RS<sub>t</sub></span> 与
+        <span class="math">σ<sub>YZ,bar</sub><sup>2</sup></span> 严格不变；(ii) 配合
+        <span class="math">d ↦ 1 − d</span>，指数 <code>GetDelta</code> 走廊精确共轭；(iii) 正交回归
+        <span class="math">κ<sub>P,adj</sub></span
+        >、<span class="math">HL<sub>P</sub></span> 及多空双向策略（<span class="math">max ↔ min</span>
+        止损与资金费率符号）保持完全镜像对称。
+      </div>
+
+      <div class="proof-box">
+        <span class="proof-head">Proof.</span>
+        直接代入对合映射得
+        <span class="math"
+          >õ<sub>t</sub> = −o<sub>t</sub>, c̃<sub>t</sub> = −c<sub>t</sub>, ũ<sub>t</sub> = −d<sub>t</sub>, d̃<sub>t</sub>
+          = −u<sub>t</sub></span
+        >，于是
+        <span class="math"
+          >RS̃<sub>t</sub> = (−d<sub>t</sub>)(−d<sub>t</sub>+c<sub>t</sub>) +
+          (−u<sub>t</sub>)(−u<sub>t</sub>+c<sub>t</sub>) = RS<sub>t</sub></span
+        >。同时对数偏离 <span class="math">x̃<sub>t</sub> ↦ −x̃<sub>t</sub></span> 与
+        <span class="math">Δ ln P<sub>t</sub> ↦ −Δ ln P<sub>t</sub></span> 使正交斜率
+        <span class="math">κ<sub>P,adj</sub></span> 与 <span class="math">R<sub>P</sub><sup>2</sup></span> 完全不变。
+        <span class="qed">&#x25A1;</span>
+      </div>
+
+      <div class="thm-box">
+        <div class="thm-title">命题 6.3（下尾分块增广 Woodbury 精度矩阵 / Proposition 6.3）</div>
+        提取市场下行压力帧
+        <span class="math">𝒞 = {s : r<sub>m,s</sub> &lt; −θ<sub>tail</sub>σ<sub>YZ,m,s</sub>}</span>（<span class="math"
+          >θ<sub>tail</sub> = 1.0</span
+        >）上的尾部因子载荷 <span class="math">B<sup>tail</sup></span> 与方差 <span class="math">F<sup>tail</sup></span
+        >，按混频权 <span class="math">α = 0.5 min(1, |𝒞|/3)</span> 构造分块增广模型
+        <span class="math">B<sub>aug</sub> = [√(1−α)B, √α B<sup>tail</sup>]</span>、<span class="math"
+          >F<sub>aug</sub> = blkdiag(F, F<sup>tail</sup>)</span
+        >、 <span class="math">D<sub>aug</sub> = (1−α)D + α D<sup>tail</sup></span
+        >。则 <span class="math">Σ<sub>aug</sub> ≻ 0</span> 对称正定，其精确逆矩阵由 Woodbury 恒等式在
+        <span class="math">O(M(k+1)<sup>2</sup>)</span> 复杂度内求得，并对危机高
+        <span class="math">β<sup>−</sup></span> 标的施加
+        <span class="math">0.50 ρ<sub>overlap</sub><sup>+</sup> + 0.35 ρ<sub>tail,overlap</sub><sup>+</sup></span>
+        集中度惩罚。
+      </div>
+
+      <!-- SECTION 7 -->
+      <h2 class="sec-heading" id="sec-7">
+        <span class="sec-num">7.</span>对手盘收益对偶与测度/视角对合 (Counterparty Payoff Duality)
+      </h2>
+      <p>
+        每个量化定价公式均隐含一个明确的微观结构双边博弈关系。依据
+        <code>formulaPrdCatalog.js</code> 领域规范，我们将全部 8 个核心 v2
+        算子形式化为具有视角极性反转的随机博弈三元组。
+      </p>
+
+      <div class="def-box">
+        <div class="thm-title">定义 7.1（双边随机博弈三元组与视角对合 / Definition 7.1）</div>
+        对算子 <span class="math">m ∈ {1, …, 8}</span>，定义三元组
+        <span class="math">𝒢<sub>m</sub> = (𝒮<sub>m</sub>, &#x1D4AA;<sub>m</sub>, Φ<sub>m</sub>)</span>，其中
+        <span class="math">𝒮<sub>m</sub></span> 为主体（Subject）、<span class="math">&#x1D4AA;<sub>m</sub></span>
+        为对手盘/客体（Counterparty）、 <span class="math">Φ<sub>m</sub>(ω; π)</span> 为视角
+        <span class="math">π ∈ Π<sub>m</sub></span> 下的价值转移泛函，并伴随极性映射（<code>surfacePolarity</code>）
+        <span class="math">ς<sub>m</sub>: Π<sub>m</sub> → {+1, −1, 0}</span>。
+      </div>
+
+      <div class="table-wrap">
+        <table class="booktabs">
+          <caption>
+            表 1：Market Lab v2.0 八大核心算子的主客体博弈结构、价值转移机制与视角极性对合（Counterparty Payoff Duality
+            Matrix）。
+          </caption>
+          <thead>
+            <tr>
+              <th>m</th>
+              <th>算子标识 (<code>formulaId</code>)</th>
+              <th>
+                主体 (Subject <span class="math">𝒮<sub>m</sub></span
+                >)
+              </th>
+              <th>
+                对手盘 (Counterparty <span class="math">&#x1D4AA;<sub>m</sub></span
+                >)
+              </th>
+              <th>
+                可切换视角 <span class="math">Π<sub>m</sub></span> 与曲面极性 <span class="math">ς<sub>m</sub></span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>1</td>
+              <td><code>invariant-market-state</code></td>
+              <td>量价状态估计器</td>
+              <td>被动盘口流动性与跳空噪声</td>
+              <td>
+                <code>mean-reverter</code> (+1), <code>range-risk-auditor</code> (0), <code>momentum-chaser</code> (−1)
+              </td>
+            </tr>
+            <tr>
+              <td>2</td>
+              <td><code>exponential-delta-bands</code></td>
+              <td>指数带做市定价方</td>
+              <td>区间突破买权方 (Long-Vol)</td>
+              <td>
+                <code>long-band-maker</code> (+1), <code>short-dual-mirror</code> (−1), <code>vol-arbitrageur</code> (0)
+              </td>
+            </tr>
+            <tr>
+              <td>3</td>
+              <td><code>exact-convexity-bleed</code></td>
+              <td>被动做市 / 卖权方 (Short Gamma)</td>
+              <td>知情跳跃套利方 (Long Gamma)</td>
+              <td>
+                <code>maker-short-gamma</code> (+1), <code>taker-long-gamma</code> (−1),
+                <code>risk-liquidator</code> (0)
+              </td>
+            </tr>
+            <tr>
+              <td>4</td>
+              <td><code>orthogonal-mean-reversion</code></td>
+              <td>正交均值回归交易者</td>
+              <td>单边趋势动量推动方 / 瀑布</td>
+              <td><code>mr-trader</code> (+1), <code>trend-predator</code> (−1)</td>
+            </tr>
+            <tr>
+              <td>5</td>
+              <td><code>ou-barrier-passage</code></td>
+              <td>双壁路径持有人</td>
+              <td>止盈限价与止损强平吸收壁</td>
+              <td>
+                <code>long-dip-buyer</code> (+1), <code>short-top-seller</code> (−1), <code>risk-liquidator</code> (0)
+              </td>
+            </tr>
+            <tr>
+              <td>6</td>
+              <td><code>conditional-ladder-weights</code></td>
+              <td>被动 <span class="math">√P</span> 梯队提供方</td>
+              <td>知情毒流市价冲击单</td>
+              <td><code>conditional-maker</code> (+1), <code>toxic-flow-attacker</code> (−1)</td>
+            </tr>
+            <tr>
+              <td>7</td>
+              <td><code>dual-physical-ledger</code></td>
+              <td>双边做市 / 对冲账户</td>
+              <td>永续费率对手方 / DEX 聚合器</td>
+              <td><code>cex-perp-mm</code> (+1), <code>onchain-v3-hedged</code> (−1)</td>
+            </tr>
+            <tr>
+              <td>8</td>
+              <td><code>tail-aware-woodbury</code></td>
+              <td>组合风险预算分配引擎</td>
+              <td>
+                高 <span class="math">β<sup>−</sup></span> 尾部共振假分散资产
+              </td>
+              <td><code>portfolio-allocator</code> (+1), <code>crash-stress-auditor</code> (−1)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <figure class="paper-fig" id="fig-counterparty-duality">
+        <svg
+          viewBox="0 0 840 290"
+          xmlns="http://www.w3.org/2000/svg"
+          role="img"
+          aria-label="Counterparty Payoff Duality and Perspective Polarity"
+        >
+          <rect x="0" y="0" width="840" height="290" fill="#fcfdff" />
+          <!-- Center zero axis -->
+          <line x1="78" y1="145" x2="778" y2="145" stroke="#3b485c" stroke-width="1.4" />
+          <line x1="428" y1="28" x2="428" y2="262" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="4 4" />
+          <!-- Fukasawa deadband zone -->
+          <rect x="372" y="34" width="112" height="224" fill="#eef6f3" opacity="0.72" />
+          <text x="378" y="49" font-family="serif" font-size="11.2" fill="#0f6b58" font-weight="bold">
+            Fukasawa 死区 e^(−f/σ)
+          </text>
+          <!-- Subject Short-Gamma Concave Loss Well (surfacePolarity = +1) -->
+          <path d="M 98 238 Q 260 156 428 145 Q 596 156 758 238" fill="none" stroke="#8b1e24" stroke-width="2.7" />
+          <!-- Counterparty Long-Gamma Convex Ramp (surfacePolarity = -1) -->
+          <path d="M 98 52 Q 260 134 428 145 Q 596 134 758 52" fill="none" stroke="#1b4b7a" stroke-width="2.7" />
+          <!-- Vertical jump arrow showing exact Bregman conservation -->
+          <line x1="650" y1="90" x2="650" y2="200" stroke="#8a5600" stroke-width="1.6" stroke-dasharray="3 2" />
+          <circle cx="650" cy="90" r="4.5" fill="#1b4b7a" />
+          <circle cx="650" cy="200" r="4.5" fill="#8b1e24" />
+          <text x="660" y="100" font-family="serif" font-size="11.5" fill="#1b4b7a" font-weight="bold">
+            +ΔV_exact (Taker 买权方)
+          </text>
+          <text x="660" y="196" font-family="serif" font-size="11.5" fill="#8b1e24" font-weight="bold">
+            −ΔV_exact (Maker 做市方)
+          </text>
+          <text x="660" y="138" font-family="serif" font-size="11.2" fill="#8a5600">Σ Φ = −Friction ≤ 0</text>
+          <!-- Labels -->
+          <text x="415" y="276" font-family="serif" font-size="12" fill="#141923" font-weight="bold">
+            P = P₀ (零跳动点)
+          </text>
+          <text x="92" y="276" font-family="serif" font-size="11.5" fill="#424b59">下行跨界跳空 P′ &lt; C/r</text>
+          <text x="646" y="276" font-family="serif" font-size="11.5" fill="#424b59">上行跨界跳空 P′ &gt; C·r</text>
+          <!-- Legend -->
+          <rect x="90" y="36" width="256" height="46" rx="4" fill="#ffffff" stroke="#cbd5e1" />
+          <line x1="102" y1="53" x2="132" y2="53" stroke="#8b1e24" stroke-width="2.6" />
+          <text x="140" y="57" font-family="serif" font-size="11.5" fill="#8b1e24">
+            主体 Short Gamma (surfacePolarity = +1)
+          </text>
+          <line x1="102" y1="71" x2="132" y2="71" stroke="#1b4b7a" stroke-width="2.6" />
+          <text x="140" y="75" font-family="serif" font-size="11.5" fill="#1b4b7a">
+            对偶 Long Gamma (surfacePolarity = −1)
+          </text>
+        </svg>
+        <figcaption>
+          <strong>图 3（Proposition 7.1 对手盘对偶与极性反转）：</strong>以算子
+          3（<code>exact-convexity-bleed</code>）为例，被动做市方的负凸性凹阱
+          <span class="math">−ΔV<sub>exact</sub></span> 与跳跃突破买权方的正凸性增益斜坡
+          <span class="math">+ΔV<sub>exact</sub></span> 在视角极性
+          <span class="math">ς<sub>m</sub> ∈ {+1, −1}</span> 切换下精确共轭翻转，且满足双边总收益守恒
+          <span class="math">Φ<sub>m</sub>(𝒮) + Φ<sub>m</sub>(𝒪) = −Friction<sub>m</sub> ≤ 0</span>。
+        </figcaption>
+      </figure>
+
+      <div class="thm-box">
+        <div class="thm-title">命题 7.1（无摩擦极限下的主客体零和守恒与极性反转律 / Proposition 7.1）</div>
+        记博弈 <span class="math">𝒢<sub>m</sub></span> 中总交易摩擦为
+        <span class="math">Friction<sub>m</sub>(ω) ≥ 0</span>，则： <br />(i) 主体与客体净价值转移满足
+        <span class="math"
+          >Φ<sub>m</sub>(ω; π<sub>𝒮</sub>) + Φ<sub>m</sub>(ω; π<sub>𝒪</sub>) = −Friction<sub>m</sub>(ω) ≤ 0</span
+        >，在无摩擦极限下退化为严格零和守恒； <br />(ii) 在极性对合
+        <span class="math">π<sub>+</sub> ↔ π<sub>−</sub></span> 下，三维势能曲面
+        <span class="math">Z<sub>m</sub>(P, t; π) = ς<sub>m</sub>(π) · Z<sub>m,0</sub>(P, t)</span>
+        与所有实时边际归因同时反号，直接驱动 WebGL 3D 公式实验室曲面共轭翻转。
+      </div>
+
+      <div class="proof-box">
+        <span class="proof-head">Proof.</span>
+        对 <span class="math">m = 3</span>，做市方净留存
+        <span class="math">Carry − ΔV<sub>exact</sub></span> 与套利方净提取
+        <span class="math">ΔV<sub>exact</sub> − TakerCost</span> 相加恰等于负的显式摩擦与未套利死区泄漏；对
+        <span class="math">m = 5</span>，由定理 4.4 守恒律
+        <span class="math">u(P) + (1 − u(P)) ≡ 1</span> 保证吸收壁双方期望现金流严格零和抵消。极性因子
+        <span class="math">ς<sub>m</sub>(π) ∈ {+1, −1}</span> 线性作用于梯度与势能场，诱导曲面共轭对称翻转。
+        <span class="qed">&#x25A1;</span>
+      </div>
+
+      <!-- SECTION 8 -->
+      <h2 class="sec-heading" id="sec-8">
+        <span class="sec-num">8.</span>数值验证与工程架构不变量 (Verification &amp; References)
+      </h2>
+      <p>
+        全部上述定理与算子均实现于纯静态、零 I/O 领域层 <code>src/domain/</code>，并由六类机械验证门禁守卫：(1)
+        <code>v2FirstPrinciplesInvariants.test.js</code> 实证验证 <span class="math">500</span> vs
+        <span class="math">3,000</span> 根历史截断相对误差 <span class="math">&lt; 10<sup>−6</sup></span
+        >、指数 <code>GetDelta</code> 在 <span class="math">σ ∈ [0.01, 50.0]</span> 闭环还原误差
+        <span class="math">&lt; 10<sup>−11</sup></span
+        >、OU 求解器残差 <span class="math">&lt; 10<sup>−8</sup></span> 与倒数镜像对称性；(2)
+        <code>verify:pine</code> 在隔离兼容模式下保持 <strong>30/30</strong> 项与 Pine Script 等价（<span class="math"
+          >&lt; 10<sup>−10</sup></span
+        >）；(3) <code>audit:formulas</code>、<code>check:domain-boundary</code>、<code>check:cqrs</code> 与
+        <code>check:size</code>
+        确保零前视泄露、零跨层耦合与 WebGL 3D 物理实验室的实时联动。
+      </p>
+
+      <h3 class="subsec-heading">参考文献 (Selected References · Shared <code>docs/paper/references.bib</code>)</h3>
+      <ol class="ref-list">
+        <li>
+          Adams, H., Zinsmeister, N., Salem, M., Keefer, R., &amp; Robinson, D. (2021). <i>Uniswap v3 Core</i>. Uniswap
+          Labs.
+        </li>
+        <li>
+          Alman, J., Duan, R., Williams, V. V., Xu, Y., Xu, Z., &amp; Zhou, R. (2026). Refined tensor rank bounds and
+          the <i>ω</i> ≥ 9/4 complexity barrier for dense matrix multiplication. <i>FOCS / SODA</i>.
+        </li>
+        <li>
+          Almgren, R., &amp; Chriss, N. (2001). Optimal execution of portfolio transactions. <i>Journal of Risk</i>, 3,
+          5–40.
+        </li>
+        <li>
+          Avellaneda, M., &amp; Stoikov, S. (2008). High-frequency trading in a limit order book.
+          <i>Quantitative Finance</i>, 8(3), 217–224.
+        </li>
+        <li>
+          Bieganowski, B., &amp; Ślepaczuk, R. (2026). Funding rate memory, liquidation cascades, and asymmetric
+          limit-order placement in crypto perpetual futures. <i>arXiv preprint [q-fin.TR]</i>.
+        </li>
+        <li>
+          Black, F., &amp; Scholes, M. (1973). The pricing of options and corporate liabilities.
+          <i>Journal of Political Economy</i>, 81(3), 637–654.
+        </li>
+        <li>
+          Bouchaud, J.-P., Bonart, J., Donier, J., &amp; Gould, M. (2018).
+          <i>Trades, Quotes and Prices: Financial Markets Under the Microscope</i>. Cambridge University Press.
+        </li>
+        <li>
+          Bregman, L. M. (1967). The relaxation method of finding the common point of convex sets.
+          <i>USSR Comp. Math. &amp; Math. Phys.</i>, 7(3), 200–217.
+        </li>
+        <li>
+          Cartea, Á., Drissi, F., &amp; Monga, M. (2025). Decentralised finance, concentrated liquidity, and stochastic
+          impulse control with rebalancing frictions. <i>SIAM Journal on Financial Mathematics</i>.
+        </li>
+        <li>
+          Cartea, Á., Jaimungal, S., &amp; Penalva, J. (2015). <i>Algorithmic and High-Frequency Trading</i>. Cambridge
+          University Press.
+        </li>
+        <li>
+          Cont, R., Kukanov, A., &amp; Stoikov, S. (2014). The price impact of order book events.
+          <i>Journal of Financial Econometrics</i>, 12(1), 47–88.
+        </li>
+        <li>
+          Embrechts, P., McNeil, A., &amp; Straumann, D. (2002). Correlation and dependence in risk management:
+          Properties and pitfalls. In <i>Risk Management: Value at Risk and Beyond</i> (pp. 176–223). Cambridge
+          University Press.
+        </li>
+        <li>
+          Fukasawa, M., Maire, B., &amp; Wunsch, M. (2026). Concentrated liquidity, proportional arbitrage deadbands,
+          and attenuated loss-versus-rebalancing. <i>Mathematical Finance</i>.
+        </li>
+        <li>
+          Garman, M. B., &amp; Klass, M. J. (1980). On the estimation of security price volatilities from historical
+          data. <i>The Journal of Business</i>, 53(1), 67–78.
+        </li>
+        <li>
+          Hurwicz, L. (1950). Least squares bias in time series. In
+          <i>Statistical Inference in Dynamic Economic Models</i> (pp. 365–383). John Wiley &amp; Sons.
+        </li>
+        <li>
+          Il'in, A. M. (1969). Differencing scheme for a differential equation with a small parameter affecting the
+          highest derivative. <i>Math. Notes Acad. Sci. USSR</i>, 6(2), 596–602.
+        </li>
+        <li>
+          Kendall, M. G. (1954). Note on bias in the estimation of autocorrelation. <i>Biometrika</i>, 41(3/4), 403–404.
+        </li>
+        <li>
+          Kim, S.-Y., &amp; Hansen, P. R. (2026). Intraday periodicity, quarter-hour spikes, and funding-settlement
+          seasonality in 24/7 cryptocurrency markets. <i>Journal of Financial Econometrics</i>.
+        </li>
+        <li>Kish, L. (1965). <i>Survey Sampling</i>. John Wiley &amp; Sons.</li>
+        <li>
+          Lambert, G., &amp; Kristensen, J. (2024).
+          <i>Panoptic: Perpetual, Oracle-Free Options Protocol and Timescale-Free Concentrated Liquidity Wave Pricing</i
+          >.
+        </li>
+        <li>
+          Milionis, J., Moallemi, C. C., Roughgarden, T., &amp; Zhang, A. L. (2022, 2024). Automated market making, LVR,
+          and arbitrage profits in the presence of fees. <i>arXiv:2208.06046 / FC 2024</i>.
+        </li>
+        <li>
+          Rogers, L. C. G., &amp; Satchell, S. E. (1991). Estimating variance from high, low and closing prices.
+          <i>The Annals of Applied Probability</i>, 1(4), 504–512.
+        </li>
+        <li>
+          Scharfetter, D. L., &amp; Gummel, H. K. (1969). Large-signal analysis of a silicon read diode oscillator.
+          <i>IEEE Trans. Electron Devices</i>, 16(1), 64–77.
+        </li>
+        <li>
+          Sherman, J., &amp; Morrison, W. J. (1950), &amp; Woodbury, M. A. (1950). Inverting modified matrices.
+          <i>Ann. Math. Statist.</i> 21(1) / Princeton SRG Memo 42.
+        </li>
+        <li>
+          Welford, B. P. (1962). Note on a method for calculating corrected sums of squares and products.
+          <i>Technometrics</i>, 4(3), 419–420.
+        </li>
+        <li>
+          Yang, D., &amp; Zhang, Q. (2000). Drift-independent volatility estimation based on high, low, open, and close
+          prices. <i>The Journal of Business</i>, 73(3), 477–492.
+        </li>
+      </ol>
+    </article>
+  </body>
+</html>

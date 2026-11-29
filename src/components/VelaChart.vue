@@ -4,72 +4,38 @@ import ChartStatusBar from './ChartStatusBar.vue'
 import ChartDisplayTools from './ChartDisplayTools.vue'
 import ChartStrategyBar from './ChartStrategyBar.vue'
 import WorkbenchSummary from './WorkbenchSummary.vue'
-import PriceReferenceLegend from './PriceReferenceLegend.vue'
 import ImpactReferenceLegend from './ImpactReferenceLegend.vue'
 import { buildChartMarkers } from '../domain/research-visualization/chartMarkers.js'
 import { toVelaTime } from '../infrastructure/charting/velaResearchAdapter.js'
 import { createVelaChartAdapter } from '../infrastructure/charting/velaChartAdapter.js'
+import { createMarketLabDataProvider, stripMarketLabPrefix } from '../infrastructure/charting/marketLabDataProvider.js'
 import { waitForChartOperation } from '../infrastructure/charting/chartOperation.js'
 import { useMarketLabChartIndicators } from '../composables/useMarketLabChartIndicators.js'
 import { useVelaDrawings } from '../composables/useVelaDrawings.js'
 import { useBreakpoint } from '../composables/useBreakpoint.js'
+import { useLabStore } from '../stores/labStore.js'
 
 const props = defineProps({
-  rows: { type: Array, required: true },
-  allRows: { type: Array, default: null },
-  source: { type: Object, default: null },
-  costPath: { type: Array, required: true },
-  formulaPath: { type: Array, required: true },
-  causalPath: { type: Array, default: () => [] },
-  centerPath: { type: Array, default: () => [] },
-  referenceMap: { type: Object, default: null },
-  referenceQuery: { type: Object, default: null },
   impactMap: { type: Object, default: null },
-  centerConfig: { type: Object, default: () => ({}) },
-  entryPrice: { type: Number, required: true },
-  replay: { type: Object, required: true },
-  market: { type: Object, default: null },
-  decision: { type: Object, default: null },
-  position: { type: Object, default: null },
-  summary: { type: Object, default: null },
-  drawingScope: { type: String, default: '' },
-  overlays: { type: Object, required: true },
-  input: { type: Object, required: true },
-  chartStrategy: { type: Object, default: null },
-  chartStrategyId: { type: String, default: 'off' },
-  chartStrategyCatalog: { type: Array, default: () => [] },
-  intradayOverlays: { type: Object, default: null },
-  intradayHud: { type: Object, default: null },
   theme: { type: String, default: 'light' },
 })
-const emit = defineEmits([
-  'cursor-change',
-  'reanchor',
-  'use-latest',
-  'param-change',
-  'center-input-change',
-  'set-overlay',
-  'set-chart-strategy',
-  'ready',
-  'fatal-error',
-  'open-market-impact',
-  'open-portfolio-rotation',
-])
+const emit = defineEmits(['ready', 'fatal-error', 'open-market-impact', 'open-portfolio-rotation'])
+const lab = useLabStore()
 const el = ref(null),
   loading = ref(true)
 const { isMobile } = useBreakpoint()
-const showProfile = computed(() => props.overlays.stockChipProfile !== false && !isMobile.value)
-const model = useMarketLabChartIndicators(props)
+const showProfile = computed(() => lab.chartOverlays?.stockChipProfile !== false && !isMobile.value)
+const model = useMarketLabChartIndicators(lab)
 const cursorIndex = ref(null)
-const isReanchored = computed(() => Array.isArray(props.allRows) && props.rows.length < props.allRows.length)
+const isReanchored = computed(() => Array.isArray(lab.rows) && lab.activeRows.length < lab.rows.length)
 const provenanceModeLabel = computed(() => {
-  const mode = props.intradayOverlays?.provenance?.dataMode ?? props.intradayHud?.provenance?.dataMode
+  const mode = lab.intradayChartOverlays?.provenance?.dataMode ?? lab.intradayHudTelemetry?.provenance?.dataMode
   if (mode === 'live') return '实时 · Binance'
   if (mode === 'fallback') return '离线兜底 · 静态样本'
   return '静态样本'
 })
 const isCryptoIntraday = computed(() => {
-  const raw = props.intradayHud?.interval ?? props.source?.interval ?? props.source?.timeframe ?? '1d'
+  const raw = lab.intradayHudTelemetry?.interval ?? lab.source?.interval ?? lab.source?.timeframe ?? '1d'
   return String(raw).toLowerCase() !== '1d'
 })
 let adapter = null,
@@ -85,25 +51,45 @@ let fittedRows = null,
 const controller = new AbortController()
 const drawing = useVelaDrawings({
   getAdapter: () => adapter,
-  getScope: () => props.drawingScope,
-  getAnchorTime: () => toVelaTime(props.rows[0]?.date),
+  getScope: () => lab.sourceKey,
+  getAnchorTime: () => toVelaTime(lab.activeRows[0]?.date),
 })
+const provider = createMarketLabDataProvider(() => ({
+  rows: lab.activeRows,
+  source: lab.source,
+  interval: lab.activeInterval,
+  symbols: [
+    ...(lab.marketSamples ?? []),
+    ...(lab.cryptoPresets ?? []).map((p) => ({ ...p, market: '加密' })),
+    ...(lab.source?.symbol ? [lab.source] : []),
+  ],
+}))
 
 onMounted(async () => {
   try {
-    const initialRows = props.rows
-    const initialSource = props.source
-    const initialScope = props.drawingScope
+    const initialRows = lab.activeRows
+    const initialSource = lab.source
     const next = await createVelaChartAdapter({
       element: el.value,
-      rows: props.rows,
-      source: props.source,
+      rows: lab.activeRows,
+      source: lab.source,
       theme: props.theme,
+      provider,
+      volumeEnabled: lab.chartOverlays?.volume !== false,
       onCursor: handleCursor,
       onBarClick: handleBarClick,
-      onOverlayChange: (key, value) => emit('set-overlay', key, value),
-      onCenterInputChange: (command) => {
-        if (!disposed) emit('center-input-change', { ...command, sourceKey: initialScope })
+      onOverlayChange: (key, value) => lab.setChartOverlay?.(key, value),
+      onMarketChange: ({ symbol, interval }) => {
+        if (disposed) return
+        const cleanSymbol = symbol ? stripMarketLabPrefix(symbol) : symbol
+        if (interval && interval !== lab.activeInterval && (!cleanSymbol || cleanSymbol === lab.source?.symbol)) {
+          lab.setInterval?.(interval)
+        } else if (
+          cleanSymbol &&
+          (cleanSymbol !== lab.source?.symbol || (interval && interval !== lab.activeInterval))
+        ) {
+          lab.loadSymbol?.(cleanSymbol, interval ?? lab.activeInterval)
+        }
       },
       onError: handleFailure,
       signal: controller.signal,
@@ -113,15 +99,16 @@ onMounted(async () => {
       return
     }
     adapter = next
-    if (initialRows !== props.rows || initialSource !== props.source) await adapter.setRows(props.rows, props.source)
+    if (initialRows !== lab.activeRows || initialSource !== lab.source)
+      await adapter.setRows(lab.activeRows, lab.source)
     if (disposed) return
     await sync()
     if (disposed) return
     drawing.attach()
     adapter.fit()
-    fittedRows = props.rows
-    fittedAllRows = props.allRows
-    fittedScope = props.drawingScope
+    fittedRows = lab.activeRows
+    fittedAllRows = lab.rows
+    fittedScope = lab.sourceKey
     observer = new ResizeObserver(() => {
       adapter?.resize()
     })
@@ -147,32 +134,26 @@ onBeforeUnmount(() => {
   adapter?.destroy()
 })
 watch(
-  () => [
-    model.value,
-    props.decision,
-    props.replay,
-    props.chartStrategy,
-    props.overlays,
-    props.centerConfig,
-    props.referenceMap,
-    props.impactMap,
-    props.intradayOverlays,
+  [
+    () => lab.chartOverlayRevision,
+    () => lab.replay,
+    () => props.impactMap,
+    () => lab.intradayChartOverlays,
+    () => lab.chartStrategy,
+    () => lab.graph?.decision,
+    showProfile,
   ],
   () => sync().catch(handleFailure),
-  { deep: true },
 )
 watch(
-  () => [props.rows, props.drawingScope, props.source?.symbol, props.source?.interval, props.source?.timeframe],
+  () => [lab.activeRows, lab.sourceKey, lab.source?.symbol, lab.source?.interval, lab.source?.timeframe],
   async () => {
     const generation = ++rowGeneration
     cursorIndex.value = null
-    emit('cursor-change', null)
+    lab.setHoverIndex?.(null)
     if (!adapter) return
     const sameDataset = Boolean(
-      props.allRows &&
-      props.allRows === fittedAllRows &&
-      props.drawingScope === fittedScope &&
-      props.rows !== fittedRows,
+      lab.rows && lab.rows === fittedAllRows && lab.sourceKey === fittedScope && lab.activeRows !== fittedRows,
     )
     const shouldPreserveViewport = sameDataset
     const rangeToRestore = shouldPreserveViewport
@@ -181,46 +162,44 @@ watch(
     preserveViewportOnReanchor = false
     savedVisibleRange = null
     try {
-      await adapter.setRows(props.rows, props.source)
+      await adapter.setRows(lab.activeRows, lab.source)
       if (disposed || generation !== rowGeneration) return
       await sync()
       if (disposed || generation !== rowGeneration) return
       drawing.loadScope()
       if (shouldPreserveViewport) {
         if (rangeToRestore) adapter.setVisibleRange?.(rangeToRestore)
-      } else if (props.rows !== fittedRows || props.drawingScope !== fittedScope) {
+      } else if (lab.activeRows !== fittedRows || lab.sourceKey !== fittedScope) {
         adapter.fit()
       }
-      fittedRows = props.rows
-      fittedAllRows = props.allRows
-      fittedScope = props.drawingScope
+      fittedRows = lab.activeRows
+      fittedAllRows = lab.rows
+      fittedScope = lab.sourceKey
     } catch (error) {
       if (!disposed && generation === rowGeneration) emit('fatal-error', error)
     }
   },
 )
 watch(() => props.theme, syncTheme)
-watch(showProfile, () => sync().catch(handleFailure))
 
 async function sync() {
   if (!adapter || disposed) return
   await adapter.sync(model.value, {
-    rows: props.rows,
-    interval: props.source?.timeframe ?? props.source?.interval ?? null,
-    costPath: props.costPath,
-    referenceMap: props.referenceMap,
+    rows: lab.activeRows,
+    interval: lab.source?.timeframe ?? lab.source?.interval ?? lab.activeInterval ?? null,
+    costPath: lab.costPath,
+    formulaPath: lab.formulaPath,
     impactMap: props.impactMap,
-    intradayOverlays: props.intradayOverlays,
-    centerConfig: props.centerConfig,
-    overlays: props.overlays,
+    intradayOverlays: lab.intradayChartOverlays,
+    overlays: lab.chartOverlays,
     profilePaintEnabled: !isMobile.value,
     markers: buildChartMarkers({
-      rows: props.rows,
-      replay: props.replay,
-      decision: props.decision,
-      overlays: props.overlays,
-      formulaPath: props.formulaPath,
-      strategyMarkers: props.chartStrategy?.markers ?? [],
+      rows: lab.activeRows,
+      replay: lab.replay,
+      decision: lab.graph?.decision,
+      overlays: lab.chartOverlays,
+      formulaPath: lab.formulaPath,
+      strategyMarkers: lab.chartStrategy?.markers ?? [],
     }),
   })
   await adapter.whenReady()
@@ -235,23 +214,23 @@ function syncTheme() {
   adapter?.setTheme(document.documentElement.classList.contains('dark') ? 'dark' : 'light')
 }
 function handleCursor(time) {
-  const index = time === null ? -1 : props.rows.findIndex((row) => toVelaTime(row.date) === time)
+  const index = time === null ? -1 : lab.activeRows.findIndex((row) => toVelaTime(row.date) === time)
   cursorIndex.value = index < 0 ? null : index
-  emit('cursor-change', cursorIndex.value)
+  lab.setHoverIndex?.(cursorIndex.value)
 }
 function handleBarClick(time) {
   if (time === null || time === undefined) return
-  const searchRows = Array.isArray(props.allRows) && props.allRows.length ? props.allRows : props.rows
+  const searchRows = Array.isArray(lab.rows) && lab.rows.length ? lab.rows : lab.activeRows
   const index = searchRows.findIndex((row) => toVelaTime(row.date) === time)
   if (index < 0) return
-  if (index === props.rows.length - 1) {
+  if (index === lab.activeRows.length - 1) {
     savedVisibleRange = null
     preserveViewportOnReanchor = false
   } else {
     savedVisibleRange = adapter?.getVisibleRange?.() ?? null
     preserveViewportOnReanchor = true
   }
-  emit('reanchor', index)
+  lab.setCursorIndex?.(index)
 }
 </script>
 
@@ -260,62 +239,48 @@ function handleBarClick(time) {
     <div class="main-chart-chrome">
       <div class="chart-control-deck">
         <ChartDisplayTools
-          :overlays="overlays"
+          :overlays="lab.chartOverlays"
           :ready="!loading"
           :chip-available="!isMobile"
           chip-source="Vela 可见区间成交量分布（OHLCV 代理）"
-          @set-overlay="(key, value) => emit('set-overlay', key, value)"
+          @set-overlay="(key, value) => lab.setChartOverlay(key, value)"
         />
-        <ChartStatusBar :input="input" @change="(field, value) => emit('param-change', field, value)" />
+        <ChartStatusBar :input="lab.input" @change="(field, value) => lab.setInputField(field, value)" />
       </div>
 
       <ChartStrategyBar
-        v-if="chartStrategyCatalog.length"
-        :strategy-id="chartStrategyId"
-        :catalog="chartStrategyCatalog"
-        :strategy="chartStrategy"
-        :intraday-hud="intradayHud"
+        v-if="lab.chartStrategyCatalog?.length"
+        :strategy-id="lab.chartStrategyId"
+        :catalog="lab.chartStrategyCatalog"
+        :strategy="lab.chartStrategy"
+        :intraday-hud="lab.intradayHudTelemetry"
         :is-intraday="isCryptoIntraday"
         :ready="!loading"
-        @select="(id) => emit('set-chart-strategy', id)"
+        @select="(id) => lab.setChartStrategy(id)"
         @open-rotation="emit('open-portfolio-rotation')"
       />
 
       <div
-        v-if="summary || overlays.priceReferenceMap !== false || overlays.impactReferenceMap !== false || intradayHud"
+        v-if="lab.workbenchSummary || lab.chartOverlays?.impactReferenceMap !== false || lab.intradayHudTelemetry"
         class="chart-telemetry-strip"
       >
-        <WorkbenchSummary v-if="summary" :model="summary" compact />
-        <span class="chart-provenance-chip" :class="intradayOverlays?.provenance?.dataMode">
+        <WorkbenchSummary v-if="lab.workbenchSummary" :model="lab.workbenchSummary" compact />
+        <span class="chart-provenance-chip" :class="lab.intradayChartOverlays?.provenance?.dataMode">
           {{ provenanceModeLabel }} · research-only / scenario-proxy
-        </span>
-        <span v-if="intradayHud?.horizonBars" class="chart-hud-pill"> H_bars {{ intradayHud.horizonBars }} </span>
-        <span
-          v-if="intradayHud?.firstPassageProb !== null && intradayHud?.firstPassageProb !== undefined"
-          class="chart-hud-pill"
-        >
-          FirstPassage {{ (intradayHud.firstPassageProb * 100).toFixed(1) }}%
         </span>
         <button
           v-if="isReanchored"
           type="button"
           class="chart-reanchor-reset"
           title="回到最新 K 线"
-          @click="emit('use-latest')"
+          @click="lab.useLatestObservation?.()"
         >
-          回到最新 ({{ rows.length }}/{{ allRows.length }})
+          回到最新 ({{ lab.activeRows.length }}/{{ lab.rows.length }})
         </button>
-        <PriceReferenceLegend
-          v-if="overlays.priceReferenceMap !== false"
-          :snapshot="referenceMap"
-          :query="referenceQuery"
-          :date="rows[cursorIndex ?? rows.length - 1]?.date"
-          :band-visible="overlays.priceBands !== false && overlays.costBand !== false"
-        />
         <ImpactReferenceLegend
-          v-if="overlays.impactReferenceMap !== false"
+          v-if="lab.chartOverlays?.impactReferenceMap !== false"
           :snapshot="impactMap"
-          :date="rows[cursorIndex ?? rows.length - 1]?.date"
+          :date="lab.activeRows[cursorIndex ?? lab.activeRows.length - 1]?.date"
           @open-research="emit('open-market-impact')"
         />
       </div>

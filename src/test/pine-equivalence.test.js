@@ -19,6 +19,8 @@ function latestEligiblePrefix(rows, tradingDaysPerYear) {
   const path = buildFormulaPath(rows, {
     tradingDaysPerYear,
     deltaSlope: PINE_DEFAULTS.delta_slope,
+    marketMode: 'adaptive-prefix',
+    deltaMode: 'pade-legacy',
   })
   for (let index = path.length - 1; index >= 0; index -= 1) {
     if (path[index].formulaHorizonSessions) return { rows: rows.slice(0, index + 1), point: path[index] }
@@ -30,7 +32,7 @@ for (const { symbol, path } of FIXTURES) {
   describe(`Pine ↔ JS prefix-causal alignment: ${symbol}`, () => {
     const rows = loadCsv(path)
     const tdpy = inferTdpy({ symbol }).value
-    const jsRef = buildMarketState(rows, tdpy)
+    const jsRef = buildMarketState(rows, { tradingDaysPerYear: tdpy, mode: 'adaptive-prefix' })
     const pine = pineEquivalent(rows, { trading_sessions_per_year: tdpy })
 
     it('使用网站推导的交易日年化口径', () => {
@@ -120,6 +122,8 @@ describe('Pine ↔ JS 动态周期结构分支', () => {
   const path = buildFormulaPath(rows, {
     tradingDaysPerYear: tdpy,
     deltaSlope: PINE_DEFAULTS.delta_slope,
+    marketMode: 'adaptive-prefix',
+    deltaMode: 'pade-legacy',
   })
   const cases = [
     { side: 'long', source: 'adaptive-cost-window-low-extreme' },

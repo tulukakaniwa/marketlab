@@ -79,10 +79,16 @@ describe('Tier 5 real static crypto-intraday data sweep (30 datasets)', () => {
           feeRate: 0.0006,
         })
         if (pin) {
-          expect(pin.stopPrice).toBeLessThan(pin.signalClose)
-          expect(pin.targetPrice).toBeGreaterThan(pin.signalClose)
+          if (pin.side === 'buy') {
+            expect(pin.stopPrice).toBeLessThan(pin.signalClose)
+            expect(pin.targetPrice).toBeGreaterThan(pin.signalClose)
+            expect(pin.rungs[2].limitPrice).toBeGreaterThan(pin.stopPrice)
+          } else {
+            expect(pin.stopPrice).toBeGreaterThan(pin.signalClose)
+            expect(pin.targetPrice).toBeLessThan(pin.signalClose)
+            expect(pin.rungs[2].limitPrice).toBeLessThan(pin.stopPrice)
+          }
           expect(pin.rungs.length).toBe(3)
-          expect(pin.rungs[2].limitPrice).toBeGreaterThan(pin.stopPrice)
         }
 
         const brk = detectSqueezeBreakoutSignalAt({
@@ -96,7 +102,8 @@ describe('Tier 5 real static crypto-intraday data sweep (30 datasets)', () => {
           feeRate: 0.0006,
         })
         if (brk) {
-          expect(brk.stopPrice).toBeLessThan(brk.signalClose)
+          if (brk.side === 'buy') expect(brk.stopPrice).toBeLessThan(brk.signalClose)
+          else expect(brk.stopPrice).toBeGreaterThan(brk.signalClose)
           expect(brk.feeBarrier.passed).toBe(true)
         }
       }
@@ -165,6 +172,8 @@ describe('Tier 5 real static crypto-intraday data sweep (30 datasets)', () => {
         expect(withoutWoodbury.status).toBe('ready')
         expect(withWoodbury.woodburyDiagnostics?.status).toBe('ready')
         expect(withWoodbury.woodburyDiagnostics?.enabled).toBe(true)
+        expect(withWoodbury.woodburyDiagnostics?.crashFrameCount).toBeGreaterThanOrEqual(0)
+        expect(Object.keys(withWoodbury.woodburyDiagnostics?.tailBetaMap ?? {})).toHaveLength(12)
         expect(withoutWoodbury.woodburyDiagnostics?.enabled).toBe(false)
         expect(withWoodbury.summary.avgUtilization).toBeGreaterThanOrEqual(0)
         expect(withWoodbury.summary.avgUtilization).toBeLessThanOrEqual(1)

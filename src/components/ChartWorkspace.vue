@@ -1,67 +1,31 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { useChartWorkspace } from '../composables/useChartWorkspace.js'
+import { useLabStore } from '../stores/labStore.js'
 
 const props = defineProps({
-  rows: { type: Array, required: true },
-  allRows: { type: Array, default: null },
-  source: { type: Object, default: null },
-  costPath: { type: Array, required: true },
-  formulaPath: { type: Array, required: true },
-  causalPath: { type: Array, default: () => [] },
-  centerPath: { type: Array, default: () => [] },
-  referenceMap: { type: Object, default: null },
-  referenceQuery: { type: Object, default: null },
   impactMap: { type: Object, default: null },
-  centerConfig: { type: Object, default: () => ({}) },
-  entryPrice: { type: Number, required: true },
-  replay: { type: Object, required: true },
-  market: { type: Object, default: null },
-  decision: { type: Object, default: null },
-  position: { type: Object, default: null },
-  summary: { type: Object, default: null },
-  drawingScope: { type: String, default: '' },
-  overlays: { type: Object, required: true },
-  input: { type: Object, required: true },
-  chartStrategy: { type: Object, default: null },
-  chartStrategyId: { type: String, default: 'off' },
-  chartStrategyCatalog: { type: Array, default: () => [] },
-  intradayOverlays: { type: Object, default: null },
-  intradayHud: { type: Object, default: null },
   theme: { type: String, default: 'light' },
 })
 
-const emit = defineEmits([
-  'cursor-change',
-  'reanchor',
-  'use-latest',
-  'param-change',
-  'center-input-change',
-  'set-overlay',
-  'set-chart-strategy',
-  'native-settings-change',
-  'open-market-impact',
-  'open-portfolio-rotation',
-])
+const emit = defineEmits(['open-market-impact', 'open-portfolio-rotation'])
+const lab = useLabStore()
 const workspace = useChartWorkspace()
 const runtimeLoading = ref(false)
 const currentComponent = computed(() => workspace.activeComponent.value)
-const engineKey = computed(() => `vela:${props.drawingScope}`)
+const engineKey = computed(() => `vela:${lab.sourceKey}`)
 const switchLoading = computed(() => workspace.loading.value || runtimeLoading.value)
 
 function handleFailure(error) {
   runtimeLoading.value = false
-  emit('native-settings-change', false)
   workspace.fallback(error)
 }
 function handleReady() {
   runtimeLoading.value = false
   workspace.confirmReady()
-  emit('native-settings-change', true)
 }
 function handleLoading(value) {
   runtimeLoading.value = value
-  if (value) emit('native-settings-change', false)
 }
 </script>
 
@@ -71,14 +35,8 @@ function handleLoading(value) {
       :is="currentComponent"
       v-if="currentComponent"
       :key="engineKey"
-      v-bind="props"
-      @param-change="(field, value) => emit('param-change', field, value)"
-      @center-input-change="(command) => emit('center-input-change', command)"
-      @cursor-change="(index) => emit('cursor-change', index)"
-      @reanchor="(index) => emit('reanchor', index)"
-      @use-latest="emit('use-latest')"
-      @set-overlay="(key, value) => emit('set-overlay', key, value)"
-      @set-chart-strategy="(id) => emit('set-chart-strategy', id)"
+      :impact-map="props.impactMap"
+      :theme="props.theme"
       @loading-change="handleLoading"
       @fatal-error="handleFailure"
       @ready="handleReady"

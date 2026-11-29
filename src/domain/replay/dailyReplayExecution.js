@@ -1,24 +1,51 @@
-import { deriveRecoveryHorizon, resolveExitTargetReturn } from '../formulas/core.js'
+import { deriveRecoveryHorizon } from '../formulas/core.js'
+import { computeQueuePenetrationFill } from '../strategy-planning/makerLadderRules.js'
+import {
+  exitTargetReturn,
+  initialExitPlan,
+  mergeExitPlan,
+  orderExitPlan,
+  positionTotals,
+  reducePlansProRata,
+  totalExitPlansEquity,
+} from './dailyReplayLots.js'
 import { formulaStrategySnapshot } from './dailyReplayReport.js'
+import {
+  applyShortMarginFill,
+  closeShortAccountPosition,
+  coverShortMarginFill,
+  eventRow,
+  resolveShortLotExit,
+} from './dailyReplayShortExecution.js'
+
+export { initialExitPlan, mergeExitPlan, orderExitPlan, positionTotals, totalExitPlansEquity }
 
 const INTRABAR_POLICY = 'open-gap-first-then-stop-first-when-intrabar-order-unknown'
-const SAME_BAR_EXIT_POLICY = 'defer-to-next-complete-bar-after-fill'
 
 export function accountExit({ row, index, market, cash, fee, profile, exitPlans, input }) {
   if (!Array.isArray(exitPlans) || exitPlans.length === 0) return null
   let nextCash = cash
   const remainingPlans = []
   const events = []
+  let hadLongExit = false
+  let hadShortExit = false
 
   for (const plan of exitPlans) {
-    const exit = resolveLongLotExit({ row, index, market, profile, plan, input })
+    const isShort = plan.side === 'sell'
+    const exit = isShort
+      ? resolveShortLotExit({ row, index, market, profile, plan, input })
+      : resolveLongLotExit({ row, index, market, profile, plan, input })
     if (!exit) {
       remainingPlans.push(plan)
       continue
     }
-    const closed = closeAccountPosition({ row, index, cash: nextCash, fee, plan, exit })
+    const closed = isShort
+      ? closeShortAccountPosition({ row, index, cash: nextCash, fee, plan, exit })
+      : closeAccountPosition({ row, index, cash: nextCash, fee, plan, exit })
     nextCash = closed.cash
     events.push(closed.event)
+    if (isShort) hadShortExit = true
+    else hadLongExit = true
   }
 
   if (events.length === 0) return null
@@ -26,9 +53,12 @@ export function accountExit({ row, index, market, cash, fee, profile, exitPlans,
   return {
     cash: nextCash,
     base: totals.base,
+    shortBase: totals.shortBase,
     costBasis: totals.costBasis,
     exitPlans: remainingPlans,
     events,
+    hadLongExit,
+    hadShortExit,
   }
 }
 
@@ -43,15 +73,8 @@ export function resolveLongLotExit({ row, index, market, profile, plan, input })
   const gapThroughTarget = targetHit && finite(row?.open) && row.open >= target
   const gapThroughStop = stopHit && finite(row?.open) && row.open <= stop
 
-  if (gapThroughTarget) {
-    return {
-      price: Number(row.open),
-      reason: '目标',
-      intrabarBothHit: stopHit,
-      intrabarPolicy: INTRABAR_POLICY,
-      exitPriceSource: 'open-gap-through-target',
-    }
-  }
+  // Strict worst-case ordering: open gap-through-stop BEFORE intrabar stop-touch,
+  // and both stop conditions BEFORE open gap-through-target / target-touch.
   if (gapThroughStop) {
     return {
       price: Number(row.open),
@@ -68,6 +91,15 @@ export function resolveLongLotExit({ row, index, market, profile, plan, input })
       intrabarBothHit: targetHit,
       intrabarPolicy: INTRABAR_POLICY,
       exitPriceSource: 'stop-touch',
+    }
+  }
+  if (gapThroughTarget) {
+    return {
+      price: Number(row.open),
+      reason: '目标',
+      intrabarBothHit: false,
+      intrabarPolicy: INTRABAR_POLICY,
+      exitPriceSource: 'open-gap-through-target',
     }
   }
   if (targetHit) {
@@ -113,6 +145,7 @@ export function closeAccountPosition({ row, index, cash, fee, plan, exit }) {
     cash: cash + proceeds,
     event: {
       side: 'sell',
+      positionSide: 'long',
       lotId: plan.lotId,
       signalDate: null,
       fillDate: row.date,
@@ -142,15 +175,35 @@ export function closeAccountPosition({ row, index, cash, fee, plan, exit }) {
   }
 }
 
-export function resolveNextSessionLimitFill({ row, index, order, signalIndex }) {
+export function resolveNextSessionLimitFill({ row, index, order, signalIndex, atrWick = null, phi0 = 0.2 }) {
   if (!row || !order || index <= signalIndex) return null
-  if (order.side === 'buy' && row.low <= order.price) {
+  const fillFraction = computeQueuePenetrationFill({
+    side: order.side,
+    limitPrice: order.price,
+    bar: row,
+    atrWick,
+    phi0,
+  })
+  if (!(fillFraction > 0)) return null
+  if (order.side === 'buy') {
     const price = row.open <= order.price ? row.open : order.price
-    return { index, date: row.date, price, priceSource: row.open <= order.price ? 'next-open' : 'limit-touch' }
+    return {
+      index,
+      date: row.date,
+      price,
+      fillFraction,
+      priceSource: row.open <= order.price ? 'next-open' : 'limit-touch',
+    }
   }
-  if (order.side === 'sell' && row.high >= order.price) {
+  if (order.side === 'sell') {
     const price = row.open >= order.price ? row.open : order.price
-    return { index, date: row.date, price, priceSource: row.open >= order.price ? 'next-open' : 'limit-touch' }
+    return {
+      index,
+      date: row.date,
+      price,
+      fillFraction,
+      priceSource: row.open >= order.price ? 'next-open' : 'limit-touch',
+    }
   }
   return null
 }
@@ -194,60 +247,104 @@ export function rebindFormulaHorizonAtFill(order, fill) {
   }
 }
 
+function openLongSpotFill({ pendingOrder, fill, cash, exitPlans, fee, nextPlan, scaledNotional }) {
+  const spend = Math.min(scaledNotional, cash)
+  if (spend <= 0 || !nextPlan) return null
+  const { order, signalDate } = pendingOrder
+  const acquired = (spend * (1 - fee)) / fill.price
+  const plannedOrder = {
+    ...order,
+    targetPrice: nextPlan.targetPrice,
+    stopPrice: nextPlan.stopPrice,
+    formulaHorizonSessions: nextPlan.formulaHorizonSessions,
+    horizonBinding: nextPlan.horizonBinding,
+  }
+  const nextExitPlans = mergeExitPlan({
+    currentPlans: exitPlans,
+    addedBase: acquired,
+    addedCost: spend,
+    nextPlan: { ...nextPlan, side: 'buy' },
+  })
+  const nextTotals = positionTotals(nextExitPlans)
+  const openEvent = eventRow({
+    order: plannedOrder,
+    positionSide: 'long',
+    exitPlan: nextExitPlans.at(-1),
+    formulaStrategy: pendingOrder.formulaStrategy,
+    signalDate,
+    signalIndex: pendingOrder.signalIndex,
+    fill,
+    pnl: 0,
+    reason: '建仓',
+    notional: spend,
+    baseAmount: acquired,
+    investedCost: spend,
+  })
+  return {
+    cash: cash - spend,
+    base: nextTotals.base,
+    shortBase: nextTotals.shortBase,
+    costBasis: nextTotals.costBasis,
+    exitPlans: nextExitPlans,
+    event: openEvent,
+    events: [openEvent],
+  }
+}
+
 export function applyFill({ pendingOrder, fill, cash, exitPlans, fee, nextPlan = null }) {
   const { order, signalDate } = pendingOrder
   const totals = positionTotals(exitPlans)
+  const fillFrac = Number.isFinite(fill.fillFraction) && fill.fillFraction > 0 ? Math.min(1, fill.fillFraction) : 1
+  const scaledNotional = order.notional * fillFrac
+
   if (order.side === 'buy') {
-    const spend = Math.min(order.notional, cash)
-    if (spend <= 0 || !nextPlan) return null
-    const acquired = (spend * (1 - fee)) / fill.price
-    const plannedOrder = {
-      ...order,
-      targetPrice: nextPlan.targetPrice,
-      stopPrice: nextPlan.stopPrice,
-      formulaHorizonSessions: nextPlan.formulaHorizonSessions,
-      horizonBinding: nextPlan.horizonBinding,
-    }
-    const nextExitPlans = mergeExitPlan({
-      currentPlans: exitPlans,
-      addedBase: acquired,
-      addedCost: spend,
-      nextPlan,
-    })
-    const nextTotals = positionTotals(nextExitPlans)
-    return {
-      cash: cash - spend,
-      base: nextTotals.base,
-      costBasis: nextTotals.costBasis,
-      exitPlans: nextExitPlans,
-      event: eventRow({
-        order: plannedOrder,
-        exitPlan: nextExitPlans.at(-1),
-        formulaStrategy: pendingOrder.formulaStrategy,
-        signalDate,
-        signalIndex: pendingOrder.signalIndex,
+    if (totals.shortBase > 0) {
+      const covered = coverShortMarginFill({
+        pendingOrder,
         fill,
-        pnl: 0,
-        reason: '建仓',
-        notional: spend,
-        baseAmount: acquired,
-        investedCost: spend,
-      }),
+        cash,
+        exitPlans,
+        fee,
+        scaledNotional,
+        shortBase: totals.shortBase,
+      })
+      if (!covered) return null
+      const afterTotals = positionTotals(covered.exitPlans)
+      if (afterTotals.shortBase <= 1e-12 && covered.remainingNotional > 1e-9 && nextPlan && covered.cash > 0) {
+        const openedLong = openLongSpotFill({
+          pendingOrder,
+          fill,
+          cash: covered.cash,
+          exitPlans: covered.exitPlans,
+          fee,
+          nextPlan,
+          scaledNotional: covered.remainingNotional,
+        })
+        if (openedLong) return { ...openedLong, event: covered.event, events: [covered.event, openedLong.event] }
+      }
+      return {
+        cash: covered.cash,
+        base: afterTotals.base,
+        shortBase: afterTotals.shortBase,
+        costBasis: afterTotals.costBasis,
+        exitPlans: covered.exitPlans,
+        event: covered.event,
+        events: [covered.event],
+      }
     }
+    return openLongSpotFill({ pendingOrder, fill, cash, exitPlans, fee, nextPlan, scaledNotional })
   }
 
-  const sellBase = Math.min(totals.base, order.notional / fill.price)
-  if (sellBase <= 0) return null
-  const reduction = reducePlansProRata(exitPlans, sellBase)
-  const proceeds = sellBase * fill.price * (1 - fee)
-  const nextTotals = positionTotals(reduction.exitPlans)
-  return {
-    cash: cash + proceeds,
-    base: nextTotals.base,
-    costBasis: nextTotals.costBasis,
-    exitPlans: reduction.exitPlans,
-    event: eventRow({
+  if (totals.longBase > 0) {
+    const sellBase = Math.min(totals.longBase, scaledNotional / fill.price)
+    if (sellBase <= 0) return null
+    const reduction = reducePlansProRata(exitPlans, sellBase)
+    const proceeds = sellBase * fill.price * (1 - fee)
+    const nextCash = cash + proceeds
+    const afterReduceTotals = positionTotals(reduction.exitPlans)
+    const reduceEvent = eventRow({
       order,
+      positionSide: 'long',
       formulaStrategy: pendingOrder.formulaStrategy,
       signalDate,
       signalIndex: pendingOrder.signalIndex,
@@ -257,151 +354,44 @@ export function applyFill({ pendingOrder, fill, cash, exitPlans, fee, nextPlan =
       notional: sellBase * fill.price,
       baseAmount: sellBase,
       investedCost: reduction.removedCost,
-    }),
-  }
-}
-
-function eventRow({
-  order,
-  exitPlan = null,
-  formulaStrategy,
-  signalDate,
-  signalIndex = null,
-  fill,
-  pnl,
-  reason,
-  notional,
-  baseAmount,
-  investedCost,
-}) {
-  return {
-    side: order.side,
-    lotId: exitPlan?.lotId ?? null,
-    signalDate,
-    signalIndex,
-    fillDate: fill.date,
-    exitDate: fill.date,
-    exitIndex: fill.index,
-    fillPrice: fill.price,
-    exitPrice: fill.price,
-    targetPrice: order.targetPrice,
-    stopPrice: order.stopPrice,
-    formulaHorizonSessions: order.formulaHorizonSessions,
-    recoveryFraction: order.horizonBinding?.recoveryFraction ?? null,
-    horizonBinding: order.horizonBinding ?? null,
-    fillPriceSource: fill.priceSource ?? null,
-    expiresAt:
-      exitPlan?.expiresAt ??
-      (Number.isFinite(order.formulaHorizonSessions) ? fill.index + order.formulaHorizonSessions : null),
-    eligibleExitIndex: exitPlan?.eligibleExitIndex ?? null,
-    sameBarExitPolicy: exitPlan?.sameBarExitPolicy ?? null,
-    notional,
-    baseAmount,
-    investedCost,
-    pnl,
-    returnRate: investedCost > 0 ? pnl / investedCost : 0,
-    reason,
-    formulaStrategy: formulaStrategySnapshot(formulaStrategy),
-  }
-}
-
-export function initialExitPlan({ initialBaseNotional, initialPrice, startIndex, states, input }) {
-  if (initialBaseNotional <= 0 || initialPrice <= 0) return []
-  const market = states[startIndex] ?? null
-  const scenarioHorizon = explicitScenarioHorizon(input)
-  return [
-    {
-      lotId: `initial-${startIndex}`,
-      baseAmount: initialBaseNotional / initialPrice,
-      investedCost: initialBaseNotional,
-      entryIndex: startIndex,
-      entryDate: null,
-      entryPrice: initialPrice,
-      targetPrice: initialPrice * (1 + exitTargetReturn(input)),
-      stopPrice: finite(market?.costLow) ? market.costLow : null,
-      expiresAt: scenarioHorizon ? startIndex + scenarioHorizon : null,
-      eligibleExitIndex: startIndex,
-      sameBarExitPolicy: 'pre-existing-position-at-replay-start',
-      formulaHorizonSessions: scenarioHorizon,
-      horizonBinding: null,
-      horizonMode: scenarioHorizon ? 'explicit-scenario' : 'missing-input',
-      formulaStrategy: null,
-    },
-  ]
-}
-
-export function orderExitPlan({ order, formulaStrategy, fill, input }) {
-  const targetByReturn = fill.price * (1 + exitTargetReturn(input))
-  return {
-    entryIndex: fill.index,
-    entryDate: fill.date,
-    entryPrice: fill.price,
-    targetPrice: Math.max(positive(order.targetPrice) ?? 0, targetByReturn),
-    stopPrice: positive(order.stopPrice),
-    expiresAt: Number.isFinite(order.formulaHorizonSessions) ? fill.index + order.formulaHorizonSessions : null,
-    eligibleExitIndex: fill.index + 1,
-    sameBarExitPolicy: SAME_BAR_EXIT_POLICY,
-    formulaHorizonSessions: order.formulaHorizonSessions,
-    horizonBinding: order.horizonBinding ?? null,
-    formulaStrategy: formulaStrategySnapshot(formulaStrategy),
-  }
-}
-
-export function mergeExitPlan({ currentPlans = [], addedBase, addedCost, nextPlan }) {
-  const plans = Array.isArray(currentPlans) ? currentPlans : []
-  if (!nextPlan || !(addedBase > 0)) return plans
-  return [
-    ...plans,
-    {
-      ...nextPlan,
-      lotId: nextPlan.lotId ?? `lot-${nextPlan.entryIndex}-${plans.length}`,
-      baseAmount: addedBase,
-      investedCost: Math.max(Number(addedCost) || 0, 0),
-    },
-  ]
-}
-
-export function positionTotals(exitPlans) {
-  return (exitPlans ?? []).reduce(
-    (totals, plan) => ({
-      base: totals.base + Math.max(Number(plan.baseAmount) || 0, 0),
-      costBasis: totals.costBasis + Math.max(Number(plan.investedCost) || 0, 0),
-    }),
-    { base: 0, costBasis: 0 },
-  )
-}
-
-function reducePlansProRata(exitPlans, sellBase) {
-  const totals = positionTotals(exitPlans)
-  const ratio = totals.base > 0 ? Math.min(sellBase / totals.base, 1) : 0
-  let removedCost = 0
-  const nextPlans = []
-  for (const plan of exitPlans ?? []) {
-    const removedBase = plan.baseAmount * ratio
-    const removedPlanCost = plan.investedCost * ratio
-    const remainingBase = Math.max(0, plan.baseAmount - removedBase)
-    const remainingCost = Math.max(0, plan.investedCost - removedPlanCost)
-    removedCost += removedPlanCost
-    if (remainingBase > 1e-12) {
-      nextPlans.push({ ...plan, baseAmount: remainingBase, investedCost: remainingCost })
+    })
+    const remainingNotional = Math.max(0, scaledNotional - sellBase * fill.price)
+    if (afterReduceTotals.longBase <= 1e-12 && remainingNotional > 1e-9 && nextPlan && nextCash > 0) {
+      const openedShort = applyShortMarginFill({
+        pendingOrder,
+        fill,
+        cash: nextCash,
+        exitPlans: reduction.exitPlans,
+        fee,
+        nextPlan,
+        scaledNotional: remainingNotional,
+        mergeExitPlan,
+        positionTotals,
+      })
+      if (openedShort) return { ...openedShort, event: reduceEvent, events: [reduceEvent, openedShort.event] }
+    }
+    return {
+      cash: nextCash,
+      base: afterReduceTotals.base,
+      shortBase: afterReduceTotals.shortBase,
+      costBasis: afterReduceTotals.costBasis,
+      exitPlans: reduction.exitPlans,
+      event: reduceEvent,
+      events: [reduceEvent],
     }
   }
-  return { exitPlans: nextPlans, removedCost }
-}
 
-function explicitScenarioHorizon(input) {
-  if (input?.pathUsesScenarioInputs !== true && input?.horizonMode !== 'explicit-scenario') return null
-  const sessions = positive(input?.formulaHorizonSessions)
-  return sessions ? Math.max(1, Math.ceil(sessions)) : null
-}
-
-function exitTargetReturn(input) {
-  return resolveExitTargetReturn(input)
-}
-
-function positive(value) {
-  const next = Number(value)
-  return Number.isFinite(next) && next > 0 ? next : null
+  return applyShortMarginFill({
+    pendingOrder,
+    fill,
+    cash,
+    exitPlans,
+    fee,
+    nextPlan,
+    scaledNotional,
+    mergeExitPlan,
+    positionTotals,
+  })
 }
 
 function finite(value) {

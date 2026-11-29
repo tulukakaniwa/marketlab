@@ -3,7 +3,13 @@ import { deriveFormulaPathLpResearchRange } from '../formula-research/path/formu
 import { resolveFormulaPathVolatility, rollingAnnualVol } from '../formula-research/path/formulaPathVolatility.js'
 
 function flatRows(count, close = 10) {
-  return Array.from({ length: count }, (_, index) => ({ date: `session-${index}`, close }))
+  return Array.from({ length: count }, (_, index) => ({
+    date: `session-${index}`,
+    open: close,
+    high: close,
+    low: close,
+    close,
+  }))
 }
 
 describe('formula path zero-volatility gate', () => {
@@ -13,12 +19,25 @@ describe('formula path zero-volatility gate', () => {
     expect(resolveFormulaPathVolatility({ rows, index: 8, tradingDaysPerYear: 242, volWindow: 9 })).toEqual({
       value: null,
       observedValue: 0,
-      source: 'rolling-log-return-volatility',
+      source: 'yang-zhang-volatility',
       status: 'model-gate-failed',
       inputMode: 'real',
       isSynthetic: false,
       missingInputs: [],
       blockedReasons: ['degenerate-volatility'],
+    })
+    expect(
+      resolveFormulaPathVolatility({
+        rows,
+        index: 8,
+        tradingDaysPerYear: 242,
+        volWindow: 9,
+        marketMode: 'adaptive-prefix',
+      }),
+    ).toMatchObject({
+      source: 'rolling-log-return-volatility',
+      status: 'model-gate-failed',
+      observedValue: 0,
     })
 
     expect(

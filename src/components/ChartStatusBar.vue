@@ -1,48 +1,70 @@
 <script setup>
 import { computed, nextTick, ref } from 'vue'
+import { getActivePinia } from 'pinia'
 import { priceDecimals } from '../composables/useLabCursor.js'
+import { useLabStore } from '../stores/labStore.js'
 import ParamPopover from './ParamPopover.vue'
 
 const props = defineProps({
-  input: { type: Object, required: true },
+  input: { type: Object, default: null },
 })
 
 const emit = defineEmits(['change'])
+const lab = getActivePinia() ? useLabStore() : null
 
 const openField = ref(null)
 const popoverWrapper = ref(null)
 
+function formatPrice(v) {
+  if (!Number.isFinite(v)) return '—'
+  const digits = priceDecimals(v)
+  return new Intl.NumberFormat('zh-CN', {
+    maximumFractionDigits: digits,
+    minimumFractionDigits: v < 1 ? Math.min(digits, 4) : 0,
+  }).format(v)
+}
+
+const activeInput = computed(() => props.input ?? lab?.input ?? {})
+const yzVol = computed(() => {
+  const m = lab?.market
+  const v = m?.yangZhangAnnualVol ?? m?.annualVol
+  return Number.isFinite(v) ? `${(v * 100).toFixed(1)}%` : '—'
+})
+const mrSummary = computed(() => {
+  const fp = lab?.formulaPath?.at?.(-1)
+  const mr = fp?.fieldStates?.formulaHorizonSessions?.context?.meanReversion
+  if (!mr) return '—'
+  if (!mr.isMeanReverting || !Number.isFinite(mr.kappaPAdj) || mr.kappaPAdj <= 0) {
+    return mr.anchorCollapseDetected ? '锚点顺向坍塌' : '无有效回归'
+  }
+  const hl = Number.isFinite(mr.halfLifeBars) ? `${mr.halfLifeBars.toFixed(1)}b` : '—'
+  return `κ_P ${mr.kappaPAdj.toFixed(3)} / HL_P ${hl}`
+})
+
 const FIELDS = [
   {
     id: 'entryPrice',
-    label: '入场',
-    title: 'GetDelta 入场价 P',
-    format: (v) => {
-      if (!Number.isFinite(v)) return '—'
-      const digits = priceDecimals(v)
-      return new Intl.NumberFormat('zh-CN', {
-        maximumFractionDigits: digits,
-        minimumFractionDigits: v < 1 ? Math.min(digits, 4) : 0,
-      }).format(v)
-    },
+    label: 'P',
+    title: '当前/模拟锚定价格 P（点击微调）',
+    format: () => formatPrice(lab?.market?.markPrice ?? activeInput.value.entryPrice),
   },
   {
     id: 'iv',
-    label: 'IV',
-    title: '年化波动率 σ',
-    format: (v) => (Number.isFinite(v) ? `${(v * 100).toFixed(1)}%` : '—'),
+    label: 'σ_YZ',
+    title: 'Yang–Zhang 跳空极差年化波动率（点击覆盖场景 IV）',
+    format: () =>
+      yzVol.value !== '—'
+        ? yzVol.value
+        : Number.isFinite(activeInput.value.iv)
+          ? `${(activeInput.value.iv * 100).toFixed(1)}%`
+          : '—',
   },
   {
     id: 'deltaSlope',
     label: 'd',
-    title: '目标增量 d',
-    format: (v) => (Number.isFinite(v) ? `${(v * 100).toFixed(0)}%` : '—'),
-  },
-  {
-    id: 'exitTargetReturn',
-    label: '止盈',
-    title: '退出目标收益率',
-    format: (v) => (Number.isFinite(v) ? `${(v * 100).toFixed(0)}%` : '—'),
+    title: 'GetDelta 目标曲率斜率 d（点击微调）',
+    format: () =>
+      Number.isFinite(activeInput.value.deltaSlope) ? `${(activeInput.value.deltaSlope * 100).toFixed(0)}%` : '—',
   },
 ]
 
@@ -65,11 +87,23 @@ function onOutside(e) {
 }
 
 function onConfirm(value) {
-  emit('change', openField.value, value)
+  if (props.input) emit('change', openField.value, value)
+  else lab?.setInputField?.(openField.value, value)
   close()
 }
 
-const currentValue = computed(() => (openField.value ? props.input[openField.value] : 0))
+const currentValue = computed(() => {
+  if (!openField.value) return 0
+  if (openField.value === 'iv') {
+    return activeInput.value.iv > 0
+      ? activeInput.value.iv
+      : (lab?.market?.yangZhangAnnualVol ?? lab?.market?.annualVol ?? 0)
+  }
+  if (openField.value === 'entryPrice') {
+    return activeInput.value.entryPrice > 0 ? activeInput.value.entryPrice : (lab?.market?.markPrice ?? 0)
+  }
+  return activeInput.value[openField.value] ?? 0
+})
 </script>
 
 <template>
@@ -83,11 +117,15 @@ const currentValue = computed(() => (openField.value ? props.input[openField.val
       @click="open(f.id)"
     >
       <span class="csb-label">{{ f.label }}</span>
-      <strong>{{ f.format(input[f.id]) }}</strong>
+      <strong>{{ f.format() }}</strong>
     </button>
+    <span class="csb-chip" title="正交回归速率 κ_P 与价格主动半衰期 HL_P">
+      <span class="csb-label">正交回归</span>
+      <strong>{{ mrSummary }}</strong>
+    </span>
 
     <div v-if="openField" ref="popoverWrapper" class="csb-popover-wrap">
-      <ParamPopover :field="openField" :value="currentValue" @confirm="onConfirm" @cancel="close" />
+      <ParamPopover :key="openField" :field="openField" :value="currentValue" @confirm="onConfirm" @cancel="close" />
     </div>
   </div>
 </template>

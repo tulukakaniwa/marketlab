@@ -97,4 +97,44 @@ describe('buildIntradayChartOverlays', () => {
     expect(out.utc24hLower).toHaveLength(2)
     expect(out.utc24hUpper.map((p) => p.timestamp)).toEqual(out.utc24hLower.map((p) => p.timestamp))
   })
+
+  it('preserves explicit zero weights (blocked rungs), bidirectional sell side, stop/target lines, and v2 fallback', () => {
+    const out = buildIntradayChartOverlays({
+      rows,
+      microstructure,
+      chartStrategy: {
+        latestSignal: {
+          side: 'sell',
+          stopPrice: 60900,
+          targetPrice: 59400,
+          rungs: [
+            { limitPrice: 60200, weight: 0.6, side: 'sell', conditionalWinProb: 0.64, netMarginalExpectation: 0.012 },
+            { limitPrice: 60500, weight: 0.4, side: 'sell', conditionalWinProb: 0.58, netMarginalExpectation: 0.008 },
+            {
+              limitPrice: 60800,
+              weight: 0,
+              side: 'sell',
+              blocked: true,
+              conditionalWinProb: 0.31,
+              netMarginalExpectation: -0.004,
+            },
+          ],
+        },
+      },
+      overlays: { makerLadder: true, resonanceOverlay: true },
+    })
+
+    expect(out.activeSide).toBe('sell')
+    expect(out.stopLine).toMatchObject({ price: 60900, side: 'sell' })
+    expect(out.targetLine).toMatchObject({ price: 59400, side: 'sell' })
+    expect(out.makerRungs[2]).toMatchObject({
+      price: 60800,
+      side: 'sell',
+      weight: 0,
+      blocked: true,
+      conditionalWinProb: 0.31,
+      netMarginalExpectation: -0.004,
+    })
+    expect(out.provenance.resonanceSource).toBe('exp-delta-corridor-watch')
+  })
 })

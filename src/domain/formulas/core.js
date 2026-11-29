@@ -14,11 +14,22 @@ export {
   riskSurface,
 } from './options.js'
 export { resolveAnnualBars } from './deltaBandOperators.js'
+export { getExponentialDeltaBands, invertExponentialDeltaBand } from './exponentialDeltaBands.js'
+export {
+  computeExactConvexityBleed,
+  concentratedLpCurvature,
+  concentratedLpDerivative,
+  concentratedLpValue,
+  exactBregmanLoss,
+} from './exactConvexityBleed.js'
+export { decomposeAnchoredMeanReversion } from './orthogonalMeanReversion.js'
+export { solveOuBarrierPassage } from './ouBarrierPassage.js'
 export {
   computeWoodburyMarginalAdjustment,
   estimateCausalFactorModel,
   solveWoodburyPrecision,
 } from './lowRankPrecision.js'
+export { computeTailAwareWoodburyAdjustment, solveTailAwareWoodburyPrecision } from './tailWoodburyPrecision.js'
 export {
   frictionAdjustedCurvatureBleed,
   fundingCrowdingLadderSkew,
@@ -36,19 +47,6 @@ export {
   uniswapV3Inventory,
   uniswapV3Payoff,
 } from './lp.js'
-export {
-  buildDensityComponents,
-  componentDensity,
-  componentMasses,
-  coveredCallFit,
-  fingerprintStats,
-  laplaceDensity,
-  liquidityFingerprint,
-  logLaplaceDensity,
-  normalDensity,
-  normalizeComponents,
-} from './liquidity.js'
-export { ammCurve, ammLambertCurve, lambertW, numoenSnapshot } from './amm.js'
 export { resolveDeltaSlope, resolveExitTargetReturn } from './inputSemantics.js'
 export {
   CK_CAPITAL_EFFICIENCY_INFLECTION,

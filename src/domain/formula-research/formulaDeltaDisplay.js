@@ -17,8 +17,9 @@ export function resolveDisplayedDeltaBand({
     const low = hoverFormulaRow?.deltaLower
     const high = hoverFormulaRow?.deltaUpper
     const cost = hoverFormulaRow?.deltaCost ?? hoverFormulaRow?.costAnchor
+    const shortBand = extractShortBand(hoverFormulaRow)
     if ([low, high].every(finite)) {
-      return available({ low, high, cost: finite(cost) ? cost : null }, 'hover-formula-row')
+      return available({ low, high, cost: finite(cost) ? cost : null }, shortBand, 'hover-formula-row')
     }
     return unavailableFromRow(hoverFormulaRow, 'hover-formula-row')
   }
@@ -27,14 +28,19 @@ export function resolveDisplayedDeltaBand({
   if (rowResult) return rowResult
 
   const long = graph?.deltaBands?.long
-  if (long && [long.low, long.high].every(finite)) return available(long, 'current-graph')
+  const short = graph?.deltaBands?.short
+  if (long && [long.low, long.high].every(finite)) {
+    return available(long, short && [short.low, short.high].every(finite) ? short : null, 'current-graph')
+  }
 
   const currentLow = currentFormulaRow?.deltaLower
   const currentHigh = currentFormulaRow?.deltaUpper
   const currentCost = currentFormulaRow?.deltaCost ?? currentFormulaRow?.costAnchor
+  const currentShort = extractShortBand(currentFormulaRow)
   if ([currentLow, currentHigh].every(finite)) {
     return available(
       { low: currentLow, high: currentHigh, cost: finite(currentCost) ? currentCost : null },
+      currentShort,
       'current-formula-row',
     )
   }
@@ -46,9 +52,18 @@ export function resolveDisplayedDeltaBand({
   })
 }
 
-function available(long, source) {
+function extractShortBand(row) {
+  const low = row?.deltaShortLower
+  const high = row?.deltaShortUpper
+  const cost = row?.deltaShortCost ?? row?.costAnchor
+  if (![low, high].every(finite)) return null
+  return { low, high, cost: finite(cost) ? cost : null }
+}
+
+function available(long, short, source) {
   return {
     long,
+    short: short ?? null,
     state: 'viewable',
     label: STATUS_LABELS.viewable,
     missingInputs: [],
@@ -80,6 +95,7 @@ function unavailableFromRow(row, source, alwaysFallback = true) {
 function unavailable({ state, missingInputs, blockedReasons, source }) {
   return {
     long: null,
+    short: null,
     state,
     label: STATUS_LABELS[state],
     missingInputs,

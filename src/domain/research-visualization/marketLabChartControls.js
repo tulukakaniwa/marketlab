@@ -1,12 +1,6 @@
 const CONTROL_KEYS = Object.freeze([
   'priceBands',
   'costBand',
-  'causalEquilibrium',
-  'statisticalCenter',
-  'vwapCost',
-  'cohortCost',
-  'supplyDemand',
-  'fundamental',
   'volBand',
   'lpBand',
   'entryLine',
@@ -15,8 +9,6 @@ const CONTROL_KEYS = Object.freeze([
   'lpPane',
   'carryPane',
   'equityPane',
-  'kdjPane',
-  'rsiPane',
   'volume',
 ])
 
@@ -27,19 +19,6 @@ export function buildMarketLabChartControls({ candidates, context, overlays, pla
     const related = candidates.filter((candidate) => candidate.controls.includes(key))
     const available = related.filter((candidate) => candidate.points.length)
     const missing = related.filter((candidate) => !candidate.points.length).map((candidate) => candidate.missingSource)
-    if (related[0]?.centerFormula) {
-      const current = related[0]
-      controls[key] = {
-        state: current.currentFinite ? current.state : current.currentState,
-        reason: active ? current.reason : 'overlay-disabled',
-        missing: current.currentFinite ? [] : [current.missingSource],
-        outputCount: available.length,
-        historicalOutputCount: available.length,
-        active,
-        current: true,
-      }
-      continue
-    }
     if (key === 'volume') {
       const hasVolume = context.rows.some((row) => Number.isFinite(row?.volume))
       controls[key] = controlState({
@@ -107,8 +86,6 @@ function stateReason(state) {
 
 function controlActive(key, overlays, plan) {
   if (key === 'priceBands') return overlays?.priceBands !== false
-  if (['causalEquilibrium', 'statisticalCenter', 'vwapCost', 'cohortCost', 'supplyDemand', 'fundamental'].includes(key))
-    return plan.price[key]
   if (key === 'costBand') return plan.price.costBand
   if (key === 'volBand') return plan.price.deltaBand
   if (key === 'lpBand') return plan.price.lpBand
@@ -118,8 +95,6 @@ function controlActive(key, overlays, plan) {
   if (key === 'lpPane') return overlays?.lpPane !== false
   if (key === 'carryPane') return overlays?.carryPane !== false
   if (key === 'equityPane') return overlays?.equityPane !== false
-  if (key === 'kdjPane') return overlays?.kdjPane !== false
-  if (key === 'rsiPane') return overlays?.rsiPane !== false
   if (key === 'volume') return overlays?.volume !== false
   return false
 }

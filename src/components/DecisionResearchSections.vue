@@ -2,8 +2,6 @@
 import { computed } from 'vue'
 import DisclosureSection from './DisclosureSection.vue'
 import ReplayPanel from './ReplayPanel.vue'
-import CausalModelPanel from './CausalModelPanel.vue'
-import MarketCentersPanel from './MarketCentersPanel.vue'
 
 const props = defineProps({
   graph: { type: Object, required: true },
@@ -15,12 +13,9 @@ const props = defineProps({
   portfolioEnabled: { type: Boolean, default: false },
   profileList: { type: Array, required: true },
   input: { type: Object, default: () => ({}) },
-  centerConfig: { type: Object, default: () => ({}) },
-  sourceKey: { type: String, default: '' },
-  nativeCenterSettings: { type: Boolean, default: false },
 })
 
-const emit = defineEmits(['set-profile', 'set-auto-profile', 'center-input-change', 'patch-input'])
+const emit = defineEmits(['set-profile', 'set-auto-profile', 'patch-input'])
 
 const activeProfileLabel = computed(
   () => props.profileList.find((p) => p.id === props.activeProfileId)?.label ?? props.activeProfileId,
@@ -44,22 +39,7 @@ function pct(v) {
 
 <template>
   <div class="dd-tier-group">
-    <div class="dd-tier-label"><span>中枢与回放</span></div>
-
-    <DisclosureSection title="中枢公式" meta="历史前缀" tone="research">
-      <MarketCentersPanel
-        :snapshot="graph?.marketCenters"
-        :query-state="graph?.marketCentersQuery"
-        :config="centerConfig"
-        :source-key="sourceKey"
-        :native-settings="nativeCenterSettings"
-        @center-input-change="emit('center-input-change', $event)"
-      />
-      <details class="dd-sub-details">
-        <summary>价格滤波与首达概率</summary>
-        <CausalModelPanel :snapshot="graph?.causalModel" :query-state="graph?.causalModelQuery" />
-      </details>
-    </DisclosureSection>
+    <div class="dd-tier-label"><span>回放与组合</span></div>
 
     <DisclosureSection
       title="策略档位"

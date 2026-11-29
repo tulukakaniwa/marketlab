@@ -17,16 +17,17 @@ function fmtPct(v, digits = 1) {
   return Number.isFinite(v) ? `${(v * 100).toFixed(digits)}%` : '—'
 }
 
-function modeText(lpMode) {
-  if (lpMode === 'lp-carry') return 'LP对冲收租'
-  if (lpMode === 'breakout-trend') return '压缩突破右尾'
-  if (lpMode === 'pin-sniper') return '插针狙击'
+function modeText(lpMode, side) {
+  const dir = side === 'sell' ? '空头' : '多头'
+  if (lpMode === 'lp-carry') return '双边做市收租'
+  if (lpMode === 'breakout-trend') return `压缩突破 (${dir})`
+  if (lpMode === 'pin-sniper') return `插针狙击 (${dir})`
   return '观望等待'
 }
 </script>
 
 <template>
-  <section class="fs-playback" aria-label="K线逐帧回放与算法拆解">
+  <section class="fs-playback" aria-label="K线逐帧回放与 v2 算法拆解">
     <div class="fs-transport">
       <button type="button" @click="emit('toggle-play')">{{ playing ? '暂停' : '播放' }}</button>
       <button type="button" @click="emit('step', 1)">单步 Step</button>
@@ -52,18 +53,20 @@ function modeText(lpMode) {
 
     <div class="fs-stories">
       <article class="fs-story">
-        <h3>1. AR(1) 有限分位恢复定理</h3>
+        <h3>1. 正交漂移分解 κ_{P,adj} & 有限分位</h3>
         <div class="fs-story-line">
-          <span>自回归系数 ρ / 半衰期 HL</span>
+          <span>正交 κ_P / ρ_P / 半衰 HL_P</span>
           <strong>
-            {{ fmtNum(activeFrame?.arCoefficient, 3) }} / {{ fmtNum(activeFrame?.halfLifeBars, 1) }} bars
+            {{ fmtNum(activeFrame?.kappaPAdj, 3) }} / {{ fmtNum(activeFrame?.rhoPAdj, 3) }} /
+            {{ fmtNum(activeFrame?.halfLifeBars, 1) }}b
           </strong>
         </div>
         <div class="fs-story-line">
-          <span>有限分位 q=0.68 vs q=0.99 / q→1</span>
+          <span>有限分位 q=0.68 vs q=0.99 / 锚坍塌</span>
           <strong>
-            {{ activeFrame?.horizonComparison?.q68Bars ?? '—' }} bars vs
-            {{ activeFrame?.horizonComparison?.q99Bars ?? '—' }} bars (+∞)
+            {{ activeFrame?.horizonComparison?.q68Bars ?? '—' }}b vs
+            {{ activeFrame?.horizonComparison?.q99Bars ?? '—' }}b ·
+            {{ activeFrame?.anchorCollapseDetected ? '坍塌拦截' : '正常' }}
           </strong>
         </div>
         <div class="fs-story-line">
@@ -73,29 +76,30 @@ function modeText(lpMode) {
       </article>
 
       <article class="fs-story">
-        <h3>2. √P 等曲率梯队 & FirstPassage 首次穿越</h3>
+        <h3>2. 条件最优 √P 梯队 w* & OU 双吸收壁</h3>
         <div class="fs-story-line">
-          <span>三档限价梯队 [0.25, 0.35, 0.40]</span>
+          <span>动态最优权重 w* ({{ activeFrame?.side === 'sell' ? '卖方' : '买方' }})</span>
           <strong>
             {{
               activeFrame?.ladder?.rungs?.length
-                ? activeFrame.ladder.rungs.map((r) => fmtNum(r.limitPrice, 1)).join(' / ')
+                ? activeFrame.ladder.rungs.map((r) => fmtPct(r.weight, 0)).join(' / ')
                 : '—'
             }}
           </strong>
         </div>
         <div class="fs-story-line">
-          <span>首次穿越先成交概率 (solveFirstPassage)</span>
+          <span>OU 吸收壁先盈 u(P) / 触档率</span>
           <strong>
+            {{ fmtPct(activeFrame?.ouPassage?.uTargetProb, 1) }} ·
             {{
               activeFrame?.ladder?.rungs?.length
-                ? activeFrame.ladder.rungs.map((r) => fmtPct(r.fillBeforeTargetProb, 0)).join(' / ')
+                ? activeFrame.ladder.rungs.map((r) => fmtPct(r.fillProb, 0)).join('/')
                 : '—'
             }}
           </strong>
         </div>
         <div class="fs-story-line">
-          <span>恒定风险预算仓位 / 费用屏障</span>
+          <span>YZ 跳空底垫仓位 / 费用屏障</span>
           <strong>
             {{ fmtPct(activeFrame?.ladder?.constantRiskWeight, 1) }} ·
             {{ activeFrame?.ladder?.feeBarrier?.passed ? '通过 ≥6f' : '未达屏障' }}
@@ -104,20 +108,18 @@ function modeText(lpMode) {
       </article>
 
       <article class="fs-story">
-        <h3>3. UTC 时段 & 双重置 Session VWAP 状态机</h3>
+        <h3>3. UTC 时段 & 双物理账本状态机</h3>
         <div class="fs-story-line">
-          <span>UTC 交易时段 / 归一化量比</span>
-          <strong>
-            {{ activeFrame?.displaySessionLabel ?? '—' }} · {{ fmtNum(activeFrame?.slotVolumeRatio, 2) }}x
-          </strong>
+          <span>UTC 交易时段 / Kish N_eff</span>
+          <strong> {{ activeFrame?.displaySessionLabel ?? '—' }} · N_eff={{ fmtNum(activeFrame?.nEff, 1) }} </strong>
         </div>
         <div class="fs-story-line">
-          <span>UTC 24h VWAP / 8h 资金费率锚</span>
-          <strong>{{ fmtNum(activeFrame?.utc24hVwap, 2) }} / {{ fmtNum(activeFrame?.funding8hVwap, 2) }}</strong>
+          <span>账本 {{ activeFrame?.ledgerMode ?? 'cex-perp-mm' }} 净收益</span>
+          <strong>{{ fmtNum((activeFrame?.netCarryPerBar ?? 0) * 1e4, 2) }} bps/bar</strong>
         </div>
         <div class="fs-story-line">
           <span>当前状态机动作</span>
-          <strong>{{ modeText(activeFrame?.lpMode) }}</strong>
+          <strong>{{ modeText(activeFrame?.lpMode, activeFrame?.side) }}</strong>
         </div>
       </article>
     </div>

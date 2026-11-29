@@ -1,11 +1,22 @@
+import { inferLadderOuParams, optimizeConditionalLadderWeights } from './conditionalLadderOptimizer.js'
 import {
+  checkDirectionalExit,
+  checkSpotExit,
+  finalizeDirectionalTrade,
+  finalizeSpotTrade,
+  openTrendAtOpen,
+} from './directionalTradeExecution.js'
+import {
+  DEFAULT_GAP_FLOOR_K,
+  DEFAULT_LADDER_RUNG_COUNT,
   DEFAULT_MAKER_RISK_BUDGET,
+  DEFAULT_QUEUE_PHI0,
   FEE_BARRIER_MULTIPLIER,
   MAKER_FEE_DISCOUNT_FACTOR,
-  MAKER_LADDER_WEIGHTS,
   MIN_REWARD_RISK_RATIO,
   clampStopPrice,
   computeConstantRiskWeight,
+  computeQueuePenetrationFill,
   deriveSqrtPriceLadderRungs,
   evaluateFeeBarrier,
   interpolateSqrtRungs,
@@ -14,22 +25,36 @@ import {
 } from './makerLadderRules.js'
 
 export {
+  DEFAULT_GAP_FLOOR_K,
+  DEFAULT_LADDER_RUNG_COUNT,
+  DEFAULT_QUEUE_PHI0,
   FEE_BARRIER_MULTIPLIER,
   MAKER_FEE_DISCOUNT_FACTOR,
-  MAKER_LADDER_WEIGHTS,
   MIN_REWARD_RISK_RATIO,
+  checkDirectionalExit,
+  checkSpotExit,
   clampStopPrice,
   computeConstantRiskWeight,
+  computeQueuePenetrationFill,
   deriveSqrtPriceLadderRungs,
   evaluateFeeBarrier,
+  finalizeDirectionalTrade,
+  finalizeSpotTrade,
   interpolateSqrtRungs,
+  openTrendAtOpen,
+  optimizeConditionalLadderWeights,
 }
 
 const DEFAULT_RISK_BUDGET = DEFAULT_MAKER_RISK_BUDGET
 
+function positive(value) {
+  const n = Number(value)
+  return Number.isFinite(n) && n > 0 ? n : null
+}
+
 /**
- * Evaluate a full sqrt(P) Maker limit-order ladder with fee barrier, constant-risk weight,
- * Maker fee discount, and absorbing-barrier first-passage fill probabilities.
+ * Evaluate a full sqrt(P) Maker limit-order ladder with path-conditioned optimal weights,
+ * fee barrier, gap-floored constant-risk weight, Maker fee discount, and OU barrier fill probs.
  */
 export function evaluateSqrtMakerLadder({
   signalClose,
@@ -43,6 +68,7 @@ export function evaluateSqrtMakerLadder({
   side = 'buy',
   targetPrice = null,
   stopPrice = null,
+  anchorPrice = null,
   maxRiskDistance = 0.12,
   roundtripFeeRate = 0.001,
   makerFeeRate = null,
@@ -51,8 +77,16 @@ export function evaluateSqrtMakerLadder({
   causalState = null,
   horizonSessions = null,
   fundingCrowding = null,
+  fundingRate = null,
   crowdingScale = 0.001,
   maxCrowdingSkew = 0.5,
+  sigmaAnnual = null,
+  sigmaYzBar = null,
+  barsPerYear = null,
+  kappaP = null,
+  muA = null,
+  slippageRate = 0,
+  toxicThreshold = 0.0005,
 } = {}) {
   const safeSide = side === 'sell' ? 'sell' : 'buy'
   const resolvedFloor = positive(floorPrice) ?? positive(deltaLow) ?? positive(stopPrice)
@@ -78,16 +112,55 @@ export function evaluateSqrtMakerLadder({
     candidateStop: positive(stopPrice) ?? (safeSide === 'sell' ? resolvedCeiling : resolvedFloor),
     maxRiskDistance,
   })
-  const { rungs, skewFraction } = resolveCrowdingSkewedRungs({
+  const resolvedFunding = Number.isFinite(fundingRate)
+    ? fundingRate
+    : Number.isFinite(fundingCrowding)
+      ? fundingCrowding
+      : 0
+  const { rungs: skewedRungs, skewFraction } = resolveCrowdingSkewedRungs({
     rungs: baseRungs,
     markPrice: positive(signalClose) ?? baseRungs[0].limitPrice,
     stopPrice: clampedStop,
     side: safeSide,
-    fundingCrowding,
+    fundingCrowding: fundingCrowding ?? fundingRate ?? null,
     crowdingScale,
     maxSkew: maxCrowdingSkew,
   })
-  const weightedLimitEntry = rungs.reduce((sum, rung) => sum + rung.limitPrice * rung.weight, 0)
+
+  const spot = positive(signalClose) ?? skewedRungs[0].limitPrice
+  const ouCfg = inferLadderOuParams({ causalState, sigmaAnnual, barsPerYear, anchorPrice, kappaP, muA, targetPrice })
+  const effSigmaYzBar = positive(sigmaYzBar) ?? ouCfg.sigmaYzBar
+  const optimization = positive(targetPrice)
+    ? optimizeConditionalLadderWeights({
+        side: safeSide,
+        spotPrice: spot,
+        rungs: skewedRungs,
+        targetPrice,
+        stopPrice: clampedStop,
+        anchorPrice: ouCfg.anchorPrice,
+        kappaP: ouCfg.kappaP,
+        muA: ouCfg.muA,
+        sigmaAnnual: ouCfg.sigmaAnnual,
+        barsPerYear: ouCfg.barsPerYear,
+        fundingRate: resolvedFunding,
+        feeRate: roundtripFeeRate,
+        slippageRate,
+        toxicThreshold,
+      })
+    : null
+
+  const rungs = skewedRungs.map((rung, idx) => ({
+    ...rung,
+    weight: optimization ? optimization.weights[idx] : rung.weight,
+    conditionalWinProb: optimization?.rungMetrics?.[idx]?.conditionalWinProb ?? null,
+    netMarginalExpectation: optimization?.rungMetrics?.[idx]?.netMarginalExpectation ?? null,
+    blocked: optimization?.rungMetrics?.[idx]?.blocked ?? false,
+  }))
+  const activeWeightSum = rungs.reduce((sum, rung) => sum + rung.weight, 0)
+  const weightedLimitEntry =
+    activeWeightSum > 0
+      ? rungs.reduce((sum, rung) => sum + rung.limitPrice * rung.weight, 0) / activeWeightSum
+      : baseWeightedEntry
   const resolvedMakerFeeFactor =
     Number.isFinite(makerFeeFactor) && makerFeeFactor >= 0 ? makerFeeFactor : MAKER_FEE_DISCOUNT_FACTOR
   const effectiveMakerFeeRate =
@@ -105,6 +178,8 @@ export function evaluateSqrtMakerLadder({
     riskBudget,
     entryPrice: weightedLimitEntry,
     stopPrice: clampedStop,
+    sigmaYzBar: effSigmaYzBar,
+    slippageRate,
   })
 
   const evaluatedRungs = rungs.map((rung) => {
@@ -123,13 +198,16 @@ export function evaluateSqrtMakerLadder({
       causalState,
       horizonSessions,
       targetPrice,
+      ouParams: {
+        spotPrice: spot,
+        anchorPrice: ouCfg.anchorPrice,
+        kappaP: ouCfg.kappaP,
+        muA: ouCfg.muA,
+        sigmaAnnual: ouCfg.sigmaAnnual,
+        barsPerYear: ouCfg.barsPerYear,
+      },
     })
-    return {
-      ...rung,
-      makerFeeRate: effectiveMakerFeeRate,
-      feeBarrier: rungFeeBarrier,
-      ...passage,
-    }
+    return { ...rung, makerFeeRate: effectiveMakerFeeRate, feeBarrier: rungFeeBarrier, ...passage }
   })
 
   const readyRungs = evaluatedRungs.filter((rung) => Number.isFinite(rung.fillBeforeTargetProb))
@@ -161,7 +239,9 @@ export function evaluateSqrtMakerLadder({
     makerFeeFactor: resolvedMakerFeeFactor,
     constantRiskWeight,
     feeBarrier,
-    passed: feeBarrier ? feeBarrier.passed : true,
+    passed: (feeBarrier ? feeBarrier.passed : true) && !optimization?.allBlocked,
+    allBlocked: optimization?.allBlocked ?? false,
+    fallbackMode: optimization?.fallbackMode ?? 'conditional-ladder',
     expectedFillShare,
     probabilityWeightedEntryPrice,
     expectedGrossReturn,
@@ -172,8 +252,8 @@ export function evaluateSqrtMakerLadder({
 }
 
 /**
- * Resolve causal next-bar Maker limit-ladder fills on bar t+1.
- * Any rung with limitPrice >= row.low fills at min(row.open, limitPrice) with Maker fee discount.
+ * Bidirectional causal next-bar Maker limit-ladder entry on bar t+1:
+ * Uses conditional ladder weights and penetration-depth queue fill (phi0 = 0.20 -> 1.0).
  */
 export function resolveMakerLadderEntry({
   signal,
@@ -189,61 +269,134 @@ export function resolveMakerLadderEntry({
   fundingCrowding = null,
   crowdingScale = 0.001,
   maxCrowdingSkew = 0.5,
-}) {
-  if (!signal || signal.side !== 'buy' || !row) return null
+  atrWick = null,
+  phi0 = DEFAULT_QUEUE_PHI0,
+  sigmaYzBar = null,
+  slippageRate = 0,
+} = {}) {
+  if (!signal || (signal.side !== 'buy' && signal.side !== 'sell') || !row) return null
+  const safeSide = signal.side
   const signalClose = positive(signal.signalClose)
   if (!signalClose) return null
+
   const effectiveStop = positive(signal.maxRiskDistance)
     ? clampStopPrice({
-        side: 'buy',
+        side: safeSide,
         entryPrice: signalClose,
         candidateStop: signal.stopPrice,
         maxRiskDistance: signal.maxRiskDistance,
       })
     : positive(signal.stopPrice)
-  if (!effectiveStop || !(effectiveStop < signalClose)) return null
+  const validStop =
+    safeSide === 'buy' ? effectiveStop && effectiveStop < signalClose : effectiveStop && effectiveStop > signalClose
+  if (!validStop) return null
+  if (safeSide === 'buy' ? row.low <= effectiveStop : row.high >= effectiveStop) return null
 
-  const rawFloor = positive(signal.floorPrice) ?? positive(signal.deltaLow) ?? effectiveStop
-  const floorCandidate = Math.max(effectiveStop, Math.min(rawFloor, signalClose * (1 - 1e-6)))
-  const baseRungs = deriveSqrtPriceLadderRungs({
-    signalClose,
-    floorPrice: floorCandidate,
-    minStepBps: positive(signal.minStepBps) ?? minStepBps,
-    side: 'buy',
-  })
-  if (!baseRungs.length || row.low <= effectiveStop) return null
-  const { rungs, skewFraction } = resolveCrowdingSkewedRungs({
+  let baseRungs
+  if (Array.isArray(signal.rungs) && signal.rungs.length > 0) {
+    baseRungs = signal.rungs.map((r, idx) => ({
+      level: r.level ?? idx + 1,
+      limitPrice: r.limitPrice,
+      weight: Number.isFinite(r.weight) ? r.weight : 1 / signal.rungs.length,
+    }))
+  } else if (safeSide === 'buy') {
+    const rawFloor = positive(signal.floorPrice) ?? positive(signal.deltaLow) ?? effectiveStop
+    baseRungs = deriveSqrtPriceLadderRungs({
+      signalClose,
+      floorPrice: Math.max(effectiveStop, Math.min(rawFloor, signalClose * (1 - 1e-6))),
+      minStepBps: positive(signal.minStepBps) ?? minStepBps,
+      side: 'buy',
+    })
+  } else {
+    const rawCeiling = positive(signal.ceilingPrice) ?? positive(signal.deltaHigh) ?? effectiveStop
+    baseRungs = deriveSqrtPriceLadderRungs({
+      signalClose,
+      ceilingPrice: Math.min(effectiveStop, Math.max(rawCeiling, signalClose * (1 + 1e-6))),
+      minStepBps: positive(signal.minStepBps) ?? minStepBps,
+      side: 'sell',
+    })
+  }
+  if (!baseRungs.length) return null
+
+  const resolvedFunding = fundingCrowding ?? signal.fundingCrowding ?? signal.fundingRate ?? null
+  const { rungs: skewedRungs, skewFraction } = resolveCrowdingSkewedRungs({
     rungs: baseRungs,
     markPrice: signalClose,
     stopPrice: effectiveStop,
-    side: 'buy',
-    fundingCrowding: fundingCrowding ?? signal.fundingCrowding ?? null,
+    side: safeSide,
+    fundingCrowding: resolvedFunding,
     crowdingScale,
     maxSkew: maxCrowdingSkew,
   })
+  const roundtripFeeRate = positive(signal.roundtripFeeRate) ?? (Number.isFinite(feeRate) && feeRate >= 0 ? feeRate : 0)
+  const ouCfg = inferLadderOuParams({ signal, targetPrice: signal.targetPrice })
+  const hasExplicitWeights = Array.isArray(signal.rungs) && signal.rungs.some((r) => r.blocked !== undefined)
+
+  let rungs = skewedRungs
+  if (!hasExplicitWeights && positive(signal.targetPrice)) {
+    const opt = optimizeConditionalLadderWeights({
+      side: safeSide,
+      spotPrice: signalClose,
+      rungs: skewedRungs,
+      targetPrice: signal.targetPrice,
+      stopPrice: effectiveStop,
+      anchorPrice: ouCfg.anchorPrice,
+      kappaP: ouCfg.kappaP,
+      muA: ouCfg.muA,
+      sigmaAnnual: ouCfg.sigmaAnnual,
+      barsPerYear: ouCfg.barsPerYear,
+      fundingRate: Number.isFinite(resolvedFunding) ? resolvedFunding : 0,
+      feeRate: roundtripFeeRate,
+      slippageRate,
+    })
+    if (opt.allBlocked) return null
+    rungs = skewedRungs.map((r, idx) => ({ ...r, weight: opt.weights[idx] }))
+  }
 
   let filledWeight = 0
   let costSum = 0
+  const resolvedWick = positive(atrWick) ?? (positive(signal.atr) ? signal.atr * signalClose : null)
   for (const rung of rungs) {
-    if (row.low <= rung.limitPrice) {
-      const fillPx = Number.isFinite(row.open) && row.open < rung.limitPrice ? row.open : rung.limitPrice
-      if (positive(signal.targetPrice) && fillPx >= signal.targetPrice) continue
-      filledWeight += rung.weight
-      costSum += rung.weight * fillPx
+    if (!(rung.weight > 0)) continue
+    const fillFrac = computeQueuePenetrationFill({
+      side: safeSide,
+      limitPrice: rung.limitPrice,
+      bar: row,
+      atrWick: resolvedWick,
+      phi0,
+    })
+    if (!(fillFrac > 0)) continue
+    const fillPx =
+      safeSide === 'buy'
+        ? Number.isFinite(row.open) && row.open < rung.limitPrice
+          ? row.open
+          : rung.limitPrice
+        : Number.isFinite(row.open) && row.open > rung.limitPrice
+          ? row.open
+          : rung.limitPrice
+    if (positive(signal.targetPrice)) {
+      if (
+        (safeSide === 'buy' && fillPx >= signal.targetPrice) ||
+        (safeSide === 'sell' && fillPx <= signal.targetPrice)
+      ) {
+        continue
+      }
     }
+    const rungExecWeight = rung.weight * fillFrac
+    filledWeight += rungExecWeight
+    costSum += rungExecWeight * fillPx
   }
   if (!(filledWeight > 0)) return null
 
   const avgEntry = costSum / filledWeight
-  const risk = avgEntry - effectiveStop
+  const risk = safeSide === 'buy' ? avgEntry - effectiveStop : effectiveStop - avgEntry
   if (!(risk > 0)) return null
-  const roundtripFeeRate = positive(signal.roundtripFeeRate) ?? (Number.isFinite(feeRate) && feeRate >= 0 ? feeRate : 0)
   if (positive(signal.targetPrice)) {
     const barrier = evaluateFeeBarrier({
       expectedEntryPrice: avgEntry,
       targetPrice: signal.targetPrice,
       stopPrice: effectiveStop,
-      side: 'buy',
+      side: safeSide,
       roundtripFeeRate,
       minFeeMultiplier,
       minRewardRiskRatio,
@@ -259,16 +412,17 @@ export function resolveMakerLadderEntry({
       : Number.isFinite(signal.makerFeeRate) && signal.makerFeeRate >= 0
         ? signal.makerFeeRate
         : roundtripFeeRate * resolvedFactor
-
+  const effSigmaYzBar = positive(sigmaYzBar) ?? positive(signal.sigmaYzBar) ?? positive(signal.atr) ?? 0
   const baseRiskWeight = computeConstantRiskWeight({
     riskBudget,
     entryPrice: avgEntry,
     stopPrice: effectiveStop,
+    sigmaYzBar: effSigmaYzBar,
+    slippageRate,
   })
-  const positionWeight = baseRiskWeight * filledWeight
-
   return {
     ...signal,
+    side: safeSide,
     legLabel: `${signal.legLabel}(梯队${Math.round(filledWeight * 100)}%)`,
     entryIndex: index,
     entryDate: row.date,
@@ -277,139 +431,10 @@ export function resolveMakerLadderEntry({
     initialStop: effectiveStop,
     ratchetTrigger: signal.ratchetTrigger ?? null,
     displayTarget: positive(signal.displayTarget) ?? positive(signal.targetPrice) ?? null,
-    positionWeight,
+    positionWeight: baseRiskWeight * filledWeight,
     filledLadderFraction: filledWeight,
     breakevenLocked: false,
     feeDrag: resolvedMakerFee,
     ...(skewFraction > 0 ? { fundingCrowdingSkewFraction: skewFraction } : {}),
   }
-}
-
-export function openTrendAtOpen(signal, row, index, feeRate, options = DEFAULT_RISK_BUDGET) {
-  const opts = typeof options === 'number' ? { riskBudget: options } : (options ?? {})
-  const riskBudget = positive(opts.riskBudget) ?? DEFAULT_RISK_BUDGET
-  const maxRiskDistance = positive(opts.maxRiskDistance) ?? positive(signal?.maxRiskDistance) ?? 0.12
-  const maxGapRatio = positive(opts.maxGapRatio) ?? positive(signal?.maxGapRatio)
-  const open = positive(row?.open) ?? positive(row?.close)
-  if (!open || !signal || open <= signal.stopPrice) return null
-  if (maxGapRatio && positive(signal.signalClose) && (open - signal.signalClose) / signal.signalClose > maxGapRatio) {
-    return null
-  }
-  const rebasedStop = clampStopPrice({
-    side: 'buy',
-    entryPrice: open,
-    candidateStop: signal.stopPrice,
-    maxRiskDistance,
-  })
-  if (!rebasedStop || !(rebasedStop < open)) return null
-  const positionWeight = computeConstantRiskWeight({ riskBudget, entryPrice: open, stopPrice: rebasedStop })
-  if (!(positionWeight > 0)) return null
-  const roundtripFee = Number.isFinite(feeRate) && feeRate >= 0 ? feeRate : 0
-  const risk = open - rebasedStop
-  const isUncapped = signal.trailMode === 'uncapped-cost-low-close'
-  const rebasedRatchet =
-    isUncapped && positive(signal.ratchetTrigger) ? open + 2.5 * risk : (signal.ratchetTrigger ?? null)
-  const rebasedDisplayTarget = positive(signal.displayTarget)
-    ? isUncapped
-      ? Math.max(signal.displayTarget, open + 2.5 * risk)
-      : signal.displayTarget
-    : positive(signal.targetPrice)
-  return {
-    ...signal,
-    entryIndex: index,
-    entryDate: row.date,
-    entryPrice: open,
-    stopPrice: rebasedStop,
-    initialStop: rebasedStop,
-    ratchetTrigger: rebasedRatchet,
-    displayTarget: rebasedDisplayTarget ?? null,
-    positionWeight,
-    breakevenLocked: false,
-    feeDrag: roundtripFee,
-  }
-}
-
-export function checkSpotExit(trade, row, market, index) {
-  const heldSessions = index - trade.entryIndex + 1
-  if (row.low <= trade.stopPrice) {
-    return {
-      exitIndex: index,
-      exitDate: row.date,
-      exitPrice: Math.min(row.open, trade.stopPrice),
-      reason: trade.breakevenLocked ? '锁利离场' : '止损离场',
-      heldSessions,
-    }
-  }
-  if (positive(trade.targetPrice) && row.high >= trade.targetPrice) {
-    return {
-      exitIndex: index,
-      exitDate: row.date,
-      exitPrice: Math.max(row.open, trade.targetPrice),
-      reason: '目标止盈',
-      heldSessions,
-    }
-  }
-  if (
-    trade.trailMode === 'uncapped-cost-low-close' &&
-    index > trade.entryIndex &&
-    positive(market?.costLow) &&
-    row.close < market.costLow
-  ) {
-    return {
-      exitIndex: index,
-      exitDate: row.date,
-      exitPrice: row.close,
-      reason: row.close > trade.entryPrice * (1 + trade.feeDrag) ? '趋势止盈' : '破轨离场',
-      heldSessions,
-    }
-  }
-  if (!trade.breakevenLocked && positive(trade.ratchetTrigger) && row.high >= trade.ratchetTrigger) {
-    const lockFrac = Number.isFinite(trade.ratchetLockFraction) ? Math.max(0, trade.ratchetLockFraction) : 0
-    const lockedStop = trade.entryPrice * (1 + trade.feeDrag) + Math.max(row.high - trade.entryPrice, 0) * lockFrac
-    if (row.close > lockedStop) {
-      trade.stopPrice = Math.max(trade.stopPrice, lockedStop)
-      trade.breakevenLocked = true
-    }
-  }
-  const trendRunning =
-    trade.trailMode === 'uncapped-cost-low-close' &&
-    positive(market?.costLow) &&
-    row.close >= market.costLow &&
-    row.close > trade.entryPrice * (1 + trade.feeDrag)
-  if (heldSessions >= trade.horizonSessions && !trendRunning) {
-    return { exitIndex: index, exitDate: row.date, exitPrice: row.close, reason: '周期到期', heldSessions }
-  }
-  return null
-}
-
-export function finalizeSpotTrade(trade, exit) {
-  const rawGross = exit.exitPrice / trade.entryPrice - 1
-  const weight = trade.positionWeight ?? 1
-  return {
-    leg: trade.leg,
-    legLabel: trade.legLabel,
-    side: 'buy',
-    signalDate: trade.signalDate,
-    entryDate: trade.entryDate,
-    entryPrice: trade.entryPrice,
-    exitDate: exit.exitDate,
-    exitPrice: exit.exitPrice,
-    stopPrice: trade.stopPrice,
-    ...(positive(trade.initialStop) ? { initialStop: trade.initialStop } : {}),
-    targetPrice:
-      trade.trailMode === 'uncapped-cost-low-close' ? null : (trade.targetPrice ?? trade.displayTarget ?? null),
-    ...(positive(trade.displayTarget) ? { displayTarget: trade.displayTarget } : {}),
-    positionWeight: weight,
-    heldSessions: exit.heldSessions,
-    reason: exit.reason,
-    rawNetReturn: rawGross - trade.feeDrag,
-    grossReturn: rawGross * weight,
-    netReturn: (rawGross - trade.feeDrag) * weight,
-    ...(trade.resonance ? { resonance: trade.resonance } : {}),
-  }
-}
-
-function positive(value) {
-  const n = Number(value)
-  return Number.isFinite(n) && n > 0 ? n : null
 }

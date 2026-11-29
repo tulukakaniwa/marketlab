@@ -1,28 +1,41 @@
 import { resolveAnnualBars } from '../../formulas/core.js'
+import { computeYangZhangVolatility } from '../../market-data/yangZhangVolatility.js'
 
 export function resolveFormulaPathVolatility({
   rows,
   index,
+  costPoint = null,
+  marketMode = 'turnover-ewma-invariant',
   barsPerYear,
   tradingDaysPerYear,
   volWindow,
   scenarioIv,
 } = {}) {
   const annualBars = resolveAnnualBars({ barsPerYear, tradingDaysPerYear })
-  const observedValue = rollingAnnualVol(rows, index, annualBars, volWindow)
-  if (Number.isFinite(observedValue) && observedValue > 0) {
-    return availableVolatility(observedValue, 'rolling-log-return-volatility', 'real', false)
-  }
-  if (observedValue === 0) {
-    return {
-      value: null,
-      observedValue,
-      source: 'rolling-log-return-volatility',
-      status: 'model-gate-failed',
-      inputMode: 'real',
-      isSynthetic: false,
-      missingInputs: [],
-      blockedReasons: ['degenerate-volatility'],
+  if (marketMode === 'adaptive-prefix') {
+    const observedValue = rollingAnnualVol(rows, index, annualBars, volWindow)
+    if (Number.isFinite(observedValue) && observedValue > 0) {
+      return availableVolatility(observedValue, 'rolling-log-return-volatility', 'real', false)
+    }
+    if (observedValue === 0) {
+      return degenerateVolatility('rolling-log-return-volatility')
+    }
+  } else {
+    const hasPrefixDepth = Number.isInteger(index) ? index >= 4 : Array.isArray(rows) && rows.length >= 5
+    const yzAnnual =
+      costPoint && Object.hasOwn(costPoint, 'yangZhangAnnualVol')
+        ? costPoint.yangZhangAnnualVol
+        : hasPrefixDepth && annualBars
+          ? (computeYangZhangVolatility(rows.slice(0, (Number.isInteger(index) ? index : rows.length - 1) + 1), {
+              barsPerYear: annualBars,
+              minSamples: 5,
+            })?.annualVol ?? null)
+          : null
+    if (Number.isFinite(yzAnnual) && yzAnnual > 0) {
+      return availableVolatility(yzAnnual, 'yang-zhang-volatility', 'real', false)
+    }
+    if (yzAnnual === 0 && hasPrefixDepth) {
+      return degenerateVolatility('yang-zhang-volatility')
     }
   }
 
@@ -55,10 +68,23 @@ export function rollingAnnualVol(rows, index, tradingDaysPerYear, volWindow) {
   return standardDeviation(returns) * Math.sqrt(tradingDaysPerYear)
 }
 
+function degenerateVolatility(source) {
+  return {
+    value: null,
+    observedValue: 0,
+    source,
+    status: 'model-gate-failed',
+    inputMode: 'real',
+    isSynthetic: false,
+    missingInputs: [],
+    blockedReasons: ['degenerate-volatility'],
+  }
+}
+
 function availableVolatility(value, source, inputMode, isSynthetic) {
   return {
     value,
-    observedValue: source === 'rolling-log-return-volatility' ? value : null,
+    observedValue: source === 'yang-zhang-volatility' || source === 'rolling-log-return-volatility' ? value : null,
     source,
     status: 'implemented',
     inputMode,

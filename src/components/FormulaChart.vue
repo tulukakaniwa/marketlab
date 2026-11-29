@@ -1,6 +1,5 @@
 <script setup>
 import FormulaFusionViews from './FormulaFusionViews.vue'
-import LiquidityFingerprintRack from './LiquidityFingerprintRack.vue'
 import { useFormulaChartModel } from '../composables/useFormulaChartModel.js'
 
 const props = defineProps({
@@ -14,10 +13,10 @@ const props = defineProps({
 })
 
 const {
-  stage, availability, orderReview, activeIndex, fmt, f4, pctFmt, pathData, costData, volData, bandData,
+  stage, availability, orderReview, fmt, f4, pctFmt, pathData, costData, volData, bandData,
   greeksData, lpData, syH, lpV3Curve, lpV3Marker, lpRealMarker, lpV3Bounds, ceData,
   ceCurve, ceDot, ceFrontierDot, fundData, portData, waterfallBars, portfolioCurves, asianData,
-  bachelierData, bachelierCarryData, deltaInversionData, dynamicCkData, ammData, fingerprintData, devScoreData,
+  bachelierData, bachelierCarryData, deltaInversionData, dynamicCkData, devScoreData,
   normalCurve, zMarker, riskSurfaceData, lpPoolData, netLpData, netCarryData, netCarryDisplay, guide, mrData,
   dynamicHoldingData, decayCurve, hlMarker, gpData, gammaCurve, gpMarker, vcData, stateRecurrenceData,
   recurrenceChart, orderData, W, H, PL, PR, pw, ph, sx, sy,
@@ -158,47 +157,6 @@ function greekTone(value) {
       <line v-if="lpV3Curve" :x1="lpV3Bounds?.loX" :x2="lpV3Bounds?.loX" :y1="syH(1)" :y2="syH(0.1)" stroke="var(--blue)" stroke-width="0.8" stroke-dasharray="3,3" />
       <line v-if="lpV3Curve" :x1="lpV3Bounds?.hiX" :x2="lpV3Bounds?.hiX" :y1="syH(1)" :y2="syH(0.1)" stroke="var(--red)" stroke-width="0.8" stroke-dasharray="3,3" />
       <text :x="PL" :y="218" class="fc-tick">绿线=情景 LP 模型价值 · 棕线=当前链上池价 · 蓝/红=情景区间边界</text>
-    </svg>
-
-    <!-- LIQUIDITY FINGERPRINT -->
-    <div v-else-if="formulaId === 'liquidity-fingerprint' && fingerprintData" class="fc-liquidity-rack">
-      <LiquidityFingerprintRack
-        :rows="rows"
-        :cost-path="costPath"
-        :formula-path="formulaPath"
-        :graph="graph"
-        :active-index="activeIndex"
-      />
-    </div>
-
-    <svg v-else-if="formulaId === 'amm-geometry' && ammData" :viewBox="`0 0 ${W} ${H}`" class="fc-svg">
-      <text :x="W/2" :y="14" text-anchor="middle" class="fc-ttl">AMM 储备曲线 · xy = k</text>
-      <line :x1="PL" :x2="W-PR" :y1="sy(0)" :y2="sy(0)" stroke="var(--line)" stroke-width="1" />
-      <line :x1="PL" :x2="PL" :y1="sy(1)" :y2="sy(0)" stroke="var(--line)" stroke-width="1" />
-      <polyline
-        :points="ammData.curve.points.map(p => {
-          const rx = PL + (p.x / (ammData.curve.currentX * 3)) * pw
-          const ry = sy(0) - (p.y / (ammData.curve.currentY * 3)) * ph
-          return `${rx},${ry}`
-        }).join(' ')"
-        fill="none" stroke="var(--green)" stroke-width="2"
-      />
-      <polyline
-        :points="ammData.curve.points.filter(p => Number.isFinite(p.lambertY)).map(p => {
-          const rx = PL + (p.x / (ammData.curve.currentX * 3)) * pw
-          const ry = sy(0) - (p.lambertY / (ammData.curve.currentY * 3)) * ph
-          return `${rx},${ry}`
-        }).join(' ')"
-        fill="none" stroke="var(--blue)" stroke-width="1" stroke-dasharray="4,3"
-      />
-      <line :x1="PL" :x2="sx(ammData.curve.currentX / (ammData.curve.currentX * 3))" :y1="sy(0) - (ammData.curve.currentY / (ammData.curve.currentY * 3)) * ph" :y2="sy(0) - (ammData.curve.currentY / (ammData.curve.currentY * 3)) * ph" stroke="var(--muted)" stroke-width="0.5" stroke-dasharray="3,3" />
-      <line :x1="sx(ammData.curve.currentX / (ammData.curve.currentX * 3))" :x2="sx(ammData.curve.currentX / (ammData.curve.currentX * 3))" :y1="sy(0)" :y2="sy(0) - (ammData.curve.currentY / (ammData.curve.currentY * 3)) * ph" stroke="var(--muted)" stroke-width="0.5" stroke-dasharray="3,3" />
-      <circle :cx="sx(ammData.curve.currentX / (ammData.curve.currentX * 3))" :cy="sy(0) - (ammData.curve.currentY / (ammData.curve.currentY * 3)) * ph" r="5" fill="var(--ink)" />
-      <text :x="sx(ammData.curve.currentX / (ammData.curve.currentX * 3)) + 8" :y="sy(0) - (ammData.curve.currentY / (ammData.curve.currentY * 3)) * ph - 6" class="fc-tick">储备 ({{ f4(ammData.curve.currentX) }}, {{ f4(ammData.curve.currentY) }})</text>
-      <text :x="W-PR" :y="sy(0.05)" text-anchor="end" class="fc-tick">x (Token0)</text>
-      <text :x="PL+4" :y="sy(0.95)" class="fc-tick">y (Token1)</text>
-      <text :x="W-PR" :y="H-18" text-anchor="end" class="fc-tick">绿 xy=k · 蓝 Lambert W 研究曲线 · Numoen {{ availability.label }}</text>
-      <text :x="W-PR" :y="H-4" text-anchor="end" class="fc-tick">L = {{ f4(ammData.curve.L) }} · k = {{ fmt(ammData.curve.invariant) }} · slip {{ f4(ammData.numoen.slippageY) }}</text>
     </svg>
 
     <!-- CAPITAL EFFICIENCY -->
@@ -378,7 +336,7 @@ function greekTone(value) {
       <text v-if="mrData.halfLifeSessions !== null" :x="(hlMarker?.x ?? PL) + 6" :y="(hlMarker?.y ?? sy(0)) - 4" class="fc-tick" fill="var(--red)">t½={{ Math.round(mrData.halfLifeSessions) }}会话</text>
       <text :x="PL" :y="sy(0)+16" class="fc-tick">0</text>
       <text :x="W-PR" :y="sy(0)+16" text-anchor="end" class="fc-tick">{{ Number.isFinite(mrData.plotHorizonSessions) ? Math.round(mrData.plotHorizonSessions) + '会话（样本分辨率绘图区）' : '—' }}</text>
-      <text :x="W/2" :y="H-2" text-anchor="middle" class="fc-tick">AR={{ mrData.arCoefficient.toFixed(3) }} · decay={{ Number.isFinite(mrData.arDecayRatePerStep) ? mrData.arDecayRatePerStep.toFixed(4) : '—' }} · {{ mrData.speed }}</text>
+      <text :x="W/2" :y="H-2" text-anchor="middle" class="fc-tick">ρ={{ Number.isFinite(mrData.arCoefficient) ? mrData.arCoefficient.toFixed(3) : '—' }} · κ_P={{ Number.isFinite(mrData.arDecayRatePerStep) ? mrData.arDecayRatePerStep.toFixed(4) : '—' }} · {{ mrData.regime || '—' }}</text>
     </svg>
 
     <!-- GAMMA PNL -->

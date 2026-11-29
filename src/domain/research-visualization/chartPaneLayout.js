@@ -15,17 +15,9 @@ export function resolveChartOverlayPlan({ overlays, formulaPath, strategyPath = 
     lp,
     carry,
     equity: overlayOn(overlays, 'equityPane'),
-    kdj: overlayOn(overlays, 'kdjPane'),
-    rsi: overlayOn(overlays, 'rsiPane'),
   })
   return {
     price: {
-      causalEquilibrium: overlayOn(overlays, 'causalEquilibrium'),
-      statisticalCenter: overlayOn(overlays, 'statisticalCenter'),
-      vwapCost: overlayOn(overlays, 'vwapCost'),
-      cohortCost: overlays?.cohortCost === true,
-      supplyDemand: overlays?.supplyDemand === true,
-      fundamental: overlays?.fundamental === true,
       costBand: priceBands && overlayOn(overlays, 'costBand'),
       deltaBand:
         priceBands && overlayOn(overlays, 'volBand') && hasAllPathData(formulaPath, ['deltaUpper', 'deltaLower']),
@@ -43,8 +35,6 @@ export function resolveChartOverlayPlan({ overlays, formulaPath, strategyPath = 
       lpPoolCoverage,
       carry,
       equity: panes.equity !== undefined,
-      kdj: panes.kdj !== undefined,
-      rsi: panes.rsi !== undefined,
     },
     markers: {
       execution: overlayOn(overlays, 'executionMarkers'),
@@ -56,16 +46,14 @@ export function resolveChartOverlayPlan({ overlays, formulaPath, strategyPath = 
   }
 }
 
-export function buildPaneLayout({ volume, greeks, lp, carry, equity, kdj, rsi }) {
+export function buildPaneLayout({ volume, greeks, lp, carry, equity }) {
   const layout = { main: 0 }
   let next = 1
   if (volume) layout.volume = next++
   if (greeks) layout.greeks = next++
   if (lp) layout.lp = next++
   if (carry) layout.carry = next++
-  if (equity) layout.equity = next++
-  if (kdj) layout.kdj = next++
-  if (rsi) layout.rsi = next
+  if (equity) layout.equity = next
   return layout
 }
 

@@ -2,10 +2,58 @@ import { ref } from 'vue'
 
 const MINUTE_MS = 60_000
 
-/**
- * Deterministic synthetic OHLCV generator supporting intraday UTC ISO timestamps
- * and daily YYYY-MM-DD strings across multiple market microstructure regimes.
- */
+function computePatternShape(pattern, i, count, basePrice, prevClose) {
+  let targetClose = basePrice * (1 + 0.018 * Math.sin((i / 18) * Math.PI * 2) * Math.exp(-((i % 24) / 40)))
+  let lowMult = 0.996
+  let highMult = 1.004
+  let volMult = 1 + 0.35 * Math.cos((i / 96) * Math.PI * 2)
+
+  if (pattern === 'pin-sniper') {
+    targetClose = basePrice * (1 + 0.014 * Math.sin(i * 1.15))
+    if (i >= count - 23 && i <= count - 18) {
+      return [basePrice * 1.004, 0.998, 1.002, 2.6]
+    }
+    if (i === count - 17) return [basePrice * 0.98, 0.998, 1.004, 0.3]
+    if (i === count - 16) return [basePrice * 0.958, 0.998, 1.004, 0.3]
+    if (i === count - 15) return [basePrice * 0.963, 0.997, 1.001, 1.8]
+    if (i > count - 15 && i < count - 4) {
+      return [basePrice * (0.963 + (0.042 * (i - (count - 15))) / 11), 0.996, 1.004, volMult]
+    }
+  } else if (pattern === 'short-pin-sniper') {
+    targetClose = basePrice * (1 - 0.014 * Math.sin(i * 1.15))
+    if (i >= count - 23 && i <= count - 18) return [basePrice * 0.996, 0.998, 1.002, 2.6]
+    if (i === count - 17) return [basePrice * 1.02, 0.996, 1.002, 0.3]
+    if (i === count - 16) return [basePrice * 1.044, 0.996, 1.002, 0.3]
+    if (i === count - 15) return [basePrice * 1.038, 0.999, 1.003, 1.8]
+    if (i > count - 15 && i < count - 4) {
+      return [basePrice * (1.038 - (0.043 * (i - (count - 15))) / 11), 0.996, 1.004, volMult]
+    }
+  } else if (pattern === 'squeeze-breakout') {
+    if (i < count - 12) return [basePrice * (1 + 0.0012 * Math.sin(i * 0.6)), 0.999, 1.001, 0.55]
+    if (i === count - 12) return [basePrice * 1.038, 0.996, 1.006, 2.9]
+    return [basePrice * (1.038 + (i - (count - 12)) * 0.006), 0.996, 1.004, 1.9]
+  } else if (pattern === 'downside-squeeze') {
+    if (i < count - 12) return [basePrice * (1 - 0.0012 * Math.sin(i * 0.6)), 0.999, 1.001, 0.55]
+    if (i === count - 12) return [basePrice * 0.962, 0.994, 1.004, 2.9]
+    return [basePrice * (0.962 - (i - (count - 12)) * 0.006), 0.996, 1.004, 1.9]
+  } else if (pattern === 'lp-range') {
+    return [basePrice * (1 + 0.003 * Math.sin(i * 0.45)), 0.9985, 1.0015, 1.4]
+  } else if (pattern === 'waterfall-bear') {
+    return [basePrice * Math.pow(0.995, i), 0.994, 1.001, 1.8]
+  } else if (pattern === 'waterfall') {
+    const jitter = 1 + 0.0018 * (i % 2 === 0 ? 1 : -1)
+    return [basePrice * Math.pow(0.991, i) * jitter, 0.988, 1.002, 2.1]
+  } else if (pattern === 'doji-wick') {
+    return [prevClose, 0.965, 1.035, 1.5]
+  } else if (pattern === 'uptrend') {
+    const jitter = 1 + 0.0012 * (i % 2 === 0 ? 1 : -1)
+    return [basePrice * Math.pow(1.0035, i) * jitter, 0.997, 1.006, 1.35]
+  } else if (pattern === 'damped-reversion') {
+    return [basePrice * (1 - 0.035 * Math.pow(0.78, i % 20)), 0.996, 1.004, 1.2]
+  }
+  return [targetClose, lowMult, highMult, volMult]
+}
+
 export function generateIntradayOhlcv({
   symbol = 'BTCUSDT',
   intervalMinutes = 15,
@@ -26,111 +74,41 @@ export function generateIntradayOhlcv({
   for (let i = 0; i < count; i += 1) {
     const ts = startMs + i * stepMs
     const date = isDaily ? new Date(ts).toISOString().slice(0, 10) : new Date(ts).toISOString()
-    const phase = (i / 18) * Math.PI * 2
-    let targetClose = basePrice * (1 + amplitude * Math.sin(phase) * Math.exp(-((i % 24) / 40)))
-    let lowMult = 0.996
-    let highMult = 1.004
-    let volMult = 1 + 0.35 * Math.cos((i / 96) * Math.PI * 2)
-    if (barShape) {
-      ;[targetClose, lowMult, highMult, volMult] = barShape(i, basePrice, prevClose)
-    } else if (pattern === 'pin-sniper') {
-      targetClose = basePrice * (1 + 0.008 * Math.sin(i * 0.55))
-      if (i >= count - 23 && i <= count - 18) {
-        targetClose = basePrice * 1.006
-        lowMult = 0.998
-        highMult = 1.002
-        volMult = 2.6
-      } else if (i === count - 17) {
-        targetClose = basePrice * 0.982
-        lowMult = 0.998
-        volMult = 0.3
-      } else if (i === count - 16) {
-        targetClose = basePrice * 0.958
-        lowMult = 0.998
-        volMult = 0.3
-      } else if (i === count - 15) {
-        targetClose = basePrice * 0.9675
-        lowMult = 0.982
-        highMult = 1.001
-        volMult = 1.8
-      } else if (i > count - 15 && i < count - 4) {
-        const progress = (i - (count - 15)) / 11
-        targetClose = basePrice * (0.9675 + 0.0385 * progress)
-      }
-    } else if (pattern === 'squeeze-breakout') {
-      if (i < count - 12) {
-        targetClose = basePrice * (1 + 0.0012 * Math.sin(i * 0.6))
-        lowMult = 0.999
-        highMult = 1.001
-        volMult = 0.55
-      } else if (i === count - 12) {
-        targetClose = basePrice * 1.038
-        highMult = 1.006
-        volMult = 2.9
-      } else {
-        targetClose = basePrice * (1.038 + (i - (count - 12)) * 0.006)
-        volMult = 1.9
-      }
-    } else if (pattern === 'lp-range') {
-      targetClose = basePrice * (1 + 0.003 * Math.sin(i * 0.45))
-      lowMult = 0.9985
-      highMult = 1.0015
-      volMult = 1.4
-    } else if (pattern === 'waterfall') {
-      const jitter = 1 + 0.002 * (i % 2 === 0 ? 1 : -1)
-      targetClose = basePrice * Math.pow(0.991, i) * jitter
-      lowMult = 0.988
-      highMult = 1.002
-      volMult = 2.1
-    } else if (pattern === 'uptrend') {
-      const jitter = 1 + 0.0012 * (i % 2 === 0 ? 1 : -1)
-      targetClose = basePrice * Math.pow(1.0035, i) * jitter
-      lowMult = 0.997
-      highMult = 1.006
-      volMult = 1.35
-    } else if (pattern === 'damped-reversion') {
-      const k = i % 20
-      targetClose = basePrice * (1 - 0.035 * Math.pow(0.78, k))
-      lowMult = 0.996
-      highMult = 1.004
-      volMult = 1.2
+    let [targetClose, lowMult, highMult, volMult] = barShape
+      ? barShape(i, basePrice, prevClose)
+      : computePatternShape(pattern, i, count, basePrice, prevClose)
+    if (!barShape && pattern === 'mean-reverting') {
+      const phase = (i / 18) * Math.PI * 2
+      targetClose = basePrice * (1 + amplitude * Math.sin(phase) * Math.exp(-((i % 24) / 40)))
     }
-
-    const open = i === 0 ? basePrice : prevClose
-    const row = makeOhlcvRow({
+    const open = i === 0 || pattern === 'doji-wick' ? prevClose : prevClose
+    const close = Number(targetClose.toFixed(4))
+    const high = Number(Math.max(Math.max(open, close) * highMult, open, close).toFixed(4))
+    const low = Number(Math.min(Math.min(open, close) * lowMult, open, close).toFixed(4))
+    const volume = Number((120 * volMult + ((i * 17 + saltOffset) % 31)).toFixed(4))
+    const row = {
       symbol,
       date,
-      ts,
+      timestamp: ts,
       open,
-      targetClose,
-      lowMult,
-      highMult,
-      volMult,
-      salt: (i * 17 + saltOffset) % 31,
-    })
+      high,
+      low,
+      close,
+      volume,
+      amount: Number((close * volume).toFixed(2)),
+    }
     rows.push(row)
     prevClose = row.close
   }
 
   const csvText = rowsToCsv(rows)
-  const binanceRows = rows.map(
-    (r) =>
-      `${r.timestamp},${r.open},${r.high},${r.low},${r.close},${r.volume},${r.timestamp + stepMs - 1},${r.amount},42,60,30,0`,
-  )
-  return {
-    rows,
-    csvText,
-    binanceKlinesCsv: binanceRows.join('\n'),
-    binanceKlinesJson: buildBinanceSpotKlinesPayload(rows, stepMs),
-  }
-}
-
-function makeOhlcvRow({ symbol, date, ts, open, targetClose, lowMult, highMult, volMult, salt }) {
-  const close = Number(targetClose.toFixed(4))
-  const high = Number(Math.max(Math.max(open, close) * highMult, open, close).toFixed(4))
-  const low = Number(Math.min(Math.min(open, close) * lowMult, open, close).toFixed(4))
-  const volume = Number((120 * volMult + salt).toFixed(4))
-  return { symbol, date, timestamp: ts, open, high, low, close, volume, amount: Number((close * volume).toFixed(2)) }
+  const binanceKlinesCsv = rows
+    .map(
+      (r) =>
+        `${r.timestamp},${r.open},${r.high},${r.low},${r.close},${r.volume},${r.timestamp + stepMs - 1},${r.amount},42,60,30,0`,
+    )
+    .join('\n')
+  return { rows, csvText, binanceKlinesCsv, binanceKlinesJson: buildBinanceSpotKlinesPayload(rows, stepMs) }
 }
 
 export function rowsToCsv(rows) {
@@ -168,9 +146,20 @@ export const PIN_SIGNAL_BASE = Object.freeze({
   side: 'buy',
   leg: 'pin-sniper',
   legLabel: '插针狙击',
-  signalClose: 60000,
-  stopPrice: 58800,
-  targetPrice: 62000,
+  signalClose: 60_000,
+  stopPrice: 58_800,
+  targetPrice: 62_000,
+  atr: 0.015,
+  horizonSessions: 12,
+})
+
+export const SHORT_PIN_SIGNAL_BASE = Object.freeze({
+  side: 'sell',
+  leg: 'pin-sniper',
+  legLabel: '狂热摸顶空针',
+  signalClose: 60_000,
+  stopPrice: 61_200,
+  targetPrice: 58_000,
   atr: 0.015,
   horizonSessions: 12,
 })
@@ -181,9 +170,31 @@ export const LP_HYBRID_BASE = Object.freeze({
   funding8hVwap: 3000,
   deltaLow: 2920,
   deltaHigh: 3080,
+  ledgerMode: 'cex-perp-mm',
   feeCarryPerBar: 0.0003,
   fundingCarryPerBar: 0.00005,
   curvatureBleedPerBar: 0.00018,
+})
+
+export const LEDGER_FIXTURES = Object.freeze({
+  cexPerpMm: {
+    ledgerMode: 'cex-perp-mm',
+    markPrice: 60_000,
+    spreadBps: 4.5,
+    makerFeeRate: 0.0002,
+    adverseSelectionBps: 1.1,
+    fundingRate: 0.00015,
+    fillFraction: 0.65,
+  },
+  onchainV3Hedged: {
+    ledgerMode: 'onchain-v3-hedged',
+    markPrice: 3000,
+    nextPrice: 2910,
+    poolFeeTier: 0.0005,
+    hedgeTakerRate: 0.0005,
+    hedgeSlippageRate: 0.0003,
+    gasCostFraction: 0.00008,
+  },
 })
 
 export function createMockFeedData() {
@@ -388,6 +399,8 @@ export function buildMockImpactBundles({ availableAt = '2026-03-01T00:30:00.000Z
 }
 
 const CANONICAL_INTERVALS = { 1: '1m', 5: '5m', 15: '15m', 30: '30m', 60: '1h', 240: '4h', 1440: '1d' }
+const DEFAULT_CRYPTO_SYMBOLS =
+  'BTCUSDT,ETHUSDT,SOLUSDT,BNBUSDT,XRPUSDT,ADAUSDT,DOGEUSDT,AVAXUSDT,LINKUSDT,DOTUSDT,LTCUSDT,UNIUSDT'.split(',')
 
 function diversifiedBarShape(i, idx, basePrice, prevClose) {
   const shift = (idx * 7) % 30
@@ -406,12 +419,13 @@ function diversifiedBarShape(i, idx, basePrice, prevClose) {
     if (cyc > 32 && cyc <= 44) return [basePrice * (0.9675 + (0.04 * (cyc - 32)) / 12), 0.996, 1.004, 1.2]
     return [basePrice * (1 + 0.008 * Math.sin((i + idx) * 0.55)), 0.996, 1.004, 1.1]
   }
-  const amp = 0.018 + (idx % 4) * 0.005
-  return [basePrice * (1 + amp * Math.sin(((i + idx * 7) / 18) * Math.PI * 2)), 0.996, 1.004, 1.1]
+  return [
+    basePrice * (1 + (0.018 + (idx % 4) * 0.005) * Math.sin(((i + idx * 7) / 18) * Math.PI * 2)),
+    0.996,
+    1.004,
+    1.1,
+  ]
 }
-
-const DEFAULT_CRYPTO_SYMBOLS =
-  'BTCUSDT,ETHUSDT,SOLUSDT,BNBUSDT,XRPUSDT,ADAUSDT,DOGEUSDT,AVAXUSDT,LINKUSDT,DOTUSDT,LTCUSDT,UNIUSDT'.split(',')
 
 export function generateCryptoUniverse({
   symbols = DEFAULT_CRYPTO_SYMBOLS,
@@ -441,4 +455,18 @@ export function generateCryptoUniverse({
       saltOffset: idx * 13,
     }).rows,
   }))
+}
+
+export function generateCrashCorrelatedUniverse({ count = 120, crashBars = [68, 88, 104] } = {}) {
+  const crashSet = new Set(crashBars)
+  const marketReturns = Array.from({ length: count }, (_, t) => (crashSet.has(t) ? -0.065 : 0.002 * Math.sin(t * 0.41)))
+  const returnsMatrix = DEFAULT_CRYPTO_SYMBOLS.map((_, idx) => {
+    const isHighBetaTail = idx < 6
+    return marketReturns.map((mkt, t) => {
+      const idio = 0.004 * Math.sin((t + 1) * (idx + 2) * 0.37)
+      if (crashSet.has(t)) return isHighBetaTail ? mkt * 1.45 + idio * 0.2 : 0.001 + idio * 0.3
+      return idio + (isHighBetaTail ? 0.05 * mkt : 0.02 * mkt)
+    })
+  })
+  return { symbolList: DEFAULT_CRYPTO_SYMBOLS, marketReturns, returnsMatrix, sigmaYzMarket: 0.015 }
 }

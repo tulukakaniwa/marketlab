@@ -1,12 +1,109 @@
+import { FORMULA_PRD_IDS, evaluateAllFormulaPrds } from './formulaPrdCatalog.js'
+import { evolveOuBarrierDensityWave } from './formulaStudioOuWaveScene.js'
 import { buildFormulaStudioPlayback, resolveStudioAnnualBarsAndInterval } from './formulaStudioPlayback.js'
 import { buildFormulaStudioSurface } from './formulaStudioSurface.js'
 import { buildFormulaStudioWoodbury } from './formulaStudioWoodbury.js'
 
-export { buildFormulaStudioPlayback, buildFormulaStudioSurface, buildFormulaStudioWoodbury }
+export { buildFormulaStudioPlayback, buildFormulaStudioSurface, buildFormulaStudioWoodbury, evolveOuBarrierDensityWave }
+
+export const STUDIO_SCENE_IDS = Object.freeze(['spacetime-surface', 'v1-vs-v2-fork', 'ou-barrier-wave'])
+
+export function buildPrdSnapshotFromStudio({
+  frame,
+  surface3d = null,
+  woodbury = null,
+  annualBars,
+  fundingRate = 0,
+} = {}) {
+  if (!frame) return {}
+  return {
+    markPrice: frame.markPrice,
+    costAnchor: frame.anchorPrice,
+    yangZhangAnnualVol: surface3d?.effectiveIv ?? frame.yangZhangAnnualVol ?? frame.annualVol,
+    annualVol: surface3d?.effectiveIv ?? frame.annualVol,
+    barsPerYear: annualBars,
+    nEff: frame.nEff,
+    deltaLow: surface3d?.deltaBand?.long?.low ?? frame.bandLower,
+    deltaHigh: surface3d?.deltaBand?.long?.high ?? frame.bandUpper,
+    omega: surface3d?.deltaBand?.omega ?? frame.omega,
+    bleedPerBar:
+      surface3d?.curvatureAtMark?.effectiveBleedRatePerBar ??
+      surface3d?.curvatureAtMark?.bleedRatePerBar ??
+      frame.effectiveBleedRatePerBar ??
+      frame.bleedRatePerBar,
+    netCarryPerBar: frame.netCarryPerBar,
+    feeCarryPerBar: frame.feeCarryPerBar,
+    fundingRate,
+    kappaP: frame.kappaPAdj ?? frame.kappaP,
+    muA: frame.muA,
+    halfLifeBars: frame.halfLifeBars,
+    anchorCollapseDetected: frame.anchorCollapseDetected,
+    uTargetProb: surface3d?.wallTelemetry?.uTargetProb ?? frame.ouPassage?.uTargetProb ?? null,
+    expectedBars: surface3d?.wallTelemetry?.expectedBars ?? frame.ouPassage?.expectedBars ?? null,
+    ladderRungs: surface3d?.sqrtLinearization?.rungs ?? frame.ladder?.rungs ?? [],
+    woodburyDiagnostics: woodbury,
+    woodbury,
+    ledgerMode: frame.ledgerMode,
+    ledger: frame.ledger,
+    activeFrame: frame,
+    surface3d,
+  }
+}
+
+export function buildStudioBaseline({ frame, surface3d } = {}) {
+  if (!frame || !surface3d) return null
+  return {
+    date: frame.date,
+    side: surface3d.side ?? frame.side,
+    markPrice: frame.markPrice,
+    anchorPrice: frame.anchorPrice,
+    nEff: frame.nEff,
+    macroAnchor: frame.macroAnchor,
+    utc24hVwap: frame.utc24hVwap,
+    funding8hVwap: frame.funding8hVwap,
+    annualVol: surface3d.effectiveIv ?? frame.annualVol,
+    yangZhangAnnualVol: surface3d.effectiveIv ?? frame.yangZhangAnnualVol,
+    yangZhangSigmaBar: frame.yangZhangSigmaBar,
+    rawAnnualVol: frame.annualVol,
+    deltaSlope: surface3d.effectiveSlope ?? 0.5,
+    horizonBars: surface3d.effectiveHorizon ?? frame.horizonBars,
+    rawHorizonBars: frame.horizonBars,
+    bandLower: surface3d.deltaBand?.long?.low ?? frame.bandLower,
+    bandCost: surface3d.deltaBand?.long?.cost ?? frame.bandCost,
+    bandUpper: surface3d.deltaBand?.long?.high ?? frame.bandUpper,
+    ratio: surface3d.deltaBand?.longRatio ?? null,
+    wave: surface3d.deltaBand?.omega ?? frame.wave,
+    waveClamped: false,
+    targetQuantile: frame.targetQuantile,
+    kappaP: frame.kappaP,
+    kappaPAdj: frame.kappaPAdj,
+    muA: frame.muA,
+    anchorCollapseDetected: frame.anchorCollapseDetected,
+    mrRegime: frame.mrRegime,
+    arCoefficient: frame.arCoefficient,
+    halfLifeBars: frame.halfLifeBars,
+    isMonotonicDecay: frame.isMonotonicDecay,
+    zScore: frame.zScore,
+    valueAtMark: surface3d.valueAtMark ?? frame.valueAtMark,
+    slopeAtMark: surface3d.slopeAtMark ?? null,
+    curvatureAtMark: surface3d.curvatureAtMark?.curvature ?? frame.curvature,
+    bleedPerBar: surface3d.curvatureAtMark?.bleedPerBar ?? frame.bleedPerBar,
+    effectiveBleedPerBar: surface3d.curvatureAtMark?.effectiveBleedPerBar ?? frame.effectiveBleedPerBar,
+    exactBleed: surface3d.curvatureAtMark?.exactBleed ?? frame.exactBleed,
+    hysteresisBuffer: surface3d.curvatureAtMark?.hysteresisBuffer ?? frame.hysteresisBuffer,
+    uTargetProb: surface3d.wallTelemetry?.uTargetProb ?? frame.ouPassage?.uTargetProb ?? null,
+    expectedBars: surface3d.wallTelemetry?.expectedBars ?? frame.ouPassage?.expectedBars ?? null,
+    ledgerMode: frame.ledgerMode,
+    ledger: frame.ledger,
+    netCarryPerBar: frame.netCarryPerBar,
+    sessionLabel: frame.displaySessionLabel,
+    lpMode: frame.lpMode,
+  }
+}
 
 /**
  * Unified pure domain query for the Standalone 3D & Animated Formula Studio (?view=formula-studio).
- * Strictly pure, causal on playbackFrames, and free of Vue/DOM/fetch dependencies.
+ * Strictly pure, causal on playbackFrames, and free of Three.js/Vue/DOM/fetch dependencies.
  */
 export function buildFormulaStudioState({
   rows,
@@ -15,11 +112,19 @@ export function buildFormulaStudioState({
   interval = null,
   sample = null,
   cursor = null,
+  sceneId = 'spacetime-surface',
+  surfacePolarity = null,
+  activeFormulaId = 'exponential-delta-bands',
+  perspectiveId = null,
+  perspectiveMap = null,
+  sideMode = 'auto',
+  ledgerMode = 'cex-perp-mm',
   targetQuantile = 0.68,
   ivDelta = 0,
   slopeDelta = 0,
   horizonDelta = 0,
   feeRate = 0.001,
+  slippageRate = 0.0002,
   arbFriction = 0,
   rebalanceCost = 0,
   fundingRate = null,
@@ -28,10 +133,14 @@ export function buildFormulaStudioState({
   fundingCrowdingDelta = 0,
   universe = null,
 } = {}) {
+  const resolvedSceneId = STUDIO_SCENE_IDS.includes(sceneId) ? sceneId : 'spacetime-surface'
+  const resolvedFormulaId = FORMULA_PRD_IDS.includes(activeFormulaId) ? activeFormulaId : 'exponential-delta-bands'
   const meta = resolveStudioAnnualBarsAndInterval({ rows, interval, barsPerYear, tradingDaysPerYear, sample })
   if (!Array.isArray(rows) || rows.length < 5 || !(meta.annualBars > 0)) {
     return {
       status: 'insufficient',
+      sceneId: resolvedSceneId,
+      surfacePolarity: Number.isFinite(surfacePolarity) ? surfacePolarity : 1,
       activeBarIndex: 0,
       totalBars: Array.isArray(rows) ? rows.length : 0,
       barsPerYear: meta.annualBars,
@@ -40,6 +149,8 @@ export function buildFormulaStudioState({
       surface3d: null,
       playbackFrames: [],
       woodbury: buildFormulaStudioWoodbury({ universe: null, rows: null }),
+      prdEvaluations: [],
+      activePrd: null,
     }
   }
 
@@ -51,15 +162,20 @@ export function buildFormulaStudioState({
     sample,
     targetQuantile,
     feeRate,
+    slippageRate,
     arbFriction,
     rebalanceCost,
     fundingRate,
     perpTwap,
     spotTwap,
+    ledgerMode,
+    sideMode,
   })
   if (playback.status !== 'ready' || !playback.frames.length) {
     return {
       status: 'insufficient',
+      sceneId: resolvedSceneId,
+      surfacePolarity: Number.isFinite(surfacePolarity) ? surfacePolarity : 1,
       activeBarIndex: 0,
       totalBars: rows.length,
       barsPerYear: playback.annualBars,
@@ -68,6 +184,8 @@ export function buildFormulaStudioState({
       surface3d: null,
       playbackFrames: [],
       woodbury: buildFormulaStudioWoodbury({ universe: null, rows: null }),
+      prdEvaluations: [],
+      activePrd: null,
     }
   }
 
@@ -81,17 +199,6 @@ export function buildFormulaStudioState({
       : 0
   const fundingCrowding = baseCrowding + (Number.isFinite(fundingCrowdingDelta) ? fundingCrowdingDelta : 0)
 
-  const surface3d = buildFormulaStudioSurface({
-    frame,
-    annualBars: playback.annualBars,
-    ivDelta,
-    slopeDelta,
-    horizonDelta,
-    arbFriction,
-    rebalanceCost,
-    fundingCrowding,
-  })
-
   const woodbury = buildFormulaStudioWoodbury({
     universe,
     rows,
@@ -99,46 +206,63 @@ export function buildFormulaStudioState({
     cursor: activeBarIndex,
   })
 
+  const mergedPerspectiveMap = { ...(perspectiveMap ?? {}) }
+  if (perspectiveId) mergedPerspectiveMap[resolvedFormulaId] = perspectiveId
+
+  const preliminaryPrds = evaluateAllFormulaPrds(
+    buildPrdSnapshotFromStudio({ frame, woodbury, annualBars: playback.annualBars, fundingRate: fundingCrowding }),
+    mergedPerspectiveMap,
+  )
+  const preActivePrd = preliminaryPrds.find((p) => p.id === resolvedFormulaId) ?? preliminaryPrds[0] ?? null
+  const resolvedPolarity =
+    surfacePolarity !== null && surfacePolarity !== undefined && Number.isFinite(Number(surfacePolarity))
+      ? Number(surfacePolarity)
+      : (preActivePrd?.activePerspective?.surfacePolarity ?? 1)
+
+  const surface3d = buildFormulaStudioSurface({
+    frame,
+    rows,
+    activeBarIndex,
+    annualBars: playback.annualBars,
+    sceneId: resolvedSceneId,
+    surfacePolarity: resolvedPolarity,
+    sideMode,
+    ivDelta,
+    slopeDelta,
+    horizonDelta,
+    arbFriction,
+    rebalanceCost,
+    fundingCrowding,
+    feeRate,
+    slippageRate,
+  })
+
+  const prdEvaluations = evaluateAllFormulaPrds(
+    buildPrdSnapshotFromStudio({
+      frame,
+      surface3d,
+      woodbury,
+      annualBars: playback.annualBars,
+      fundingRate: fundingCrowding,
+    }),
+    mergedPerspectiveMap,
+  )
+  const activePrd = prdEvaluations.find((p) => p.id === resolvedFormulaId) ?? prdEvaluations[0] ?? null
+
   return {
     status: 'ready',
+    sceneId: resolvedSceneId,
+    surfacePolarity: resolvedPolarity,
+    activeFormulaId: resolvedFormulaId,
     activeBarIndex,
     totalBars: playback.frames.length,
     barsPerYear: playback.annualBars,
     interval: playback.interval,
-    baseline: {
-      date: frame.date,
-      markPrice: frame.markPrice,
-      anchorPrice: frame.anchorPrice,
-      macroAnchor: frame.macroAnchor,
-      utc24hVwap: frame.utc24hVwap,
-      funding8hVwap: frame.funding8hVwap,
-      annualVol: surface3d?.effectiveIv ?? frame.annualVol,
-      rawAnnualVol: frame.annualVol,
-      deltaSlope: surface3d?.effectiveSlope ?? 0.5,
-      horizonBars: surface3d?.effectiveHorizon ?? frame.horizonBars,
-      rawHorizonBars: frame.horizonBars,
-      bandLower: surface3d?.deltaBand?.long?.low ?? frame.bandLower,
-      bandCost: surface3d?.deltaBand?.long?.cost ?? frame.bandCost,
-      bandUpper: surface3d?.deltaBand?.long?.high ?? frame.bandUpper,
-      ratio: surface3d?.deltaBand?.longRatio ?? null,
-      wave: surface3d?.deltaBand?.wave ?? frame.wave,
-      waveClamped: Boolean(surface3d?.waveClamped),
-      targetQuantile: frame.targetQuantile,
-      arCoefficient: frame.arCoefficient,
-      halfLifeBars: frame.halfLifeBars,
-      isMonotonicDecay: frame.isMonotonicDecay,
-      zScore: frame.zScore,
-      valueAtMark: surface3d?.valueAtMark ?? null,
-      slopeAtMark: surface3d?.slopeAtMark ?? null,
-      curvatureAtMark: surface3d?.curvatureAtMark?.curvature ?? frame.curvature,
-      bleedPerBar: surface3d?.curvatureAtMark?.bleedPerBar ?? frame.bleedPerBar,
-      effectiveBleedPerBar: surface3d?.curvatureAtMark?.effectiveBleedPerBar ?? frame.effectiveBleedPerBar,
-      hysteresisBuffer: surface3d?.curvatureAtMark?.hysteresisBuffer ?? frame.hysteresisBuffer,
-      sessionLabel: frame.displaySessionLabel,
-      lpMode: frame.lpMode,
-    },
+    baseline: buildStudioBaseline({ frame, surface3d }),
     surface3d,
     playbackFrames: playback.frames,
     woodbury,
+    prdEvaluations,
+    activePrd,
   }
 }

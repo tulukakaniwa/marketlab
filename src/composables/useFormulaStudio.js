@@ -1,9 +1,13 @@
-import { computed, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
+import { computed, getCurrentInstance, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
 import { loadMarketCsv } from '../data/generated/market-csv-index.js'
+import { FORMULA_PRD_IDS, evaluateAllFormulaPrds } from '../domain/formula-research/formulaPrdCatalog.js'
 import {
+  STUDIO_SCENE_IDS,
   buildFormulaStudioPlayback,
   buildFormulaStudioSurface,
   buildFormulaStudioWoodbury,
+  buildPrdSnapshotFromStudio,
+  buildStudioBaseline,
 } from '../domain/formula-research/formulaStudioQuery.js'
 import { normalizeBinanceKlines, parseCsvText } from '../domain/market-data/ohlcv.js'
 import { CRYPTO_MAJOR_SYMBOLS } from '../domain/strategy-planning/portfolioRotationPresets.js'
@@ -18,11 +22,7 @@ const DEFAULT_TUNING = Object.freeze({
   fundingCrowdingDelta: 0,
 })
 
-const DEFAULT_CAMERA = Object.freeze({
-  yaw: -0.62,
-  pitch: 0.52,
-  zoom: 1.05,
-})
+const DEFAULT_CAMERA = Object.freeze({ yaw: -0.62, pitch: 0.52, zoom: 1.05 })
 
 export function useFormulaStudio(lab) {
   const universeCache = new Map()
@@ -32,11 +32,24 @@ export function useFormulaStudio(lab) {
   const playing = ref(false)
   const speed = ref(4)
   const surfaceMode = ref('value')
+  const sceneId = ref('spacetime-surface')
+  const activeFormulaId = ref('exponential-delta-bands')
+  const perspectiveMap = reactive({})
+  const sideMode = ref('auto')
+  const ledgerMode = ref('cex-perp-mm')
+  const cameraProjection = ref('perspective')
+  const cameraPreset = ref('oblique')
+  const cameraResetNonce = ref(0)
   const hoverCoords = ref(null)
   const camera = reactive({ ...DEFAULT_CAMERA })
   const tuning = reactive({ ...DEFAULT_TUNING })
   let playTimer = null
   let universeTicket = 0
+
+  const resolvedRows = computed(() => (Array.isArray(lab?.rows) ? lab.rows : []))
+  const resolvedInterval = computed(() => lab?.activeInterval ?? lab?.interval ?? lab?.source?.interval ?? '15m')
+  const resolvedSymbol = computed(() => lab?.source?.symbol ?? lab?.symbol ?? 'BTCUSDT')
+  const resolvedBarsPerYear = computed(() => lab?.effectiveBarsPerYear ?? lab?.effectiveTdpy ?? null)
 
   function clampCursor(idx, len) {
     if (!Number.isFinite(len) || len <= 0) return 0
@@ -45,7 +58,7 @@ export function useFormulaStudio(lab) {
   }
 
   watch(
-    [() => lab.sourceKey, () => lab.rows.length, () => lab.cursor],
+    [() => lab?.sourceKey, () => resolvedRows.value.length, () => lab?.cursor],
     ([, len, storeCursor]) => {
       playbackCursor.value = clampCursor(storeCursor, len)
     },
@@ -66,7 +79,7 @@ export function useFormulaStudio(lab) {
   }
 
   watch(
-    [() => lab.source?.symbol, () => lab.activeInterval],
+    [resolvedSymbol, resolvedInterval],
     ([sym, interval]) => {
       loadPeerUniverse(sym || 'BTCUSDT', interval || '15m')
     },
@@ -75,17 +88,19 @@ export function useFormulaStudio(lab) {
 
   const playback = computed(() =>
     buildFormulaStudioPlayback({
-      rows: lab.rows,
-      barsPerYear: lab.effectiveBarsPerYear,
-      interval: lab.activeInterval,
-      sample: lab.source,
+      rows: resolvedRows.value,
+      barsPerYear: resolvedBarsPerYear.value,
+      interval: resolvedInterval.value,
+      sample: lab?.source ?? null,
       targetQuantile: tuning.targetQuantile,
-      feeRate: Number.isFinite(lab.input?.replayFeeRate) ? lab.input.replayFeeRate : 0.001,
+      feeRate: Number.isFinite(lab?.input?.replayFeeRate) ? lab.input.replayFeeRate : 0.001,
       arbFriction: tuning.arbFriction,
       rebalanceCost: tuning.rebalanceCost,
-      fundingRate: lab.effectiveInput?.fundingRate ?? null,
-      perpTwap: lab.effectiveInput?.perpTwap ?? null,
-      spotTwap: lab.effectiveInput?.spotTwap ?? null,
+      fundingRate: lab?.effectiveInput?.fundingRate ?? null,
+      perpTwap: lab?.effectiveInput?.perpTwap ?? null,
+      spotTwap: lab?.effectiveInput?.spotTwap ?? null,
+      ledgerMode: ledgerMode.value,
+      sideMode: sideMode.value,
     }),
   )
 
@@ -93,64 +108,75 @@ export function useFormulaStudio(lab) {
   const activeFrame = computed(() => playback.value.frames[activeBarIndex.value] ?? null)
 
   const baseCrowding = computed(() => {
-    const fr = lab.effectiveInput?.fundingRate
+    const fr = lab?.effectiveInput?.fundingRate
     if (Number.isFinite(fr)) return fr
-    const perp = lab.effectiveInput?.perpTwap
-    const spot = lab.effectiveInput?.spotTwap
+    const perp = lab?.effectiveInput?.perpTwap
+    const spot = lab?.effectiveInput?.spotTwap
     return perp > 0 && spot > 0 ? perp / spot - 1 : 0
+  })
+
+  const woodbury = computed(() => {
+    const sym = resolvedSymbol.value || 'BTCUSDT'
+    const universe = [{ symbol: sym, rows: resolvedRows.value }, ...peerUniverse.value.filter((p) => p.symbol !== sym)]
+    return buildFormulaStudioWoodbury({
+      universe,
+      rows: resolvedRows.value,
+      activeSymbol: sym,
+      cursor: activeBarIndex.value,
+    })
+  })
+
+  const prePrdEvaluations = computed(() => {
+    const snap = buildPrdSnapshotFromStudio({
+      frame: activeFrame.value,
+      woodbury: woodbury.value,
+      annualBars: playback.value.annualBars,
+      fundingRate: baseCrowding.value + tuning.fundingCrowdingDelta,
+    })
+    return evaluateAllFormulaPrds(snap, perspectiveMap)
+  })
+
+  const surfacePolarity = computed(() => {
+    const prd = prePrdEvaluations.value.find((p) => p.id === activeFormulaId.value) ?? prePrdEvaluations.value[0]
+    return prd?.activePerspective?.surfacePolarity ?? 1
   })
 
   const surface3d = computed(() => {
     if (!activeFrame.value || !(playback.value.annualBars > 0)) return null
     return buildFormulaStudioSurface({
       frame: activeFrame.value,
+      rows: resolvedRows.value,
+      activeBarIndex: activeBarIndex.value,
       annualBars: playback.value.annualBars,
+      sceneId: sceneId.value,
+      surfacePolarity: surfacePolarity.value,
+      sideMode: sideMode.value,
       ivDelta: tuning.ivDelta,
       slopeDelta: tuning.slopeDelta,
       horizonDelta: tuning.horizonDelta,
       arbFriction: tuning.arbFriction,
       rebalanceCost: tuning.rebalanceCost,
       fundingCrowding: baseCrowding.value + tuning.fundingCrowdingDelta,
+      feeRate: Number.isFinite(lab?.input?.replayFeeRate) ? lab.input.replayFeeRate : 0.001,
     })
   })
 
-  const baseline = computed(() => {
-    const frame = activeFrame.value
-    const s = surface3d.value
-    if (!frame || !s) return null
-    return {
-      date: frame.date,
-      markPrice: frame.markPrice,
-      anchorPrice: frame.anchorPrice,
-      macroAnchor: frame.macroAnchor,
-      utc24hVwap: frame.utc24hVwap,
-      funding8hVwap: frame.funding8hVwap,
-      annualVol: s.effectiveIv,
-      rawAnnualVol: frame.annualVol,
-      deltaSlope: s.effectiveSlope,
-      horizonBars: s.effectiveHorizon,
-      rawHorizonBars: frame.horizonBars,
-      bandLower: s.deltaBand.long.low,
-      bandCost: s.deltaBand.long.cost,
-      bandUpper: s.deltaBand.long.high,
-      ratio: s.deltaBand.longRatio,
-      wave: s.deltaBand.wave,
-      waveClamped: s.waveClamped,
-      targetQuantile: frame.targetQuantile,
-      arCoefficient: frame.arCoefficient,
-      halfLifeBars: frame.halfLifeBars,
-      isMonotonicDecay: frame.isMonotonicDecay,
-      zScore: frame.zScore,
-      valueAtMark: s.valueAtMark,
-      slopeAtMark: s.slopeAtMark,
-      curvatureAtMark: s.curvatureAtMark?.curvature ?? frame.curvature,
-      bleedPerBar: s.curvatureAtMark?.bleedPerBar ?? frame.bleedPerBar,
-      effectiveBleedPerBar: s.curvatureAtMark?.effectiveBleedPerBar ?? frame.effectiveBleedPerBar,
-      hysteresisBuffer: s.curvatureAtMark?.hysteresisBuffer ?? frame.hysteresisBuffer,
-      sessionLabel: frame.displaySessionLabel,
-      lpMode: frame.lpMode,
-    }
+  const prdEvaluations = computed(() => {
+    const snap = buildPrdSnapshotFromStudio({
+      frame: activeFrame.value,
+      surface3d: surface3d.value,
+      woodbury: woodbury.value,
+      annualBars: playback.value.annualBars,
+      fundingRate: baseCrowding.value + tuning.fundingCrowdingDelta,
+    })
+    return evaluateAllFormulaPrds(snap, perspectiveMap)
   })
+
+  const activePrd = computed(
+    () => prdEvaluations.value.find((p) => p.id === activeFormulaId.value) ?? prdEvaluations.value[0] ?? null,
+  )
+
+  const baseline = computed(() => buildStudioBaseline({ frame: activeFrame.value, surface3d: surface3d.value }))
 
   const activeProbe = computed(() => {
     const grid = surface3d.value?.grid
@@ -161,17 +187,6 @@ export function useFormulaStudio(lab) {
     }
     const midRow = grid[Math.floor(grid.length / 2)] ?? grid[0]
     return midRow.find((c) => c.inRange && c.curvature < 0) ?? midRow[Math.floor(midRow.length / 2)] ?? null
-  })
-
-  const woodbury = computed(() => {
-    const sym = lab.source?.symbol || 'BTCUSDT'
-    const universe = [{ symbol: sym, rows: lab.rows }, ...peerUniverse.value.filter((p) => p.symbol !== sym)]
-    return buildFormulaStudioWoodbury({
-      universe,
-      rows: lab.rows,
-      activeSymbol: sym,
-      cursor: activeBarIndex.value,
-    })
   })
 
   function setTuning(field, value) {
@@ -249,20 +264,60 @@ export function useFormulaStudio(lab) {
   }
 
   function setHoverCoords(coords) {
-    if (!coords) {
-      hoverCoords.value = null
-      return
-    }
-    hoverCoords.value = { hIndex: coords.hIndex, pIndex: coords.pIndex }
+    hoverCoords.value = coords ? { hIndex: coords.hIndex, pIndex: coords.pIndex } : null
   }
 
   function setSurfaceMode(mode) {
     if (['value', 'curvature', 'sqrt-linear'].includes(mode)) surfaceMode.value = mode
   }
 
-  onBeforeUnmount(() => {
-    stopPlaying()
-  })
+  function setSceneId(id) {
+    if (STUDIO_SCENE_IDS.includes(id)) {
+      sceneId.value = id
+      hoverCoords.value = null
+    }
+  }
+
+  function setActiveFormula(id) {
+    if (FORMULA_PRD_IDS.includes(id)) activeFormulaId.value = id
+  }
+
+  function setPerspective(formulaId, perspectiveId) {
+    if (FORMULA_PRD_IDS.includes(formulaId) && typeof perspectiveId === 'string' && perspectiveId) {
+      perspectiveMap[formulaId] = perspectiveId
+    }
+  }
+
+  function setSideMode(mode) {
+    if (['auto', 'buy', 'sell'].includes(mode)) sideMode.value = mode
+  }
+
+  function setLedgerMode(mode) {
+    if (['cex-perp-mm', 'onchain-v3-hedged'].includes(mode)) ledgerMode.value = mode
+  }
+
+  function toggleCameraProjection() {
+    cameraProjection.value = cameraProjection.value === 'perspective' ? 'orthographic' : 'perspective'
+  }
+
+  function setCameraPreset(preset) {
+    if (['oblique', 'top', 'side'].includes(preset)) {
+      cameraPreset.value = preset
+      cameraResetNonce.value += 1
+    }
+  }
+
+  function triggerCameraReset() {
+    cameraPreset.value = 'oblique'
+    cameraProjection.value = 'perspective'
+    cameraResetNonce.value += 1
+  }
+
+  if (getCurrentInstance()) {
+    onBeforeUnmount(() => {
+      stopPlaying()
+    })
+  }
 
   return {
     playback,
@@ -275,6 +330,17 @@ export function useFormulaStudio(lab) {
     tuning,
     camera,
     surfaceMode,
+    sceneId,
+    activeFormulaId,
+    perspectiveMap,
+    prdEvaluations,
+    activePrd,
+    surfacePolarity,
+    sideMode,
+    ledgerMode,
+    cameraProjection,
+    cameraPreset,
+    cameraResetNonce,
     playing,
     speed,
     setTuning,
@@ -287,6 +353,14 @@ export function useFormulaStudio(lab) {
     setCamera,
     setHoverCoords,
     setSurfaceMode,
+    setSceneId,
+    setActiveFormula,
+    setPerspective,
+    setSideMode,
+    setLedgerMode,
+    toggleCameraProjection,
+    setCameraPreset,
+    triggerCameraReset,
   }
 }
 
@@ -306,8 +380,9 @@ async function fetchStaticSymbolRows(symbol, interval, cache) {
     ]
     for (const c of candidates) {
       const res = await fetch(c.url).catch(() => null)
-      if (!res?.ok) continue
-      const text = await res.text()
+      if (!res?.ok || typeof res.text !== 'function') continue
+      const text = await res.text().catch(() => '')
+      if (!text) continue
       try {
         const parsed = JSON.parse(text)
         if (Array.isArray(parsed?.bars)) rows = parsed.bars

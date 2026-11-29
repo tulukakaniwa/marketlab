@@ -142,23 +142,26 @@ export function createCausalDiurnalNormalizer(slotsPerDay, { atrWindow = 14, bar
 
   const slotVolSum = new Float64Array(safeSlots)
   const slotTrPctSum = new Float64Array(safeSlots)
-  const slotSqRetSum = new Float64Array(safeSlots)
+  const slotEnergySum = new Float64Array(safeSlots)
   const slotCount = new Int32Array(safeSlots)
 
   let globalVolSum = 0
   let globalTrPctSum = 0
-  let globalSqRetSum = 0
+  let globalEnergySum = 0
   let globalCount = 0
 
   const deseasonalizedTrWindow = []
-  const deseasonalizedRetWindow = []
+  const deseasonalizedEnergyWindow = []
 
   return {
     step(row, prevRow, utcSlot) {
       const slot = ((Math.floor(Number(utcSlot) || 0) % safeSlots) + safeSlots) % safeSlots
       const close = Number(row?.close) > 0 ? Number(row.close) : 0
-      const high = Number.isFinite(row?.high) ? row.high : close
-      const low = Number.isFinite(row?.low) ? row.low : close
+      const open = Number(row?.open) > 0 ? Number(row.open) : close
+      const rawHigh = Number(row?.high)
+      const rawLow = Number(row?.low)
+      const high = Number.isFinite(rawHigh) ? Math.max(rawHigh, open, close) : Math.max(open, close)
+      const low = Number.isFinite(rawLow) && rawLow > 0 ? Math.min(rawLow, open, close) : Math.min(open, close)
       const volume = Number.isFinite(row?.volume) && row.volume > 0 ? row.volume : 0
       const prevClose = Number(prevRow?.close) > 0 ? Number(prevRow.close) : null
 
@@ -167,8 +170,12 @@ export function createCausalDiurnalNormalizer(slotsPerDay, { atrWindow = 14, bar
         : Math.max(0, high - low)
       const trPct = close > 0 ? tr / close : 0
       const hasReturn = prevClose !== null && close > 0
-      const logRet = hasReturn ? Math.log(close / prevClose) : 0
-      const sqRet = logRet * logRet
+      const oRet = prevClose && open > 0 ? Math.log(open / prevClose) : 0
+      const cRet = open > 0 && close > 0 ? Math.log(close / open) : 0
+      const u = open > 0 && high > 0 ? Math.log(high / open) : 0
+      const d = open > 0 && low > 0 ? Math.log(low / open) : 0
+      const rs = Math.max(0, u * (u - cRet) + d * (d - cRet))
+      const barEnergy = (prevClose ? oRet * oRet : 0) + 0.34 * cRet * cRet + 0.66 * rs
 
       // Strictly read < t prefix baselines BEFORE mutating any accumulator
       const priorSlotCount = slotCount[slot]
@@ -176,10 +183,14 @@ export function createCausalDiurnalNormalizer(slotsPerDay, { atrWindow = 14, bar
         priorSlotCount > 0 ? slotVolSum[slot] / priorSlotCount : globalCount > 0 ? globalVolSum / globalCount : null
       const slotMeanTrPct =
         priorSlotCount > 0 ? slotTrPctSum[slot] / priorSlotCount : globalCount > 0 ? globalTrPctSum / globalCount : null
-      const slotMeanSqRet =
-        priorSlotCount > 0 ? slotSqRetSum[slot] / priorSlotCount : globalCount > 0 ? globalSqRetSum / globalCount : null
+      const slotMeanEnergy =
+        priorSlotCount > 0
+          ? slotEnergySum[slot] / priorSlotCount
+          : globalCount > 0
+            ? globalEnergySum / globalCount
+            : null
       const globalMeanTrPct = globalCount > 0 ? globalTrPctSum / globalCount : null
-      const globalMeanSqRet = globalCount > 0 ? globalSqRetSum / globalCount : null
+      const globalMeanEnergy = globalCount > 0 ? globalEnergySum / globalCount : null
 
       const slotVolumeRatio = slotMeanVol > 0 ? volume / slotMeanVol : volume > 0 ? 1 : 0
       const deseasonalizedTrRatio = slotMeanTrPct > 0 ? trPct / slotMeanTrPct : 1
@@ -197,20 +208,23 @@ export function createCausalDiurnalNormalizer(slotsPerDay, { atrWindow = 14, bar
         deseasonalizedTrWindow.reduce((sum, value) => sum + value, 0) / deseasonalizedTrWindow.length
       const deseasonalizedAtrPct = close > 0 ? deseasonalizedAtr / close : 0
 
-      const shrunkSlotSqRet =
-        priorSlotCount > 0 && globalMeanSqRet > 0
-          ? (slotSqRetSum[slot] + DIURNAL_PRIOR_SHRINKAGE_WEIGHT * globalMeanSqRet) /
+      const shrunkSlotEnergy =
+        priorSlotCount > 0 && globalMeanEnergy > 0
+          ? (slotEnergySum[slot] + DIURNAL_PRIOR_SHRINKAGE_WEIGHT * globalMeanEnergy) /
             (priorSlotCount + DIURNAL_PRIOR_SHRINKAGE_WEIGHT)
-          : slotMeanSqRet
-      const volSeasonFactor =
-        shrunkSlotSqRet > 0 && globalMeanSqRet > 0 ? Math.sqrt(shrunkSlotSqRet / globalMeanSqRet) : 1
-      if (hasReturn) {
-        deseasonalizedRetWindow.push(logRet / volSeasonFactor)
-        if (deseasonalizedRetWindow.length > safeAtrWindow) deseasonalizedRetWindow.shift()
+          : slotMeanEnergy
+      const varSeasonFactor = shrunkSlotEnergy > 0 && globalMeanEnergy > 0 ? shrunkSlotEnergy / globalMeanEnergy : 1
+      if (hasReturn || rs > 0) {
+        deseasonalizedEnergyWindow.push(barEnergy / varSeasonFactor)
+        if (deseasonalizedEnergyWindow.length > safeAtrWindow) deseasonalizedEnergyWindow.shift()
       }
+      const meanDeseasonalizedEnergy =
+        deseasonalizedEnergyWindow.length >= 2
+          ? deseasonalizedEnergyWindow.reduce((sum, value) => sum + value, 0) / deseasonalizedEnergyWindow.length
+          : 0
       const deseasonalizedVolatility =
-        safeAnnualBars > 0 && deseasonalizedRetWindow.length >= 2
-          ? sampleStd(deseasonalizedRetWindow) * Math.sqrt(safeAnnualBars)
+        safeAnnualBars > 0 && deseasonalizedEnergyWindow.length >= 2
+          ? Math.sqrt(Math.max(0, meanDeseasonalizedEnergy) * safeAnnualBars)
           : 0
 
       const diurnalWarmup = priorSlotCount === 0
@@ -224,12 +238,12 @@ export function createCausalDiurnalNormalizer(slotsPerDay, { atrWindow = 14, bar
       // Strictly update accumulators AFTER computing bar t outputs
       slotVolSum[slot] += volume
       slotTrPctSum[slot] += trPct
-      slotSqRetSum[slot] += sqRet
+      slotEnergySum[slot] += barEnergy
       slotCount[slot] += 1
 
       globalVolSum += volume
       globalTrPctSum += trPct
-      globalSqRetSum += sqRet
+      globalEnergySum += barEnergy
       globalCount += 1
 
       return {
@@ -265,11 +279,4 @@ function inferIntervalFromRows(rows) {
   if (medianMin <= 60) return '1h'
   if (medianMin <= 240) return '4h'
   return '1d'
-}
-
-function sampleStd(values) {
-  if (values.length < 2) return 0
-  const mean = values.reduce((sum, value) => sum + value, 0) / values.length
-  const variance = values.reduce((sum, value) => sum + Math.pow(value - mean, 2), 0) / (values.length - 1)
-  return Math.sqrt(Math.max(0, variance))
 }

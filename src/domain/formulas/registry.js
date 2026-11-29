@@ -25,15 +25,8 @@ export const formulaCapabilities = [
   {
     id: 'liquidity-amm',
     label: '流动性库存引擎',
-    role: '把 LP、AMM 不变量和流动性分布放到同一套库存语言里',
-    stages: [
-      'lp-inventory',
-      'lp-research-range',
-      'liquidity-fingerprint',
-      'lp-pool-coverage',
-      'amm-geometry',
-      'capital-efficiency',
-    ],
+    role: '把 LP 区间效率、研究区间和库存风险放到同一套库存语言里',
+    stages: ['lp-inventory', 'lp-research-range', 'lp-pool-coverage', 'capital-efficiency'],
     action: '回答已声明 LP 情景或完整真实仓位的库存、区间效率和再平衡压力。',
   },
   {

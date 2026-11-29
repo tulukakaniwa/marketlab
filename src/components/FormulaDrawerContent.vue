@@ -49,15 +49,16 @@ const currentValues = computed(() => {
       v.push(['自适应近期斜率', pct(m?.costSlopeRecent)])
       break
     case 'volatility':
-      v.push(['历史年化波动', pct(m?.annualVol)])
+      v.push(['Yang-Zhang 年化波动', pct(m?.yangZhangAnnualVol ?? m?.annualVol)])
       v.push(['ATR%', pct(m?.atrPercent)])
       v.push(['自适应快动量', pct(m?.momentumFast)])
       break
     case 'delta-band':
-      v.push(['多头低', fmt(g.deltaBands?.long?.low)])
-      v.push(['多头成本', fmt(g.deltaBands?.long?.cost)])
-      v.push(['多头高', fmt(g.deltaBands?.long?.high)])
-      v.push(['e_T', f4(g.deltaBands?.wave)])
+      v.push(['多头低 / 高', `${fmt(g.deltaBands?.long?.low)} / ${fmt(g.deltaBands?.long?.high)}`])
+      v.push(['空头低 / 高', `${fmt(g.deltaBands?.short?.low)} / ${fmt(g.deltaBands?.short?.high)}`])
+      v.push(['多头成本 / 空头成本', `${fmt(g.deltaBands?.long?.cost)} / ${fmt(g.deltaBands?.short?.cost)}`])
+      v.push(['r_T', f4(g.deltaBands?.longRatio)])
+      v.push(['ω', f4(g.deltaBands?.wave ?? g.deltaBands?.omega)])
       v.push(['入场局部凸性', f4(g.deltaBands?.long?.curvatureAtEntry)])
       if (g.deltaBandInversion) {
         v.push(['反推隐含 σ', pct(g.deltaBandInversion.impliedVol)])
@@ -158,7 +159,7 @@ const decisionImpact = computed(() => {
     'risk-surface': '研究价格情景下的局部曲率；默认模拟挂单不消费该输出',
     'net-lp-efficiency': '拆解几何倍数、同期限 IL 与路径手续费；缺真实费用时不能判断是否可行',
     'net-carry': '同口径归因资金成本；缺真实结算数据时保持研究态',
-    'mean-reversion': 'AR(1) 样本路径诊断；仅作节奏坐标，不是未来时点预测',
+    'mean-reversion': '正交漂移分解 + Hurwicz–Kendall 偏误修正；仅作节奏坐标，不将慢熊锚点同步漂移误认作回归',
     'dynamic-holding-state': '把回撤、z、半衰期和结构目标合成观察/等待/剔除',
     'gamma-pnl': '单位与名义口径下的凸性情景值；不是已实现人民币收益',
     'vol-confidence': '历史已实现波动样本区间；不是市场 IV 的置信区间或未来保证',
