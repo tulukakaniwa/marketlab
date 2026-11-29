@@ -10,42 +10,6 @@ describe('useLabStore（v3 重写后契约）', () => {
     }
   })
 
-  it('对外 API 字段齐全', () => {
-    const lab = useLabStore()
-    // 数据层
-    expect(lab.rows).toBeDefined()
-    expect(lab.cursor).toBeDefined()
-    expect(typeof lab.loadSample).toBe('function')
-    expect(typeof lab.importText).toBe('function')
-    // 市场态
-    expect(lab.market).toBeDefined()
-    expect(lab.costPath).toBeDefined()
-    expect(lab.formulaPath).toBeDefined()
-    // 决策
-    expect(lab.input).toBeDefined()
-    expect(lab.graph).toBeDefined()
-    expect(lab.effectiveInput).toBeDefined()
-    // 回放
-    expect(lab.replay).toBeDefined()
-    expect(lab.profileReplays).toBeDefined()
-    expect(lab.recommendedProfile).toBeDefined()
-    // 三栏面板态 + 主图叠加（v3.1）
-    expect(lab.leftPanelOpen).toBe(true)
-    expect(lab.rightPanelOpen).toBe(true)
-    expect(lab.activeLeftTab).toBe('decision')
-    expect(typeof lab.toggleLeftPanel).toBe('function')
-    expect(typeof lab.toggleRightPanel).toBe('function')
-    // 面板宽度（v3.2）
-    expect(lab.leftPanelW).toBe(280)
-    expect(lab.rightPanelW).toBe(240)
-    expect(typeof lab.setLeftPanelW).toBe('function')
-    expect(typeof lab.setRightPanelW).toBe('function')
-    expect(typeof lab.resetLeftPanelW).toBe('function')
-    expect(typeof lab.resetRightPanelW).toBe('function')
-    expect(lab.chartOverlays).toBeDefined()
-    expect(lab.chartOverlays.costBand).toBe(true)
-  })
-
   it('初始 input 默认值正确', () => {
     const lab = useLabStore()
     expect(lab.input.holdingDays).toBeUndefined()
@@ -217,28 +181,6 @@ describe('useLabStore（v3 重写后契约）', () => {
     expect(lab.effectiveTdpy).toBe(252)
   })
 
-  it('toggleLeftPanel / toggleRightPanel 切换面板态并持久化', () => {
-    const lab = useLabStore()
-    expect(lab.leftPanelOpen).toBe(true)
-    lab.toggleLeftPanel()
-    expect(lab.leftPanelOpen).toBe(false)
-    lab.toggleLeftPanel()
-    expect(lab.leftPanelOpen).toBe(true)
-
-    expect(lab.rightPanelOpen).toBe(true)
-    lab.toggleRightPanel()
-    expect(lab.rightPanelOpen).toBe(false)
-  })
-
-  it('activeLeftTab 默认 decision，可切到 compute / settings', () => {
-    const lab = useLabStore()
-    expect(lab.activeLeftTab).toBe('decision')
-    lab.activeLeftTab = 'compute'
-    expect(lab.activeLeftTab).toBe('compute')
-    lab.activeLeftTab = 'settings'
-    expect(lab.activeLeftTab).toBe('settings')
-  })
-
   it('chartOverlays 单字段切换生效', () => {
     const lab = useLabStore()
     expect(lab.chartOverlays.greeksPane).toBe(false)
@@ -270,5 +212,178 @@ describe('useLabStore（v3 重写后契约）', () => {
     expect(lab.leftPanelW).toBe(280)
     lab.resetRightPanelW()
     expect(lab.rightPanelW).toBe(240)
+  })
+
+  it('scales effectiveBarsPerYear and GetDelta/formulaPath on intraday crypto while keeping effectiveTdpy compatible', async () => {
+    const lab = useLabStore()
+    const startMs = Date.UTC(2026, 9, 23, 0, 0)
+    const csv1h = [
+      'date,open,high,low,close,volume',
+      ...Array.from({ length: 48 }, (_, i) => {
+        const dt = new Date(startMs + i * 3_600_000).toISOString()
+        const close = 0.25 + Math.sin(i / 4) * 0.015
+        return `${dt},${close},${close + 0.004},${close - 0.004},${close},10000`
+      }),
+    ].join('\n')
+
+    lab.importText(csv1h, 'DOGE-1h')
+    await new Promise((r) => setTimeout(r, 20))
+    lab.source = {
+      ...lab.source,
+      id: 'crypto-DOGEUSDT-1h',
+      symbol: 'DOGEUSDT',
+      market: '加密',
+      interval: '1h',
+    }
+    await new Promise((r) => setTimeout(r, 20))
+
+    expect(lab.effectiveTdpy).toBe(365)
+    expect(lab.activeInterval).toBe('1h')
+    expect(lab.effectiveBarsPerYear).toBe(8760)
+    expect(lab.market.tradingDaysPerYear).toBe(8760)
+    expect(lab.formulaPath.at(-1)?.date).toBe(lab.rows.at(-1).date)
+
+    lab.setCursorIndex(lab.rows.length - 1)
+    expect(lab.input.entryPrice).toBeGreaterThan(0)
+    expect(lab.input.entryPrice).toBe(Number(lab.market.markPrice.toFixed(6)))
+
+    // Observation date lookup supports ISO timestamps and clamps past-end dates to tail
+    const targetIso = lab.rows[20].date
+    lab.setObservationDate(targetIso)
+    expect(lab.cursor).toBe(20)
+    lab.setObservationDate('2099-01-01T00:00:00.000Z')
+    expect(lab.cursor).toBe(lab.rows.length - 1)
+  })
+
+  it('forwards live perp fields without overloading spot markPrice, exposes intraday HUD/overlays, and preserves sub-cent precision', async () => {
+    const lab = useLabStore()
+    const t0 = Date.UTC(2026, 9, 23, 0, 0)
+    const fetchMock = async (url) => {
+      if (url.includes('data-api.binance.vision')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () =>
+            Array.from({ length: 24 }, (_, i) => {
+              const ts = t0 + i * 900_000
+              const p = 0.000012 * (1 + Math.sin(i / 3) * 0.03)
+              return [
+                ts,
+                String(p * 0.99),
+                String(p * 1.02),
+                String(p * 0.98),
+                String(p),
+                '1000000',
+                ts + 899_999,
+                '12',
+              ]
+            }),
+        }
+      }
+      if (url.includes('premiumIndex')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            markPrice: '0.0000121',
+            indexPrice: '0.0000120',
+            lastFundingRate: '0.00015',
+            nextFundingTime: t0 + 28_800_000,
+          }),
+        }
+      }
+      if (url.includes('fundingRate')) return { ok: true, status: 200, json: async () => [] }
+      if (url.includes('fapi/v1/klines')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => [[t0, '0.0000120', '0.0000122', '0.0000119', '0.0000121', '500000']],
+        }
+      }
+      return { ok: false, status: 404, json: async () => ({}) }
+    }
+    const origFetch = globalThis.fetch
+    globalThis.fetch = fetchMock
+    try {
+      await lab.loadCryptoMarket({ symbol: 'PEPEUSDT', interval: '15m' })
+    } finally {
+      globalThis.fetch = origFetch
+    }
+
+    expect(lab.effectiveInput.perpTwap).toBeGreaterThan(0)
+    expect(lab.effectiveInput.spotTwap).toBeGreaterThan(0)
+    expect(lab.effectiveInput.fundingRate).toBe(0.00015)
+    expect(lab.effectiveInput.perpMarkPrice).toBeCloseTo(0.0000121, 10)
+    expect(lab.market.markPrice).toBeCloseTo(lab.rows.at(-1).close, 12)
+    expect(lab.input.entryPrice).toBeGreaterThan(0)
+    expect(Array.isArray(lab.intradayMicrostructure)).toBe(true)
+    expect(lab.intradayMicrostructure.at(-1).sessionId).toBeTruthy()
+    expect(lab.activeUtcSession.badgeLabel).toBeTruthy()
+    expect(lab.intradayChartOverlays.provenance.dataMode).toBe('live')
+
+    lab.setInputField('perpTwap', 0.000013)
+    expect(lab.effectiveInput.perpTwap).toBe(0.000013)
+    lab.setActiveLeftTab('research')
+    expect(lab.activeLeftTab).toBe('research')
+  })
+
+  it('scopes chartStrategyId across intraday crypto and daily equity switches and isolates perp overrides (T1.3, T1.4, T4.3)', async () => {
+    const lab = useLabStore()
+    const t0 = Date.UTC(2026, 9, 23, 0, 0)
+    const intradayCsv = [
+      'date,open,high,low,close,volume',
+      ...Array.from({ length: 30 }, (_, i) => {
+        const dt = new Date(t0 + i * 900_000).toISOString()
+        const p = 60000 + Math.sin(i / 4) * 200
+        return `${dt},${p},${p + 50},${p - 50},${p},100`
+      }),
+    ].join('\n')
+    const dailyCsv = [
+      'date,open,high,low,close,volume',
+      ...Array.from({ length: 30 }, (_, i) => {
+        const dt = new Date(Date.UTC(2026, 0, i + 1)).toISOString().slice(0, 10)
+        const p = 1500 + i
+        return `${dt},${p},${p + 10},${p - 10},${p},1000`
+      }),
+    ].join('\n')
+
+    lab.importText(intradayCsv, 'BTC-15m')
+    lab.source = { ...lab.source, id: 'crypto-BTCUSDT-15m', symbol: 'BTCUSDT', market: '加密', interval: '15m' }
+    lab.setInputField('perpTwap', 95000)
+    lab.setInputField('spotTwap', 88000)
+    expect(lab.effectiveInput.perpTwap).toBe(95000)
+    expect(lab.effectiveInput.spotTwap).toBe(88000)
+
+    lab.setChartStrategy('intraday-pin-sniper')
+    expect(lab.chartStrategyId).toBe('intraday-pin-sniper')
+    expect(lab.chartStrategy.strategyId).toBe('intraday-pin-sniper')
+
+    // Switch to CN daily equity via selectSample -> clears intraday-pin-sniper to off and strips perp overrides
+    const moutai = lab.marketSamples.find((s) => s.symbol === '600519')
+    await lab.selectSample(moutai)
+    expect(lab.activeInterval).toBe('1d')
+    expect(lab.effectiveTdpy).toBe(242)
+    expect(lab.chartStrategyId).toBe('off')
+    expect(lab.chartStrategy.strategyId).toBe('off')
+    expect(lab.chartStrategy.active).toBe(false)
+    expect(lab.effectiveInput.perpTwap).toBe(0)
+    expect(lab.effectiveInput.spotTwap).toBe(0)
+    expect(lab.effectiveInput.fundingRate).toBeNull()
+    expect(lab.effectiveInput.perpMarkPrice).toBeNull()
+
+    // Daily lp-carry-hybrid <-> intraday-lp-hybrid bidirectional mapping
+    lab.setChartStrategy('lp-carry-hybrid')
+    expect(lab.chartStrategyId).toBe('lp-carry-hybrid')
+
+    lab.importText(intradayCsv, 'BTC-15m-again')
+    lab.source = { ...lab.source, id: 'crypto-BTCUSDT-15m', symbol: 'BTCUSDT', market: '加密', interval: '15m' }
+    expect(lab.chartStrategyId).toBe('intraday-lp-hybrid')
+    expect(lab.chartStrategy.strategyId).toBe('intraday-lp-hybrid')
+
+    // Switching back to daily maps intraday-lp-hybrid -> lp-carry-hybrid
+    lab.importText(dailyCsv, 'AAPL-1d')
+    lab.source = { ...lab.source, id: 'us-AAPL', symbol: 'AAPL', market: '美股', interval: '1d' }
+    expect(lab.chartStrategyId).toBe('lp-carry-hybrid')
+    expect(lab.chartStrategy.strategyId).toBe('lp-carry-hybrid')
   })
 })

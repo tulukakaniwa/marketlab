@@ -6,17 +6,28 @@ export {
   bachelierOption,
   blackScholes,
   getDeltaBandCurvature,
+  getDeltaBandCurvatureBleed,
   getDeltaBandSlope,
   getDeltaBandValue,
   getDeltaBands,
   invertDeltaBand,
   riskSurface,
 } from './options.js'
+export { resolveAnnualBars } from './deltaBandOperators.js'
+export {
+  computeWoodburyMarginalAdjustment,
+  estimateCausalFactorModel,
+  solveWoodburyPrecision,
+} from './lowRankPrecision.js'
+export {
+  frictionAdjustedCurvatureBleed,
+  fundingCrowdingLadderSkew,
+  impulseRebalanceBuffer,
+} from './frontierMicrostructure.js'
 export { buildOptionPortfolio, optionLegsFromTemplate, normalizeOptionLegs } from './optionPortfolio.js'
 export {
   hedgedLpPortfolioCurve,
   fullRangeV2ImpermanentLoss,
-  impermanentLoss,
   portfolioValue,
   rangeV3ImpermanentLoss,
   uniswapV2Inventory,
@@ -38,7 +49,6 @@ export {
   normalizeComponents,
 } from './liquidity.js'
 export { ammCurve, ammLambertCurve, lambertW, numoenSnapshot } from './amm.js'
-export { formulaEvidenceCatalog, getFormulaEvidence } from './evidence.js'
 export { resolveDeltaSlope, resolveExitTargetReturn } from './inputSemantics.js'
 export {
   CK_CAPITAL_EFFICIENCY_INFLECTION,
@@ -51,29 +61,21 @@ export {
   resolveArithmeticRangeSpec,
   sampleCapitalEfficiencyCurve,
 } from './capitalEfficiency.js'
-export { compareFeeCarryToTheta, estimateLpPathFees, lpResearchAttribution, netLpEfficiency } from './lpResearch.js'
+export { compareFeeCarryToTheta, estimateLpPathFees, lpResearchAttribution } from './lpResearch.js'
 export { deriveStateRecurrence, estimateDynamicCkSkew } from './latentRecurrence.js'
 export {
   DEFAULT_DYNAMIC_HOLDING_PROFILES,
   deriveDrawdownFeatures,
   deriveDynamicHoldingState,
+  deriveFiniteQuantileHorizon,
   deriveRecoveryHorizon,
   deriveRunupFeatures,
   deriveShortHoldWindow,
   deriveStructuralHoldWindow,
 } from './shortHold.js'
 
+import { computePeriodVolatilityZ } from './recoveryHorizonAudit.js'
 import { inverseNormalCdf, normalCdf } from './probability.js'
-import { defineLegacyAliasContract } from './legacyAliases.js'
-
-const FUNDING_RATE_LEGACY_CONTRACT = defineLegacyAliasContract({
-  basisEstimate: 'basisFraction',
-  ratio: 'basisFraction',
-  fundingProxy: 'cumulativeFundingProxy',
-  cumulativeFundingEstimate: 'cumulativeFundingProxy',
-  funding: 'cumulativeFundingProxy',
-  hours: 'horizonHours',
-})
 
 export function vixFix({ highestClose, low }) {
   if (![highestClose, low].every(Number.isFinite) || highestClose <= 0) return null
@@ -92,29 +94,24 @@ export function estimateCumulativeFundingProxy({ perpTwap, spotTwap, horizonHour
   }
 }
 
-/** @deprecated Use estimateCumulativeFundingProxy with horizonHours. */
-export function fundingRate({ perpTwap, spotTwap, hours }) {
-  if (![perpTwap, spotTwap, hours].every(Number.isFinite) || spotTwap <= 0 || hours < 0) return null
-  const canonical = estimateCumulativeFundingProxy({ perpTwap, spotTwap, horizonHours: hours })
-  const { basisFraction, cumulativeFundingProxy } = canonical
-  return {
-    ...canonical,
-    basisEstimate: basisFraction,
-    ratio: basisFraction,
-    fundingProxy: cumulativeFundingProxy,
-    cumulativeFundingEstimate: cumulativeFundingProxy,
-    funding: cumulativeFundingProxy,
-    hours,
-    ...FUNDING_RATE_LEGACY_CONTRACT,
-    status: 'proxy-only',
-  }
-}
-
-export function deviationScore({ costDistance, annualVol, formulaHorizonSessions = null, tradingDaysPerYear }) {
-  if (![costDistance, annualVol, formulaHorizonSessions, tradingDaysPerYear].every(Number.isFinite)) return null
-  if (annualVol <= 0 || formulaHorizonSessions <= 0 || tradingDaysPerYear <= 0) return null
-  const periodVol = annualVol * Math.sqrt(formulaHorizonSessions / tradingDaysPerYear)
-  const z = periodVol > 0 ? costDistance / periodVol : 0
+export function deviationScore({
+  costDistance,
+  annualVol,
+  formulaHorizonSessions = null,
+  horizonBars = null,
+  barsPerYear = null,
+  tradingDaysPerYear = null,
+} = {}) {
+  const resolvedHorizon = horizonBars !== undefined && horizonBars !== null ? horizonBars : formulaHorizonSessions
+  const volZ = computePeriodVolatilityZ({
+    costDistance,
+    annualVol,
+    horizonBars: resolvedHorizon,
+    barsPerYear,
+    tradingDaysPerYear,
+  })
+  if (!volZ) return null
+  const { annualBars, periodVol, zScore: z } = volZ
   const phi = normalCdf(Math.abs(z))
   const absoluteZPercentile = phi !== null ? Math.max(0.5, Math.min(1, phi)) : 0.5
   const deviationPercentile = Math.max(0, Math.min(1, 2 * absoluteZPercentile - 1))
@@ -125,7 +122,9 @@ export function deviationScore({ costDistance, annualVol, formulaHorizonSessions
     absoluteZPercentile,
     deviationPercentile,
     twoSidedTailProbability,
-    formulaHorizonSessions,
+    formulaHorizonSessions: resolvedHorizon,
+    horizonBars: resolvedHorizon,
+    barsPerYear: annualBars,
     inputSemantics: 'canonical-formula-horizon-sessions',
     probabilitySemantics: 'normal-reference-extremeness-not-mean-reversion-probability',
     regime: costDistance < 0 ? '折价' : costDistance > 0 ? '溢价' : '平价',
@@ -170,10 +169,12 @@ export function meanReversionHalfLife({ costDistanceSeries }) {
     arCoefficient,
     arDecayRatePerStep,
     halfLifeSessions,
+    halfLifeBars: halfLifeSessions,
     evidenceScale,
     halfLifeToEvidenceScale,
     speed,
     isMeanReverting,
+    isMonotonicDecay: decayMode === 'monotonic-decay',
     decayMode,
     sampleSize: valid.length,
     periodNote: `基于 ${valid.length} 个已闭合交易会话样本，半衰 ${halfLifeSessions !== null ? Math.round(halfLifeSessions) : '不可定义'} 个交易会话`,
@@ -289,37 +290,6 @@ export function netCarry({
     claimClass: 'scenario-proxy',
     executionAuthority: 'none',
     status: 'proxy-only',
-  }
-}
-
-/** @deprecated Old distance/funding names lack the side, notional and horizon data required for a carry comparison. */
-export function legacyNetCarry({ costDistance, fundingRate = null, fundingCost = null } = {}) {
-  const supplied = [costDistance, fundingRate, fundingCost].some(Number.isFinite)
-  if (!supplied) return null
-  return {
-    netReturn: null,
-    scenarioViable: null,
-    status: 'calibration-required',
-    legacyCompatibility: true,
-    deprecatedInputs: {
-      ...(Number.isFinite(costDistance)
-        ? { costDistance: { deprecated: true, accepted: false, reason: 'anchor-denominator-and-side-ambiguous' } }
-        : {}),
-      ...(Number.isFinite(fundingRate)
-        ? { fundingRate: { deprecated: true, accepted: false, reason: 'period-and-position-side-ambiguous' } }
-        : {}),
-      ...(Number.isFinite(fundingCost)
-        ? { fundingCost: { deprecated: true, accepted: false, reason: 'settlement-versus-proxy-ambiguous' } }
-        : {}),
-    },
-    missingInputs: [
-      'cycle-start-price',
-      'target-price',
-      'recovery-side',
-      'funding-position-side',
-      'common-notional-basis',
-      'comparison-horizon',
-    ],
   }
 }
 

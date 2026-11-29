@@ -39,7 +39,7 @@ def run_node_checks() -> list[dict]:
         uniswapV3Inventory,
         volConfidence,
       } from './src/domain/formulas/core.js'
-      import { formulaEvidenceCatalog } from './src/domain/formulas/evidence.js'
+      import { formulaStages } from './src/domain/formulas/registry.js'
       import { buildPortfolioResearch } from './src/domain/formula-research/portfolioResearch.js'
       import { buildCostPath, buildMarketState, buildMarketStatePath } from './src/domain/market-data/cost.js'
       import { buildFormulaPath } from './src/domain/formula-research/path/formulaPath.js'
@@ -355,7 +355,7 @@ def run_node_checks() -> list[dict]:
         portfolio: nonEmpty(lpCurve?.points) && finite(portfolioLedger?.pnl?.scenarioTotal) && portfolioLedger?.pnl?.total === null,
         'order-plan': Array.isArray(graph.plan?.primaryOrders) && graph.plan.primaryOrders.length > 0 && graph.plan.primaryOrders.every((order) => finite(order.price) && finite(order.targetPrice)),
         'deviation-score': finite(dev?.z) && finite(dev?.deviationPercentile) && finite(dev?.twoSidedTailProbability) && !Object.prototype.hasOwnProperty.call(dev, 'regressionProb'),
-        'risk-surface': nonEmpty(surface?.points) && surface.points.some((point) => finite(point.gamma)),
+        'risk-surface': nonEmpty(surface?.points) && surface.points.some((point) => finite(point.optionGamma)),
         'net-lp-efficiency': finite(netLp?.geometry?.capitalEfficiency) && netLp?.returns?.netReturn === null && netLp?.missingInputs?.includes('realized-or-path-fee-return'),
         'net-carry': carry?.status === 'proxy-only' && finite(carry?.netReturn) && pathFinite('netCarry'),
         'mean-reversion': halfLife !== null && Object.prototype.hasOwnProperty.call(halfLife, 'halfLifeSessions') && typeof halfLife.speed === 'string',
@@ -381,7 +381,7 @@ def run_node_checks() -> list[dict]:
         fingerprintStats: fingerprint?.stats,
         orderCount: graph.plan?.primaryOrders?.length ?? 0,
       }
-      console.log(JSON.stringify({ evidenceIds: formulaEvidenceCatalog.map((entry) => entry.id), checks, details }))
+      console.log(JSON.stringify({ stageIds: formulaStages.map((entry) => entry.id), checks, details }))
     """
     result = subprocess.run(["node", "--input-type=module", "-e", code], cwd=ROOT, check=True, capture_output=True, text=True)
     return json.loads(result.stdout)
@@ -389,24 +389,24 @@ def run_node_checks() -> list[dict]:
 
 def main() -> int:
     result = run_node_checks()
-    evidence_ids = result["evidenceIds"]
+    stage_ids = result["stageIds"]
     checks = result["checks"]
     failures = []
-    for formula_id in evidence_ids:
+    for formula_id in stage_ids:
         if formula_id not in checks:
             failures.append(f"{formula_id}: no wiring check")
         elif checks[formula_id] is not True:
             failures.append(f"{formula_id}: domain calculation returned empty/non-finite output")
-    extras = sorted(set(checks) - set(evidence_ids))
+    extras = sorted(set(checks) - set(stage_ids))
     if extras:
-        failures.append(f"extra checks without evidence: {', '.join(extras)}")
+        failures.append(f"extra checks without registry stage: {', '.join(extras)}")
     if failures:
         print("formula wiring audit failed", file=sys.stderr)
         for failure in failures:
             print(failure, file=sys.stderr)
         print(json.dumps(result["details"], indent=2), file=sys.stderr)
         return 1
-    print(f"formula wiring audit passed: {len(evidence_ids)} formula stages exercised")
+    print(f"formula wiring audit passed: {len(stage_ids)} formula stages exercised")
     print(json.dumps(result["details"], ensure_ascii=False))
     return 0
 

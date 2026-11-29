@@ -9,13 +9,11 @@
 
 ## Automated Checks
 
-`pnpm run audit:formulas` 现在串行执行：
+`pnpm run audit:formulas` 串行执行三个纯数值与接线审计脚本（仅依赖 Python 3 标准库与 Node）：
 
-1. `source_coverage_audit.py`：检查 `formulaStages`、`formulaEvidenceCatalog`、`formulaSourceAudit` id、状态、IO、外部 source 是否一致。
-2. `formula_inventory_audit.py`：检查文档清单覆盖实际导出的公式函数和关键派生公式名。
-3. `formula_wiring_audit.py`：逐个公式实际调用 domain 函数，检查输出不是 `null`、空数组或非有限值；BTC/NVDA/TSLA 样本会背靠背跑 `formulaPath`。
-4. `chart_formula_audit.py`：检查 chart 字段 metadata 来自 `FORMULA_PATH_FIELDS`，每条可画曲线有非空 `formulaPath` 数据，并被 `MainChart` 消费。
-5. `formula_audit.py`：Python 独立重算 GetDelta、BS、Bachelier、LP v3、IL、CE、funding proxy，并和 JS tolerance 对比。
+1. `formula_audit.py`：Python 独立重算 GetDelta（含日内 `barsPerYear` 与负凸性流血率）、`invertDeltaBand`、AR(1) 与有限分位周期、BS、Bachelier、Spot-Carry Bachelier、LP v3、IL、CE、funding proxy，并按 `1e-5` 容差对比 JS 输出。
+2. `chart_formula_audit.py`：检查 chart 字段 metadata 来自 `FORMULA_PATH_FIELDS` 与 `registry.js`，每条可画曲线输出非空有限值并被图表目录消费。
+3. `formula_wiring_audit.py`：逐个对 `registry.js` 中 24 个阶段运行真实 domain 计算（BTC/NVDA/TSLA 与全量本地数据集不变量校验），禁止空实现。
 
 ## Stage Matrix
 

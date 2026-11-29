@@ -10,6 +10,7 @@ import {
   initializeCausalFilter,
   transitionWeights,
 } from './causalStateFilter.js'
+import { isValidBarDate, parseBarDateMs } from '../market-data/barDate.js'
 
 export { CAUSAL_STATE_ASSUMPTIONS, CAUSAL_STATE_MODEL_VERSION } from './causalStateAssumptions.js'
 
@@ -22,10 +23,11 @@ export { CAUSAL_STATE_ASSUMPTIONS, CAUSAL_STATE_MODEL_VERSION } from './causalSt
 export function buildCausalStatePath(rows, { tradingDaysPerYear } = {}) {
   if (!Array.isArray(rows)) return []
   let filter = null
-  let lastOrderedDate = null
+  let lastOrderedMs = null
   return Array.from(rows, (row, index) => {
-    const reason = invalidReason(row, lastOrderedDate, tradingDaysPerYear)
-    if (validDate(row?.date) && (lastOrderedDate === null || row.date > lastOrderedDate)) lastOrderedDate = row.date
+    const reason = invalidReason(row, lastOrderedMs, tradingDaysPerYear)
+    const rowMs = parseBarDateMs(row?.date)
+    if (Number.isFinite(rowMs) && (lastOrderedMs === null || rowMs > lastOrderedMs)) lastOrderedMs = rowMs
     if (reason) {
       filter = null
       return invalidState(row, index, reason)
@@ -124,10 +126,10 @@ function invalidState(row, index, reason) {
   }
 }
 
-function invalidReason(row, lastOrderedDate, tradingDaysPerYear) {
+function invalidReason(row, lastOrderedMs, tradingDaysPerYear) {
   if (!Number.isFinite(tradingDaysPerYear) || tradingDaysPerYear <= 0) return 'invalid-trading-days-per-year'
-  if (!validDate(row?.date)) return 'invalid-session-date'
-  if (lastOrderedDate !== null && row.date <= lastOrderedDate) return 'non-increasing-session-date'
+  if (!isValidBarDate(row?.date)) return 'invalid-session-date'
+  if (lastOrderedMs !== null && parseBarDateMs(row.date) <= lastOrderedMs) return 'non-increasing-session-date'
   if (row.isClosed === false || row.closed === false) return 'unclosed-session'
   if (!Number.isFinite(row.close) || row.close <= 0) return 'invalid-close-price'
   const supplied = ['open', 'high', 'low'].filter((key) => row[key] !== undefined)
@@ -136,12 +138,6 @@ function invalidReason(row, lastOrderedDate, tradingDaysPerYear) {
   if (row.low !== undefined && row.low > Math.min(row.close, row.open ?? row.close)) return 'inconsistent-ohlc-range'
   if (row.volume !== undefined && (!Number.isFinite(row.volume) || row.volume < 0)) return 'invalid-volume'
   return null
-}
-
-function validDate(value) {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
-  const timestamp = Date.parse(`${value}T00:00:00.000Z`)
-  return Number.isFinite(timestamp) && new Date(timestamp).toISOString().slice(0, 10) === value
 }
 
 function initialPrediction() {

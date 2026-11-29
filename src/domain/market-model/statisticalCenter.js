@@ -1,3 +1,5 @@
+import { isValidBarDate, parseAvailableAtToken, parseBarDateMs } from '../market-data/barDate.js'
+
 export const STATISTICAL_CENTER_VERSION = 'statistical-log-ar1-df-lb.v2'
 export const STATISTICAL_CENTER_DEFAULTS = Object.freeze({ lookback: 120, minObservations: 60 })
 export const STATISTICAL_CENTER_LIMITS = Object.freeze({ minimumObservations: 20, maximumLookback: 1024 })
@@ -34,10 +36,11 @@ export function buildStatisticalCenterPath(rows, options = {}) {
   if (!Array.isArray(rows)) return []
   const parameters = checkedParameters(options)
   const window = []
-  let lastOrderedDate = null
+  let lastOrderedMs = null
   return Array.from(rows, (row, index) => {
-    const reason = rowReason(row, lastOrderedDate)
-    if (validDate(row?.date) && (lastOrderedDate === null || row.date > lastOrderedDate)) lastOrderedDate = row.date
+    const reason = rowReason(row, lastOrderedMs)
+    const rowMs = parseBarDateMs(row?.date)
+    if (Number.isFinite(rowMs) && (lastOrderedMs === null || rowMs > lastOrderedMs)) lastOrderedMs = rowMs
     if (reason) window.length = 0
     else {
       window.push({ date: row.date, close: row.close, index })
@@ -55,13 +58,14 @@ export function buildStatisticalCenterSnapshot({ rows, observationIndex = null, 
   if (!Number.isInteger(index) || index < 0 || index >= rows.length)
     return empty(null, null, parameters, 'invalid-data', 'invalid-observation-index')
   const window = []
-  let lastOrderedDate = null,
+  let lastOrderedMs = null,
     reason = null,
     row
   for (let cursor = 0; cursor <= index; cursor++) {
     row = rows[cursor]
-    reason = rowReason(row, lastOrderedDate)
-    if (validDate(row?.date) && (lastOrderedDate === null || row.date > lastOrderedDate)) lastOrderedDate = row.date
+    reason = rowReason(row, lastOrderedMs)
+    const rowMs = parseBarDateMs(row?.date)
+    if (Number.isFinite(rowMs) && (lastOrderedMs === null || rowMs > lastOrderedMs)) lastOrderedMs = rowMs
     if (reason) window.length = 0
     else {
       window.push({ date: row.date, close: row.close, index: cursor })
@@ -177,7 +181,7 @@ function empty(row, index, parameters, status, reason) {
     date: typeof row?.date === 'string' ? row.date : null,
     asOfDate: typeof row?.date === 'string' ? row.date : null,
     observationIndex: index,
-    availableAt: validDate(row?.date) ? `${row.date}:close` : null,
+    availableAt: isValidBarDate(row?.date) ? `${row.date}:close` : null,
     futureRowsUsed: false,
     claimClass: 'conditional-model-estimate',
     executionAuthority: 'none',
@@ -217,27 +221,17 @@ function checkedParameters({
   return { lookback, minObservations, reason }
 }
 
-function rowReason(row, previousDate) {
-  if (!validDate(row?.date)) return 'invalid-session-date'
-  if (previousDate !== null && row.date <= previousDate) return 'non-increasing-session-date'
+function rowReason(row, previousMs) {
+  if (!isValidBarDate(row?.date)) return 'invalid-session-date'
+  const rowMs = parseBarDateMs(row.date)
+  if (previousMs !== null && rowMs <= previousMs) return 'non-increasing-session-date'
   if (row.closed === false || row.isClosed === false) return 'unclosed-session'
-  if (
-    row.availableAt !== undefined &&
-    !(
-      typeof row.availableAt === 'string' &&
-      row.availableAt === `${row.availableAt.slice(0, 10)}:close` &&
-      validDate(row.availableAt.slice(0, 10)) &&
-      row.availableAt.slice(0, 10) <= row.date
-    )
-  )
-    return 'bar-not-available-at-close'
+  if (row.availableAt !== undefined) {
+    const token = parseAvailableAtToken(row.availableAt)
+    if (!token || parseBarDateMs(token) > rowMs) return 'bar-not-available-at-close'
+  }
   if (!Number.isFinite(row.close) || row.close <= 0) return 'invalid-close-price'
   return null
-}
-function validDate(value) {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
-  const stamp = Date.parse(`${value}T00:00:00Z`)
-  return Number.isFinite(stamp) && new Date(stamp).toISOString().slice(0, 10) === value
 }
 function mean(values) {
   return values.reduce((sum, value) => sum + value, 0) / values.length

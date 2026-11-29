@@ -4,7 +4,7 @@ import {
   emptyDynamicState,
   normalizeProfiles,
 } from './dynamicHoldingSupport.js'
-import { recoveryHorizonAudit } from './recoveryHorizonAudit.js'
+import { computeFiniteHorizonCore, recoveryHorizonAudit } from './recoveryHorizonAudit.js'
 import {
   buildDynamicState,
   buildTargetCandidate,
@@ -20,6 +20,7 @@ import {
 } from './shortHoldHelpers.js'
 
 export { DEFAULT_DYNAMIC_HOLDING_PROFILES } from './dynamicHoldingSupport.js'
+export { deriveFiniteQuantileHorizon } from './recoveryHorizonAudit.js'
 export { deriveRunupFeatures } from './shortHoldHelpers.js'
 
 export function deriveShortHoldWindow({
@@ -85,7 +86,6 @@ export function deriveShortHoldWindow({
     expectedGrossReturn,
     minimumGrossReturn: grossReturnGate.value,
     minimumGrossReturnSource: grossReturnGate.source,
-    ...(grossReturnGate.legacyContract ?? {}),
     minExecutableRecoveryFraction,
     maxWindowRecoveryFraction,
     blockedReasons,
@@ -155,7 +155,6 @@ export function deriveStructuralHoldWindow({
     fixedHoldingCapApplied: Number.isFinite(maxHoldingSessions),
     minimumGrossReturn: grossReturnGate.value,
     minimumGrossReturnSource: grossReturnGate.source,
-    ...(grossReturnGate.legacyContract ?? {}),
     selected,
     candidates,
   }
@@ -172,14 +171,23 @@ export function deriveRecoveryHorizon({
   anchorPrice,
   targetPrice,
   halfLifeSessions,
+  halfLifeBars = null,
   side = 'long',
   availableAt = null,
 } = {}) {
-  const audit = recoveryHorizonAudit(cycleStartPrice, anchorPrice, targetPrice, halfLifeSessions, side, availableAt)
-  if (![cycleStartPrice, anchorPrice, targetPrice, halfLifeSessions].every(Number.isFinite)) {
+  const resolvedHalfLife = positiveNumber(halfLifeBars) ?? positiveNumber(halfLifeSessions)
+  const audit = recoveryHorizonAudit(
+    cycleStartPrice,
+    anchorPrice,
+    targetPrice,
+    resolvedHalfLife ?? halfLifeSessions,
+    side,
+    availableAt,
+  )
+  if (![cycleStartPrice, anchorPrice, targetPrice, resolvedHalfLife].every(Number.isFinite)) {
     return unavailableRecovery('invalid-recovery-input', audit)
   }
-  if (cycleStartPrice <= 0 || anchorPrice <= 0 || targetPrice <= 0 || halfLifeSessions <= 0) {
+  if (cycleStartPrice <= 0 || anchorPrice <= 0 || targetPrice <= 0 || resolvedHalfLife <= 0) {
     return unavailableRecovery('invalid-recovery-input', audit)
   }
 
@@ -192,18 +200,22 @@ export function deriveRecoveryHorizon({
     return unavailableRecovery('target-not-strictly-between-cycle-start-and-anchor', audit)
   }
 
-  const modelHorizonRaw = halfLifeSessions * log2(1 / (1 - recoveryFraction))
-  if (!Number.isFinite(modelHorizonRaw) || modelHorizonRaw <= 0) {
-    return unavailableRecovery('non-finite-recovery-horizon', audit)
+  const core = computeFiniteHorizonCore({ halfLifeBars: resolvedHalfLife, recoveryFraction })
+  if (!core.eligible) {
+    return unavailableRecovery(core.reason ?? 'non-finite-recovery-horizon', audit)
   }
+  const modelHorizonRaw = core.horizonRaw
+  const modelHorizonSessions = core.horizonBars
 
   return {
     ...audit,
     status: 'eligible',
     eligible: true,
     recoveryFraction,
+    halfLifeBars: resolvedHalfLife,
     modelHorizonRaw,
-    modelHorizonSessions: Math.ceil(modelHorizonRaw),
+    modelHorizonSessions,
+    modelHorizonBars: modelHorizonSessions,
     horizonUnit: 'trading-session',
     horizonRounding: 'ceil-to-whole-trading-session',
     availableAt,
@@ -212,6 +224,11 @@ export function deriveRecoveryHorizon({
     resultClaimClass: 'scenario-proxy',
     inputSemantics: 'canonical-half-life-sessions',
   }
+}
+
+function positiveNumber(value) {
+  const next = Number(value)
+  return Number.isFinite(next) && next > 0 ? next : null
 }
 
 export function deriveDrawdownFeatures({ rows, index = null, lookback = null, minSamples = null } = {}) {

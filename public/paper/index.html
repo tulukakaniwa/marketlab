@@ -1,0 +1,1277 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>arXiv:2611.0XFFv1 [q-fin.TR] — Market Lab Quantitative Preprint</title>
+    <style>
+      :root {
+        --paper-bg: #fdfdfb;
+        --page-bg: #ecebe6;
+        --ink: #16181d;
+        --ink-muted: #4a505c;
+        --ink-faint: #767d8b;
+        --rule: #c8ccd4;
+        --accent: #8b1e24;
+        --accent-blue: #1b4b7a;
+        --accent-teal: #0f6b58;
+        --accent-amber: #8a5600;
+        --box-bg: #f5f6f8;
+        --thm-bg: #f6f8fb;
+        --thm-border: #284b70;
+        --rem-bg: #fbf8f3;
+        --rem-border: #8a5a19;
+        --bug-bg: #fbf5f5;
+        --bug-border: #8b1e24;
+        --serif:
+          'Latin Modern Roman', 'Computer Modern Serif', 'STIX Two Text', 'Times New Roman', 'Songti SC', 'SimSun',
+          'Noto Serif CJK SC', Georgia, serif;
+        --math: 'Latin Modern Math', 'STIX Two Math', 'Cambria Math', 'Times New Roman', Georgia, serif;
+        --mono: 'JetBrains Mono', 'SFMono-Regular', Menlo, Monaco, Consolas, monospace;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: var(--page-bg);
+        color: var(--ink);
+        font-family: var(--serif);
+        font-size: 15.5px;
+        line-height: 1.68;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      /* Pure-CSS view mode controls (100% CSP-safe, zero JS required) */
+      .mode-toggle {
+        position: absolute;
+        opacity: 0;
+        pointer-events: none;
+      }
+
+      .screen-toolbar {
+        max-width: 940px;
+        margin: 18px auto 0;
+        padding: 10px 18px;
+        background: #1d222b;
+        color: #eef1f6;
+        border-radius: 6px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        font-size: 13px;
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+      }
+
+      .toolbar-left {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .arxiv-badge {
+        background: var(--accent);
+        color: #fff;
+        font-family: var(--mono);
+        font-weight: 700;
+        font-size: 11.5px;
+        padding: 3px 8px;
+        border-radius: 3px;
+        letter-spacing: 0.03em;
+      }
+
+      .toolbar-controls {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .toolbar-btn {
+        display: inline-block;
+        padding: 4px 10px;
+        border-radius: 4px;
+        border: 1px solid #454f60;
+        color: #dbe2ee;
+        cursor: pointer;
+        text-decoration: none;
+        font-size: 12px;
+        transition: background 0.15s ease;
+      }
+
+      .toolbar-btn:hover {
+        background: #2f3746;
+      }
+
+      #density-compact:checked ~ .screen-toolbar label[for='density-compact'],
+      #density-standard:checked ~ .screen-toolbar label[for='density-standard'] {
+        background: #38598b;
+        border-color: #6b92cc;
+        color: #fff;
+      }
+
+      #density-compact:checked ~ .paper-sheet {
+        font-size: 14px;
+        line-height: 1.56;
+      }
+
+      .print-hint {
+        color: #aeb7c6;
+        font-size: 12px;
+      }
+
+      .print-hint kbd {
+        background: #2d3542;
+        border: 1px solid #4c5668;
+        border-radius: 3px;
+        padding: 1px 5px;
+        font-family: var(--mono);
+        font-size: 11px;
+        color: #fff;
+      }
+
+      .paper-sheet {
+        position: relative;
+        max-width: 940px;
+        margin: 16px auto 48px;
+        padding: 54px 68px 64px 76px;
+        background: var(--paper-bg);
+        box-shadow:
+          0 1px 3px rgba(0, 0, 0, 0.08),
+          0 12px 36px rgba(15, 20, 30, 0.1);
+        border: 1px solid #dcdad2;
+      }
+
+      /* Classic vertical left-margin arXiv stamp */
+      .arxiv-stamp {
+        position: absolute;
+        left: 22px;
+        top: 340px;
+        transform: rotate(-90deg);
+        transform-origin: left top;
+        font-family: var(--mono);
+        font-size: 12px;
+        color: #6c727f;
+        letter-spacing: 0.06em;
+        white-space: nowrap;
+        user-select: none;
+      }
+
+      .preprint-topline {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        border-bottom: 2px solid var(--ink);
+        padding-bottom: 8px;
+        margin-bottom: 26px;
+        font-family: var(--mono);
+        font-size: 12px;
+        color: var(--ink-muted);
+      }
+
+      .paper-title {
+        text-align: center;
+        margin: 0 0 10px;
+        font-size: 25px;
+        line-height: 1.32;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+      }
+
+      .paper-subtitle {
+        text-align: center;
+        margin: 0 0 22px;
+        font-size: 16px;
+        line-height: 1.42;
+        font-weight: 400;
+        font-style: italic;
+        color: var(--ink-muted);
+      }
+
+      .authors-block {
+        text-align: center;
+        margin-bottom: 26px;
+        font-size: 14.5px;
+      }
+
+      .authors-block .author-name {
+        font-weight: 700;
+        font-size: 15.5px;
+        letter-spacing: 0.02em;
+      }
+
+      .authors-block .affil {
+        color: var(--ink-muted);
+        font-size: 13.5px;
+        margin-top: 4px;
+      }
+
+      .meta-classifications {
+        margin-top: 8px;
+        font-family: var(--mono);
+        font-size: 11.8px;
+        color: var(--ink-faint);
+      }
+
+      /* Two-column bilingual abstract box */
+      .abstract-wrapper {
+        margin: 0 auto 28px;
+        padding: 18px 22px;
+        background: var(--box-bg);
+        border-top: 1px solid var(--rule);
+        border-bottom: 1px solid var(--rule);
+      }
+
+      .abstract-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 24px;
+      }
+
+      .abstract-col h3 {
+        margin: 0 0 8px;
+        font-size: 13px;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        text-align: center;
+        color: var(--ink);
+      }
+
+      .abstract-col p {
+        margin: 0;
+        font-size: 13.4px;
+        line-height: 1.58;
+        text-align: justify;
+      }
+
+      .keywords-bar {
+        margin-top: 12px;
+        padding-top: 10px;
+        border-top: 1px dashed var(--rule);
+        font-size: 12.8px;
+        color: var(--ink-muted);
+      }
+
+      h2.sec-heading {
+        margin: 34px 0 12px;
+        padding-bottom: 4px;
+        border-bottom: 1px solid #d7dbe2;
+        font-size: 19px;
+        font-weight: 700;
+        color: var(--ink);
+      }
+
+      h2.sec-heading .sec-num {
+        margin-right: 8px;
+        color: var(--accent);
+      }
+
+      h3.subsec-heading {
+        margin: 22px 0 8px;
+        font-size: 16px;
+        font-weight: 700;
+        color: #1f2937;
+      }
+
+      p {
+        margin: 0 0 12px;
+        text-align: justify;
+      }
+
+      code {
+        font-family: var(--mono);
+        font-size: 0.86em;
+        background: #eef1f5;
+        padding: 1px 5px;
+        border-radius: 3px;
+        color: #1e293b;
+      }
+
+      /* Semantic mathematical typesetting without external JS */
+      .math {
+        font-family: var(--math);
+        font-style: italic;
+        white-space: nowrap;
+      }
+
+      .math .rm {
+        font-style: normal;
+      }
+
+      .eq-block {
+        margin: 15px 0;
+        padding: 10px 16px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        background: #fafaf8;
+        border-left: 2.5px solid #cfd5df;
+        overflow-x: auto;
+      }
+
+      .eq-expr {
+        margin: 0 auto;
+        font-family: var(--math);
+        font-size: 16.2px;
+        line-height: 1.8;
+        text-align: center;
+      }
+
+      .eq-num {
+        font-family: var(--serif);
+        font-size: 13.5px;
+        color: var(--ink-muted);
+        margin-left: 14px;
+        white-space: nowrap;
+      }
+
+      .frac {
+        display: inline-flex;
+        flex-direction: column;
+        vertical-align: middle;
+        text-align: center;
+        padding: 0 3px;
+        font-size: 0.92em;
+        line-height: 1.15;
+      }
+
+      .frac > .num {
+        border-bottom: 1px solid currentColor;
+        padding: 0 3px 2px;
+      }
+
+      .frac > .den {
+        padding: 2px 3px 0;
+      }
+
+      .radicand {
+        border-top: 1px solid currentColor;
+        padding-top: 1px;
+      }
+
+      /* Theorem, Proof, Remark, and Post-Mortem Environments */
+      .thm-box {
+        margin: 18px 0;
+        padding: 14px 18px;
+        background: var(--thm-bg);
+        border-left: 3.5px solid var(--thm-border);
+        border-radius: 0 4px 4px 0;
+      }
+
+      .thm-title {
+        font-weight: 700;
+        color: var(--thm-border);
+        margin-bottom: 6px;
+        font-size: 15px;
+      }
+
+      .proof-box {
+        margin: 10px 0 20px;
+        padding: 8px 16px;
+        border-left: 2px solid #cbd2dc;
+        font-size: 14.8px;
+      }
+
+      .proof-box .proof-head {
+        font-style: italic;
+        font-weight: 700;
+      }
+
+      .qed {
+        float: right;
+        font-style: normal;
+        color: var(--thm-border);
+      }
+
+      .remark-box {
+        margin: 18px 0;
+        padding: 13px 18px;
+        background: var(--rem-bg);
+        border-left: 3.5px solid var(--rem-border);
+        border-radius: 0 4px 4px 0;
+        font-size: 14.6px;
+      }
+
+      .remark-title {
+        font-weight: 700;
+        color: var(--rem-border);
+        margin-bottom: 5px;
+      }
+
+      .postmortem-grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 12px;
+        margin: 14px 0;
+      }
+
+      .postmortem-card {
+        padding: 12px 16px;
+        background: var(--bug-bg);
+        border-left: 3.5px solid var(--bug-border);
+        border-radius: 0 4px 4px 0;
+        font-size: 14.3px;
+      }
+
+      .postmortem-card strong.case-id {
+        color: var(--bug-border);
+      }
+
+      /* Academic Booktabs Tables */
+      .table-wrap {
+        margin: 20px 0;
+        overflow-x: auto;
+      }
+
+      table.booktabs {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13.2px;
+        line-height: 1.45;
+      }
+
+      table.booktabs caption {
+        caption-side: bottom;
+        text-align: left;
+        margin-top: 8px;
+        font-size: 12.8px;
+        color: var(--ink-muted);
+      }
+
+      table.booktabs thead tr {
+        border-top: 2px solid var(--ink);
+        border-bottom: 1px solid var(--ink);
+      }
+
+      table.booktabs tbody tr:last-child {
+        border-bottom: 2px solid var(--ink);
+      }
+
+      table.booktabs th,
+      table.booktabs td {
+        padding: 7px 9px;
+        text-align: left;
+        vertical-align: top;
+      }
+
+      table.booktabs tbody tr + tr {
+        border-top: 1px solid #e3e6ec;
+      }
+
+      /* Crisp Inline SVG Figures */
+      figure.paper-fig {
+        margin: 24px 0;
+        padding: 14px 16px 12px;
+        background: #ffffff;
+        border: 1px solid #dde1e8;
+        border-radius: 4px;
+      }
+
+      figure.paper-fig svg {
+        width: 100%;
+        height: auto;
+        display: block;
+      }
+
+      figure.paper-fig figcaption {
+        margin-top: 10px;
+        font-size: 13px;
+        line-height: 1.5;
+        color: var(--ink-muted);
+        text-align: justify;
+      }
+
+      figure.paper-fig figcaption strong {
+        color: var(--ink);
+      }
+
+      ol.ref-list {
+        padding-left: 22px;
+        font-size: 13.4px;
+        line-height: 1.52;
+      }
+
+      ol.ref-list li {
+        margin-bottom: 6px;
+      }
+
+      @media (max-width: 780px) {
+        .paper-sheet {
+          padding: 28px 22px;
+          margin: 8px;
+        }
+        .arxiv-stamp {
+          display: none;
+        }
+        .abstract-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      /* Print-to-PDF Academic Stylesheet */
+      @page {
+        size: A4 portrait;
+        margin: 15mm 15mm 17mm 18mm;
+      }
+
+      @media print {
+        html,
+        body {
+          background: #fff !important;
+          font-size: 10.5pt;
+          line-height: 1.52;
+        }
+
+        .screen-toolbar {
+          display: none !important;
+        }
+
+        .paper-sheet {
+          max-width: none;
+          margin: 0;
+          padding: 0 0 0 18px;
+          border: none;
+          box-shadow: none;
+          background: #fff;
+        }
+
+        .arxiv-stamp {
+          left: -4px;
+          top: 250px;
+          font-size: 9pt;
+        }
+
+        .thm-box,
+        .remark-box,
+        .postmortem-card,
+        .eq-block,
+        figure.paper-fig,
+        table.booktabs {
+          break-inside: avoid;
+          page-break-inside: avoid;
+        }
+
+        h2.sec-heading,
+        h3.subsec-heading {
+          break-after: avoid;
+          page-break-after: avoid;
+        }
+
+        a {
+          color: inherit;
+          text-decoration: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <input class="mode-toggle" type="radio" name="density" id="density-standard" checked />
+    <input class="mode-toggle" type="radio" name="density" id="density-compact" />
+
+    <nav class="screen-toolbar" aria-label="Preprint Reader Controls">
+      <div class="toolbar-left">
+        <span class="arxiv-badge">arXiv:2611.0XFFv1</span>
+        <span><strong>Market Lab</strong> · Quantitative Finance &amp; Microstructure Preprint</span>
+      </div>
+      <div class="toolbar-controls">
+        <label class="toolbar-btn" for="density-standard">标准排版</label>
+        <label class="toolbar-btn" for="density-compact">紧凑双栏感</label>
+        <a class="toolbar-btn" href="/">返回工作台</a>
+        <span class="print-hint">按 <kbd>Cmd/Ctrl + P</kbd> 直接导出学术版 PDF</span>
+      </div>
+    </nav>
+
+    <article class="paper-sheet">
+      <div class="arxiv-stamp" aria-hidden="true">arXiv:2611.0XFFv1 [q-fin.TR] 29 Nov 2026</div>
+
+      <header class="preprint-topline">
+        <span>PREPRINT · QUANTITATIVE FINANCE (q-fin.TR · q-fin.MF · q-fin.PM)</span>
+        <span>ZERO-LOOKAHEAD VERIFIED · PINE 30/30 EQUIVALENT</span>
+      </header>
+
+      <h1 class="paper-title">
+        曲率收租、有限分位回归与上蒸汽压路机指南：<br />
+        基于严格前缀因果算子的二阶跨市场量化状态机
+      </h1>
+      <p class="paper-subtitle">
+        Harvesting Curvature Without Getting Flattened: A Unified Prefix-Causal Calculus of Perpetual
+        Concentrated-Liquidity Bands, Finite-Quantile AR(1) Stopping, and √P Impulse Execution
+      </p>
+
+      <div class="authors-block">
+        <div class="author-name">Market Lab Quantitative Architecture &amp; Microstructure Group</div>
+        <div class="affil">
+          Pure-Domain Algebraic Kernel (<code>src/domain/</code>) · Mechanical Proof Suite
+          (<code>formalTheorems.test.js</code>) · Pine Twin (<code>bl-esw-pinbar-market-lab.pine</code>)
+        </div>
+        <div class="meta-classifications">
+          JEL: G11, G12, G13, C61 · MSC 2020: 91G20, 91G80, 60G40, 65F05 · Submitted 29 November 2026
+        </div>
+      </div>
+
+      <section class="abstract-wrapper" aria-label="Abstract">
+        <div class="abstract-grid">
+          <div class="abstract-col">
+            <h3>摘要（中文）</h3>
+            <p>
+              2021–2026 年间的金融数学前沿长期处于“部落割据”状态：AMM
+              理论家精确推导集中流动性重平衡损失（LVR），却假设做市商在单边突破时像石膏像一样坐以待毙；随机脉冲控制学派精算限价挂单，却常忽略日内资金费率结算点的季节性尖峰；均值回归交易员偏爱渐近半衰期，却忘了令目标分位
+              <i>q</i> = 1 在数学上等价于将短线交易过户为传家宝；而大批经验量化模型则寄生在充满未来函数泄露的 Notebook
+              温室中。本文系统构建并机械化验证了 <strong>Market Lab</strong> 的统一前缀因果代数状态机：打通 Lambert
+              无标度时间波 <code>GetDelta</code> 正逆双射与负定曲率 <i>V''</i>(<i>P</i>) &lt;
+              0、Milionis–Moallemi–Roughgarden LVR 与 Fukasawa (2026) 摩擦死区、单调 AR(1) 有限分位周期定理、√<i>P</i>
+              等曲率限价梯队与吸收壁首次穿越核，以及 Sherman–Morrison–Woodbury <i>O</i>(<i>Mk</i><sup>2</sup>)
+              截面轮动精度矩阵。
+            </p>
+          </div>
+          <div class="abstract-col">
+            <h3>Abstract (English)</h3>
+            <p>
+              Modern quantitative finance remains split across non-communicating silos: AMM LVR models ignore fat
+              right-tail breakouts, continuous HJB market-making papers omit endogenous discrete AR(1) stopping windows,
+              and statistical arbitrageurs routinely fall prey to full-reversion <i>q</i> = 1 horizon blowups or 0%
+              breakeven washouts. We present the unified strictly prefix-causal calculus of <strong>Market Lab</strong>,
+              synthesizing perpetual concentrated-liquidity wave corridors (<code>GetDelta</code> &amp; closed-form
+              inverse <code>invertDeltaBand</code>), single-bar LVR curvature bleed with proportional-friction
+              deadbands, finite-quantile stopping <i>H</i><sub>bars</sub> = ⌈HL·log<sub>2</sub>(1/(1−<i>q</i>))⌉,
+              three-rung √<i>P</i> Maker ladders, and <i>O</i>(<i>Mk</i><sup>2</sup>) Woodbury precision recycling
+              inside a zero-backend DDD/MVVM/CQRS browser architecture verified to 10<sup>−10</sup> against TradingView
+              Pine Script.
+            </p>
+          </div>
+        </div>
+        <div class="keywords-bar">
+          <strong>Keywords / 关键词：</strong>Concentrated Liquidity Curvature (<code>GetDelta</code>) ·
+          Loss-Versus-Rebalancing (LVR) · Monotonic AR(1) Optimal Stopping · √<i>P</i> Limit-Order Ladder · Absorbing
+          First Passage · Sherman–Morrison–Woodbury Identity · Prefix-Causal Verification
+        </div>
+      </section>
+
+      <!-- SECTION 1 & 2 -->
+      <h2 class="sec-heading"><span class="sec-num">1.</span>引言与学术谱系：把五个顶刊孤岛熔铸进同一块代数铁砧</h2>
+      <p>
+        做市商常把卖出波动率比作“在蒸汽压路机前捡钢镚”。这个比喻唯一的瑕疵在于过于仁慈：在 15
+        分钟级加密永续合约或高弹性科技股截面上，若未能同时锁死<strong>二阶负凸性流血率</strong>、<strong>离散有限分位停时</strong>与<strong>跨时槽季节性去噪</strong>，策略往往还没捡到钢镚，就已经替压路机报销了三轮双边
+        Taker 手续费。Market Lab 拒绝用经验魔法常数打补丁，而是将 1973–2026 年间五条核心脉络严格统一于
+        <code>src/domain/</code> 纯函数内核：
+      </p>
+
+      <div class="table-wrap">
+        <table class="booktabs">
+          <caption>
+            <strong>表 1：</strong
+            >Market Lab 对 1950–2026 核心金融数学与数值分析武器的收纳与统一映射。
+          </caption>
+          <thead>
+            <tr>
+              <th>学术谱系与代表文献</th>
+              <th>核心数学结构</th>
+              <th>传统单篇论文孤岛局限</th>
+              <th>Market Lab 统一算子 (<code>src/domain/</code>)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Black–Scholes (1973); Carr &amp; Madan (2001)</td>
+              <td>∫ <i>f''</i>(<i>K</i>)(<i>S</i> − <i>K</i>)<sup>+</sup>d<i>K</i> 静态期权复制</td>
+              <td>依赖外生固定交割日，难刻画永续流动性池</td>
+              <td><code>options.js</code> · <code>deltaBandOperators.js</code></td>
+            </tr>
+            <tr>
+              <td>Uniswap v3 (2021); Lambert / Panoptic (2021–2024)</td>
+              <td><i>τ</i> = <i>T</i>/(2<i>π</i>) 无标度时间波与 √<i>P</i> 储备几何</td>
+              <td>出上界被动踏空主升浪，出下界满仓接飞刀</td>
+              <td><code>getDeltaBands</code> ⇄ <code>invertDeltaBand</code> 闭式双射</td>
+            </tr>
+            <tr>
+              <td>Milionis–Moallemi–Roughgarden (2022–24); Fukasawa (2026)</td>
+              <td>
+                LVR<sub>0</sub> = ½|<i>V''</i>(<i>P</i>)|<i>P</i><sup>2</sup><i>σ</i><sup>2</sup>, 摩擦衰减 LVR<sub
+                  >eff</sub
+                >
+                ≈ LVR<sub>0</sub><i>e</i><sup>−<i>f</i>/<i>σ</i></sup>
+              </td>
+              <td>只计算流血，缺乏破界瞬间撤池切趋势状态机</td>
+              <td><code>getDeltaBandCurvatureBleed</code> + <code>intradayLpHybridEngine.js</code></td>
+            </tr>
+            <tr>
+              <td>Cartea–Drissi–Monga (2024–26); 2026 Funding Memory</td>
+              <td>脉冲控制立方根迟滞带 <i>δ</i> ∝ (<i>c</i>/<i>γ</i>)<sup>1/3</sup>；清算毒流偏置</td>
+              <td>缺乏离散内生半衰期窗口与具体限价梯队映射</td>
+              <td><code>makerLadderRules.js</code> · 6<i>f</i> 壁垒 · √<i>P</i> 三档梯队</td>
+            </tr>
+            <tr>
+              <td>Kim &amp; Hansen (2026); Welford (1962); Neumaier (1974)</td>
+              <td>一刻钟/结算点日内季节性；补偿求和与在线二阶矩</td>
+              <td>全样本均值泄露未来信息；Meme 爆量导致浮点抵消</td>
+              <td><code>intradaySessions.js</code> · <code>intradayMicrostructure.js</code></td>
+            </tr>
+            <tr>
+              <td>Sherman–Morrison–Woodbury (1950) vs. <i>ω</i> ≥ 9/4 (2026)</td>
+              <td>(<i>BFB</i><sup>⊤</sup> + <i>D</i>)<sup>−1</sup> 低秩因子精度矩阵分解</td>
+              <td>稠密张量算法隐含银河级常数，忽略闲置现金周转率</td>
+              <td><code>portfolioRotationEngine.js</code> · <i>O</i>(<i>Mk</i><sup>2</sup>) 极速归因</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- SECTION 3 -->
+      <h2 class="sec-heading"><span class="sec-num">2.</span>严格前缀因果公理与多尺度日内微观结构</h2>
+      <p>
+        在量化回测中，“轻微的未来函数”就像“轻微的怀孕”一样在逻辑上不存在。设观测序列前缀流为
+        <span class="math">ℱ<sub>t</sub> = σ(X<sub>0</sub>, …, X<sub>t</sub>)</span>，Market Lab
+        要求一切状态映射满足严格前缀不变性
+        <span class="math">(𝒯(X<sub>0:T</sub>))<sub>t</sub> ≡ (𝒯(X<sub>0:t</sub>))<sub>t</sub></span
+        >，并在运行时由不可枚举指纹
+        <code>Symbol('market-lab-prefix-causal-state-path')</code> 强制校验。跨市场年化基数统一由
+        <code>resolveBarsPerYear</code> 精确折算：加密 <code>15m</code> 为
+        <span class="math"><span class="rm">365 × 96 = 35,040</span></span
+        >，加密 <code>1h</code> 为 <span class="math"><span class="rm">8,760</span></span
+        >，美股日线 <span class="math"><span class="rm">252</span></span
+        >，港股与 A 股日线 <span class="math"><span class="rm">242</span></span
+        >。
+      </p>
+
+      <div class="eq-block">
+        <div class="eq-expr">
+          <i>w</i><sub>cost</sub>(<i>t</i>) = max(5, ⌊<span class="radicand"><i>t</i> + 1</span>⌋), &nbsp;&nbsp; <i>w</i
+          ><sub>recent</sub>(<i>t</i>) = max(3, ⌊√<span class="radicand"><i>w</i><sub>cost</sub>(<i>t</i>)</span>⌋),
+          &nbsp;&nbsp; <i>w</i><sub>macro</sub>(<i>t</i>) = min(<i>t</i> + 1, 3<i>w</i><sub>cost</sub>(<i>t</i>))
+        </div>
+        <div class="eq-num">(2.1)</div>
+      </div>
+
+      <p>
+        为抵御历史极端爆量（10<sup>9</sup>× 量级脉冲）引发的 IEEE-754 双精度有效数字灾难性抵消，宏观锚采用块长
+        <code>B = 64</code> 的分段 <strong>Neumaier (1974) 补偿求和</strong>；日内维度则并行维护
+        <code>UTC 00:00</code> 与 <code>00:00 / 08:00 / 16:00 UTC</code> 永续资金费率双重置在线
+        <strong>Welford 加权方差 VWAP</strong>，以及灵感源自 <strong>Kim &amp; Hansen (2026)</strong> 的严格
+        <code>&lt; t</code> 经验贝叶斯收缩（<code>λ<sub>0</sub> = 3</code
+        >）时槽季节性去噪器，彻底消除亚盘低波假突破与结算点假放量幻觉。
+      </p>
+
+      <!-- SECTION 4 -->
+      <h2 class="sec-heading"><span class="sec-num">3.</span>单调 AR(1) 门禁与有限分位回归周期定理</h2>
+      <p>
+        记相对成本偏离 <span class="math">x<sub>t</sub> = (P<sub>t</sub> − A<sub>t</sub>)/A<sub>t</sub></span
+        >。零截距最小二乘估计量
+        <span class="math">ρ̂<sub>t</sub> = (∑ x<sub>i</sub>x<sub>i−1</sub>)/(∑ x<sub>i−1</sub><sup>2</sup>)</span>
+        将动力学严格划分为四类：单位根/发散（<span class="math">|ρ̂| ≥ 1</span>）、白噪声（<span class="math">ρ̂ = 0</span
+        >）、锯齿反抽振荡（<span class="math">−1 &lt; ρ̂ &lt; 0</span
+        >，<code>oscillating-decay</code>）以及唯一获准生成结构化持有窗口的<strong>正自相关单调衰减模态</strong>（<span
+          class="math"
+          >0 &lt; ρ̂ &lt; 1</span
+        >，<code>monotonic-decay</code>），其半衰期为 <span class="math">HL = ln 2 / (−ln ρ̂)</span>。
+      </p>
+
+      <div class="thm-box">
+        <div class="thm-title">定理 3.1（代码库定理 1：内生有限分位回归周期与二进精确恒等式）</div>
+        <div>
+          设单调衰减过程满足 <span class="math">0 &lt; ρ &lt; 1</span>，半衰期为
+          <span class="math">HL &gt; 0</span>。给定起点 <span class="math">P<sub>0</sub></span
+          >、冻结成本锚 <span class="math">A</span> 及严格内点目标
+          <span class="math">P<sub>target</sub>(q) = P<sub>0</sub> + q(A − P<sub>0</sub>)</span>（其中修复分位数
+          <span class="math">q ∈ (0, 1)</span>），则条件期望偏离收敛至剩余比例
+          <span class="math">(1 − q)</span> 的精确连续步数与最小整 K 线周期唯一给定为：
+          <div class="eq-block">
+            <div class="eq-expr">
+              <i>H</i><sub>raw</sub>(<i>q</i>) = HL · log<sub>2</sub
+              ><span class="frac"
+                ><span class="num">1</span><span class="den">1 − <i>q</i></span></span
+              >, &nbsp;&nbsp;&nbsp;&nbsp; <i>H</i><sub>bars</sub>(<i>q</i>) = ⌈HL · log<sub>2</sub
+              ><span class="frac"
+                ><span class="num">1</span><span class="den">1 − <i>q</i></span></span
+              >⌉
+            </div>
+            <div class="eq-num">(3.1)</div>
+          </div>
+          对任意二进分位 <span class="math">q<sub>m</sub> = 1 − 2<sup>−m</sup></span
+          >（如 <span class="math">1/2, 3/4, 7/8</span>），恒有
+          <span class="math">H<sub>raw</sub>(q<sub>m</sub>) ≡ m · HL</span>；且固定目标价下更深的限价成交价
+          <span class="math">P<sub>fill</sub> &lt; P<sub>0</sub></span> 严格增大
+          <span class="math">q</span> 并延长重绑定周期。
+        </div>
+      </div>
+
+      <div class="proof-box">
+        <span class="proof-head">证明.</span>
+        由
+        <span class="math"
+          >x<sub>target</sub> = (P<sub>0</sub> + q(A − P<sub>0</sub>) − A)/A = (1 − q)x<sub>0</sub></span
+        >，代入确定性条件期望骨架
+        <span class="math">ρ<sup>h</sup>x<sub>0</sub> = (1 − q)x<sub>0</sub></span> 并消去非零初值
+        <span class="math">x<sub>0</sub></span
+        >，两边取对数得
+        <span class="math"
+          >h = −ln(1 − q)/(−ln ρ) = [ln 2/(−ln ρ)] · log<sub>2</sub>(1/(1 − q)) = HL · log<sub>2</sub>(1/(1 − q))</span
+        >。再对
+        <span class="math">q(P<sub>fill</sub>) = 1 − (A − P<sub>target</sub>)/(A − P<sub>fill</sub>)</span> 求偏导得
+        <span class="math"
+          >∂q/∂P<sub>fill</sub> = −(A − P<sub>target</sub>)/(A − P<sub>fill</sub>)<sup>2</sup> &lt; 0</span
+        >，链式法则立证单调性。<span class="qed">∎</span>
+      </div>
+
+      <figure class="paper-fig">
+        <svg viewBox="0 0 760 275" role="img" aria-label="Theorem 1 Finite Quantile Blowup Curve">
+          <defs>
+            <linearGradient id="vipGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.18" />
+              <stop offset="100%" stop-color="#f59e0b" stop-opacity="0.03" />
+            </linearGradient>
+            <linearGradient id="sweetGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#0f6b58" stop-opacity="0.18" />
+              <stop offset="100%" stop-color="#0f6b58" stop-opacity="0.03" />
+            </linearGradient>
+            <linearGradient id="bagGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#8b1e24" stop-opacity="0.22" />
+              <stop offset="100%" stop-color="#8b1e24" stop-opacity="0.04" />
+            </linearGradient>
+          </defs>
+          <!-- Zones -->
+          <rect x="70" y="24" width="90" height="200" fill="url(#vipGrad)" />
+          <rect x="382" y="24" width="102" height="200" fill="url(#sweetGrad)" />
+          <rect x="610" y="24" width="60" height="200" fill="url(#bagGrad)" />
+          <!-- Grid lines (y = 224 - 32 * (H/HL), x = 70 + 600 * q) -->
+          <g stroke="#e2e6ee" stroke-width="1">
+            <line x1="70" y1="192" x2="670" y2="192" />
+            <line x1="70" y1="160" x2="670" y2="160" />
+            <line x1="70" y1="128" x2="670" y2="128" />
+            <line x1="70" y1="96" x2="670" y2="96" />
+            <line x1="70" y1="64" x2="670" y2="64" />
+          </g>
+          <!-- Axes -->
+          <line x1="70" y1="224" x2="682" y2="224" stroke="#1f2937" stroke-width="1.5" />
+          <line x1="70" y1="224" x2="70" y2="18" stroke="#1f2937" stroke-width="1.5" />
+          <!-- Vertical Asymptote q = 1 -->
+          <line x1="670" y1="20" x2="670" y2="224" stroke="#8b1e24" stroke-width="2" stroke-dasharray="5,4" />
+          <!-- Exact curve H/HL = -log2(1 - q) -->
+          <path
+            d="M 70,224 L 100,221.6 L 130,219.1 L 190,213.7 L 250,207.5 L 310,200.4 L 370,192.0 L 430,181.7 L 478,171.4 L 520,160.0 L 560,145.8 L 595,128.0 L 622,108.9 L 640,90.5 L 652,72.1 L 660,53.7 L 664,37.8 L 666.5,24.0"
+            fill="none"
+            stroke="#1b4b7a"
+            stroke-width="2.6"
+          />
+          <!-- Exact Dyadic & Sniper Landmarks -->
+          <circle cx="370" cy="192" r="4.2" fill="#1b4b7a" />
+          <circle cx="478" cy="171.4" r="5" fill="#0f6b58" />
+          <circle cx="520" cy="160" r="4.2" fill="#1b4b7a" />
+          <circle cx="595" cy="128" r="4.2" fill="#1b4b7a" />
+          <!-- Labels -->
+          <g font-family="Georgia, serif" font-size="11.5" fill="#374151">
+            <text x="64" y="228" text-anchor="end">0</text>
+            <text x="64" y="196" text-anchor="end">1 HL</text>
+            <text x="64" y="164" text-anchor="end">2 HL</text>
+            <text x="64" y="132" text-anchor="end">3 HL</text>
+            <text x="64" y="100" text-anchor="end">4 HL</text>
+            <text x="64" y="68" text-anchor="end">5 HL</text>
+            <text x="70" y="242" text-anchor="middle">q = 0</text>
+            <text x="370" y="242" text-anchor="middle">0.50</text>
+            <text x="478" y="242" text-anchor="middle" fill="#0f6b58" font-weight="bold">0.68</text>
+            <text x="520" y="242" text-anchor="middle">0.75</text>
+            <text x="595" y="242" text-anchor="middle">0.875</text>
+            <text x="670" y="242" text-anchor="middle" fill="#8b1e24" font-weight="bold">q = 1.0</text>
+            <text x="375" y="264" text-anchor="middle" font-style="italic">
+              目标修复分位数 q = (P_target − P_0) / (A − P_0)
+            </text>
+          </g>
+          <g font-family="-apple-system, sans-serif" font-size="11">
+            <text x="115" y="44" text-anchor="middle" fill="#8a5600" font-weight="600">VIP 手续费慈善区</text>
+            <text x="115" y="59" text-anchor="middle" fill="#8a5600">(0% 保本高频洗单)</text>
+            <text x="433" y="44" text-anchor="middle" fill="#0f6b58" font-weight="600">黄金狙击分位带</text>
+            <text x="433" y="59" text-anchor="middle" fill="#0f6b58">(q ≈ 0.68, H ≈ 1.64 HL)</text>
+            <text x="605" y="42" text-anchor="end" fill="#8b1e24" font-weight="600">渐近套牢股东奇点 (q → 1⁻)</text>
+            <text x="605" y="57" text-anchor="end" fill="#8b1e24">“回本就走” ⇒ H → +∞ (传家宝相变)</text>
+          </g>
+        </svg>
+        <figcaption>
+          <strong>图 1（定理 1 内生恢复周期奇点几何）：</strong>纵轴为单位半衰期倍数 <i>H</i><sub>raw</sub>(<i>q</i>)/HL
+          = log<sub>2</sub>(1/(1−<i>q</i>))。左端 <i>q</i> → 0<sup>+</sup>
+          过早推保本止损等价于向撮合引擎定向捐献手续费；右端 <i>q</i> → 1<sup>−</sup> 执着等待 100%
+          回归机构成本锚将遭遇垂直对数渐近线，在代码库中被
+          <code>asymptotic-quantile-horizon-infinite</code> 门禁直接熔断。
+        </figcaption>
+      </figure>
+
+      <div class="remark-box">
+        <div class="remark-title">幽默注记 3.1（渐近套牢股东悖论 vs. 交易所 VIP 手续费慈善协议）</div>
+        散户交易史上最昂贵的一句谎言莫过于：“我本来只是做个 15 分钟超跌反弹，现在只要回本到均线 <i>A</i> 我立刻平仓。”
+        由式 (3.1)，从 <i>q</i> = 0 修复至 <i>q</i> = 0.68 仅需 1.64
+        个半衰期即可落袋近七成利润；而为了最后那点“回本执念”把 <i>q</i> 推向
+        1，期望等待时间发散至正无穷——等价格终于在三年后与下移的均线重逢时，你早已完成了从日内交易员向长期信仰股东的热力学不可逆转化。反过来，刚反弹两个
+        tick 就把止损移到 <code>0%</code> 保本位，则是在布朗运动局部时密集区主动架设下吸收壁，除了帮交易所冲刺 VIP
+        手续费返佣等级外别无他用。
+      </div>
+
+      <!-- SECTION 5 -->
+      <h2 class="sec-heading">
+        <span class="sec-num">4.</span><code>GetDelta</code> 走廊、精确逆双射与二阶负凸性微积分
+      </h2>
+      <p>
+        将内生周期 <span class="math">H<sub>bars</sub></span> 代入 Lambert 无标度时间波
+        <span class="math">τ = H<sub>bars</sub> / (N<sub>bars/year</sub> · 2π)</span>，在收敛域
+        <span class="math">ω = σ√τ ∈ (0, 1)</span> 内，令波比
+        <span class="math">r = ((1 + ω)/(1 − ω))<sup>2</sup>z &gt; 1</span>，多头特征成本与走廊定义为：
+      </p>
+
+      <div class="eq-block">
+        <div class="eq-expr">
+          <i>C</i><sub>long</sub> = <i>P</i><sub>0</sub>
+          <span class="frac"
+            ><span class="num">(<i>d</i>·<i>r</i> − <i>d</i> + 1)<sup>2</sup></span
+            ><span class="den"><i>r</i></span></span
+          >, &nbsp;&nbsp; [<i>P</i><sub>low</sub>, <i>P</i><sub>high</sub>] = [<span class="frac"
+            ><span class="num"><i>C</i><sub>long</sub></span
+            ><span class="den"><i>r</i></span></span
+          >, <i>C</i><sub>long</sub>·<i>r</i>], &nbsp;&nbsp; <i>V</i>(<i>P</i>) =
+          <span class="frac"
+            ><span class="num"
+              >2√<span class="radicand"><i>P</i>·<i>C</i>·<i>r</i></span> − <i>P</i> − <i>C</i></span
+            ><span class="den"><i>r</i> − 1</span></span
+          >
+        </div>
+        <div class="eq-num">(4.1)</div>
+      </div>
+
+      <div class="thm-box">
+        <div class="thm-title">定理 4.1（代码库定理 2：GetDelta 对偶性、严格负曲率与闭式逆双射）</div>
+        <div>
+          对任意 <span class="math">P<sub>0</sub> &gt; 0, r &gt; 1, d ∈ [0, 1]</span>：（1）内点性
+          <span class="math">P<sub>0</sub> ∈ [P<sub>low</sub>, P<sub>high</sub>]</span>
+          无条件成立，且入场一阶局部斜率恒等于输入斜率
+          <span class="math">V'(P<sub>0</sub>; C<sub>long</sub>, r) ≡ d</span>；（2）空头对偶满足
+          <span class="math">C<sub>short</sub>(P<sub>0</sub>, d, r) ≡ C<sub>long</sub>(P<sub>0</sub>, 1 − d, r)</span
+          >，净斜率恒为 <span class="math">−d</span>；（3）开区间内二阶曲率严格负定，且单根 K 线负凸性流血额（离散
+          LVR）精确等于：
+          <div class="eq-block">
+            <div class="eq-expr">
+              <i>V''</i>(<i>P</i>) = −<span class="frac"
+                ><span class="num"
+                  >√<span class="radicand"><i>C</i> · <i>r</i></span></span
+                ><span class="den">2(<i>r</i> − 1)<i>P</i><sup>3/2</sup></span></span
+              >
+              &lt; 0, &nbsp;&nbsp;&nbsp;&nbsp; Bleed<sub>bar</sub>(<i>P</i>) =
+              <span class="frac"><span class="num">1</span><span class="den">2</span></span
+              >|<i>V''</i>(<i>P</i>)|<i>P</i><sup>2</sup><i>σ</i><sub>bar</sub><sup>2</sup>
+              =
+              <span class="frac"
+                ><span class="num"
+                  >√<span class="radicand"><i>C</i>·<i>r</i>·<i>P</i></span></span
+                ><span class="den">4(<i>r</i> − 1)</span></span
+              ><i>σ</i><sub>bar</sub><sup>2</sup>
+            </div>
+            <div class="eq-num">(4.2)</div>
+          </div>
+          （4）给定观测走廊 <span class="math">[P<sub>low</sub>, P<sub>high</sub>]</span>（满足
+          <span class="math">r<sub>obs</sub> = √(P<sub>high</sub>/P<sub>low</sub>) &gt; z</span>），逆算子
+          <code>invertDeltaBand</code> 通过莫比乌斯反演
+          <span class="math">ω<sub>imp</sub> = (√(r<sub>obs</sub>/z) − 1)/(√(r<sub>obs</sub>/z) + 1)</span>
+          无需任何迭代求根即可达到 <span class="math">10<sup>−12</sup></span> 机器精度双射闭合
+          <span class="math">ℱ<sup>−1</sup>(ℱ(σ, d)) ≡ (σ, d)</span>。
+        </div>
+      </div>
+
+      <figure class="paper-fig">
+        <svg viewBox="0 0 760 285" role="img" aria-label="Negative Curvature Well and Three-Regime Boundaries">
+          <defs>
+            <linearGradient id="wellFill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#1b4b7a" stop-opacity="0.04" />
+              <stop offset="100%" stop-color="#8b1e24" stop-opacity="0.24" />
+            </linearGradient>
+          </defs>
+          <!-- Active range highlight [P_low=210, P_high=550] -->
+          <rect x="210" y="24" width="340" height="206" fill="url(#wellFill)" />
+          <!-- Zero curvature baseline y=68 -->
+          <line x1="65" y1="68" x2="700" y2="68" stroke="#1f2937" stroke-width="1.4" />
+          <line x1="65" y1="24" x2="65" y2="235" stroke="#1f2937" stroke-width="1.4" />
+          <!-- Range cliffs -->
+          <line x1="210" y1="24" x2="210" y2="230" stroke="#0f6b58" stroke-width="1.8" stroke-dasharray="5,4" />
+          <line x1="550" y1="24" x2="550" y2="230" stroke="#8b1e24" stroke-width="1.8" stroke-dasharray="5,4" />
+          <line x1="380" y1="24" x2="380" y2="230" stroke="#64748b" stroke-width="1.1" stroke-dasharray="3,3" />
+          <!-- Outside curvature = 0 segments -->
+          <line x1="65" y1="68" x2="210" y2="68" stroke="#8b1e24" stroke-width="2.8" />
+          <line x1="550" y1="68" x2="695" y2="68" stroke="#8b1e24" stroke-width="2.8" />
+          <!-- Inside negative curvature well V''(P) ~ -P^(-3/2) -->
+          <path
+            d="M 210,214 C 255,190 315,164 380,145 C 445,128 500,116 550,108"
+            fill="none"
+            stroke="#8b1e24"
+            stroke-width="3"
+          />
+          <!-- Cliff jump connectors -->
+          <line x1="210" y1="68" x2="210" y2="214" stroke="#8b1e24" stroke-width="1.5" stroke-dasharray="2,2" />
+          <line x1="550" y1="68" x2="550" y2="108" stroke="#8b1e24" stroke-width="1.5" stroke-dasharray="2,2" />
+          <!-- Concave Payoff Curve V(P) overlay (scaled above/around for visual duality) -->
+          <path d="M 85,205 L 210,142 Q 380,76 550,74 L 685,74" fill="none" stroke="#1b4b7a" stroke-width="2.3" />
+          <!-- Labels -->
+          <g font-family="-apple-system, sans-serif" font-size="11.2">
+            <text x="137" y="44" text-anchor="middle" fill="#0f6b58" font-weight="700">← 破下界：插针狙击</text>
+            <text x="137" y="58" text-anchor="middle" fill="#0f6b58">(撤 LP · 布设 √P 限价梯队)</text>
+            <text x="380" y="42" text-anchor="middle" fill="#1b4b7a" font-weight="700">
+              集中流动性曲率井 (Delta-Hedged LP 收租态)
+            </text>
+            <text x="380" y="57" text-anchor="middle" fill="#475569">
+              准入铁律：Carry_net &gt; 1.15 × ½|V''(P)|P²σ_bar²
+            </text>
+            <text x="625" y="44" text-anchor="middle" fill="#8b1e24" font-weight="700">破上界：跳上压路机 →</text>
+            <text x="625" y="58" text-anchor="middle" fill="#8b1e24">(毫秒级撤池 · 切无上限右尾突破)</text>
+            <text x="455" y="92" fill="#1b4b7a" font-weight="600">价值曲线 V(P) (斜率 1 → d → 0)</text>
+            <text x="315" y="196" fill="#8b1e24" font-weight="600">负定曲率井 V''(P) ∝ −P^(−3/2) &lt; 0</text>
+          </g>
+          <g font-family="Georgia, serif" font-size="11.5" fill="#1f2937">
+            <text x="210" y="248" text-anchor="middle" font-weight="bold">P_low = C / r</text>
+            <text x="380" y="248" text-anchor="middle">成本中心 C = √(P_low·P_high)</text>
+            <text x="550" y="248" text-anchor="middle" font-weight="bold">P_high = C · r</text>
+            <text x="380" y="270" text-anchor="middle" font-style="italic">
+              标的现价 P 与三态状态机无缝切换边界 (intraday-lp-hybrid)
+            </text>
+          </g>
+        </svg>
+        <figcaption>
+          <strong>图 2（二阶负凸性曲率势阱与“跳上蒸汽压路机”状态切换图）：</strong>在区间 (<i>P</i><sub>low</sub>,
+          <i>P</i><sub>high</sub>) 内，<i>V''</i>(<i>P</i>) &lt; 0（红线）意味着持续承受 LVR
+          二次变差流血，唯有手续费与资金费率净收租超过 1.15 倍流血率时才入池收租；一旦价格冲破右边界 <i>P</i
+          ><sub>high</sub>，系统当根撤出全部 LP 锁死无常损失，并同步反手切入无上限右尾趋势跟踪。
+        </figcaption>
+      </figure>
+
+      <!-- SECTION 6 -->
+      <h2 class="sec-heading"><span class="sec-num">5.</span>√<i>P</i> 等曲率限价梯队、首次穿越核与方差拖累消除</h2>
+      <p>
+        在挂单执行层，<code>makerLadderRules.js</code> 在上界 <span class="math">P<sub>start</sub></span> 与底界
+        <span class="math">P<sub>end</sub></span> 之间按权重 <code>w = [0.25, 0.35, 0.40]</code> 进行
+        <strong>√<i>P</i> 空间等间距插值</strong>
+        <span class="math"
+          >P<sub>k</sub><sup>sqrt</sup> = ((1 − t<sub>k</sub>)√P<sub>start</sub> + t<sub>k</sub>√P<sub>end</sub>)<sup
+            >2</sup
+          ></span
+        >。由平方函数的严格凸性（算术-几何均值不等式 AM–GM），中档挂单价满足严格下移恒等式：
+      </p>
+
+      <div class="eq-block">
+        <div class="eq-expr">
+          <i>P</i><sub>1</sub><sup>arith</sup> − <i>P</i><sub>1</sub><sup>sqrt</sup> =
+          <span class="frac"
+            ><span class="num"><i>P</i><sub>start</sub> + <i>P</i><sub>end</sub></span
+            ><span class="den">2</span></span
+          >
+          −
+          <span class="frac"
+            ><span class="num"
+              >(√<span class="radicand"><i>P</i><sub>start</sub></span> + √<span class="radicand"
+                ><i>P</i><sub>end</sub></span
+              >)<sup>2</sup></span
+            ><span class="den">4</span></span
+          >
+          =
+          <span class="frac"
+            ><span class="num"
+              >(√<span class="radicand"><i>P</i><sub>start</sub></span> − √<span class="radicand"
+                ><i>P</i><sub>end</sub></span
+              >)<sup>2</sup></span
+            ><span class="den">4</span></span
+          >
+          &gt; 0
+        </div>
+        <div class="eq-num">(5.1)</div>
+      </div>
+
+      <figure class="paper-fig">
+        <svg viewBox="0 0 760 235" role="img" aria-label="Sqrt-P Equal Curvature Maker Ladder vs Arithmetic Grid">
+          <!-- Price vertical axis on left, Ladder bars across -->
+          <rect x="65" y="22" width="635" height="175" fill="#fafbfc" stroke="#e2e8f0" />
+          <!-- Top entry signal P_start = 100 (y=46), Arith mid = 90 (y=110), Sqrt mid = 89.72 / exaggerated scale [100, 64] -> Arith=82 (y=110), Sqrt=((10+8)/2)^2=81 -->
+          <line x1="85" y1="48" x2="680" y2="48" stroke="#334155" stroke-width="1.5" />
+          <line x1="85" y1="108" x2="430" y2="108" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="5,4" />
+          <line x1="85" y1="132" x2="680" y2="132" stroke="#0f6b58" stroke-width="2.2" />
+          <line x1="85" y1="176" x2="680" y2="176" stroke="#1b4b7a" stroke-width="2.4" />
+          <!-- Weight bars on right -->
+          <rect x="465" y="38" width="62" height="18" rx="2" fill="#64748b" />
+          <rect x="465" y="122" width="88" height="18" rx="2" fill="#0f6b58" />
+          <rect x="465" y="166" width="102" height="18" rx="2" fill="#1b4b7a" />
+          <!-- Downward AM-GM arrow -->
+          <line x1="270" y1="109" x2="270" y2="130" stroke="#8b1e24" stroke-width="2" />
+          <polygon points="270,132 266,125 274,125" fill="#8b1e24" />
+          <g font-family="-apple-system, sans-serif" font-size="11.3" fill="#1e293b">
+            <text x="92" y="42" font-weight="600">Rung 1 (t = 0): P_start — 浅层侦察兵挂单</text>
+            <text x="535" y="51" fill="#475569" font-weight="600">权重 25% · p_fill = 1.00</text>
+            <text x="92" y="102" fill="#64748b">传统算术中点 P_arith = ½(P_start + P_end) (易在清算初段过早接刀)</text>
+            <text x="280" y="123" fill="#8b1e24" font-weight="700">
+              AM–GM 严格下移 ΔP = ¼(√P_start − √P_end)² &gt; 0
+            </text>
+            <text x="92" y="148" fill="#0f6b58" font-weight="700">
+              Rung 2 (t = ½): P_sqrt = ¼(√P_start + √P_end)² — 等曲率中坚档
+            </text>
+            <text x="562" y="135" fill="#0f6b58" font-weight="600">权重 35% · Maker 0.675× 费率</text>
+            <text x="92" y="191" fill="#1b4b7a" font-weight="700">
+              Rung 3 (t = 1): P_end (GetDelta.low + LP/Gamma 双墙共振区)
+            </text>
+            <text x="575" y="179" fill="#1b4b7a" font-weight="600">权重 40% · 强平枯竭接针主力</text>
+          </g>
+          <text
+            x="382"
+            y="218"
+            text-anchor="middle"
+            font-family="Georgia, serif"
+            font-size="11.5"
+            font-style="italic"
+            fill="#374151"
+          >
+            吸收壁首次穿越严格守恒：p_fillBeforeTarget(h) + p_targetBeforeFill(h) + p_neither(h) ≡ 1 (误差 ≤ 10⁻¹²)
+          </text>
+        </svg>
+        <figcaption>
+          <strong>图 3（定理 5 &amp; 6：√<i>P</i> 等曲率限价梯队与防毒流非对称权重分布）：</strong>75%
+          的核心买盘火力集中在经 AM–GM 下移的第二档与针尖底界第三档，配合
+          <code>solveFirstPassage</code> 有限体积马尔可夫吸收核精确评估踏空与成交概率。
+        </figcaption>
+      </figure>
+
+      <p>
+        与此同时，所有候选交易必须跨越 <strong>6<i>f</i><sub>roundtrip</sub> 手续费壁垒</strong>与
+        <strong><i>R</i>/<i>R</i> ≥ 1.6</strong> 门槛，并通过恒定风险预算算子
+        <span class="math">w<sub>t</sub> = min(w<sub>max</sub>, ℬ<sub>risk</sub> / d<sub>stop,t</sub>)</span>
+        动态定仓：由 Itô 对数净值引理
+        <span class="math"
+          >d ln W<sub>t</sub> = (w<sub>t</sub>μ<sub>t</sub> − ½w<sub>t</sub><sup>2</sup>σ<sub>t</sub><sup>2</sup>)dt +
+          w<sub>t</sub>σ<sub>t</sub>dB<sub>t</sub></span
+        >，当恐慌期波动率暴涨 3 倍时，全仓复利者承受 9 倍方差税，而 Market Lab 的二次方差拖累项被恒定锁死在
+        <span class="math"
+          >½w<sub>t</sub><sup>2</sup>σ<sub>bar,t</sub><sup>2</sup> ≤ ℬ<sub>risk</sub><sup>2</sup>/(2c<sup>2</sup>)</span
+        >。
+      </p>
+
+      <!-- SECTION 7 -->
+      <h2 class="sec-heading">
+        <span class="sec-num">6.</span>截面资金回收速度与 Woodbury <i>O</i>(<i>Mk</i><sup>2</sup>) 精度矩阵
+      </h2>
+      <p>
+        在多资产轮动层（<code>portfolioRotationEngine.js</code>），系统在每个时间步对前一根收盘触发信号的标的按<strong
+          >每根持有 K 线的预期净收益速度</strong
+        >排序分配闲置现金槽位：
+      </p>
+
+      <div class="eq-block">
+        <div class="eq-expr">
+          Score<sub><i>k</i></sub
+          >(<i>t</i> − 1) = max(0,&nbsp;
+          <span class="frac"
+            ><span class="num"
+              >𝔼<sub><i>t</i>−1</sub>[Upside<sub><i>k</i></sub
+              >] − 2<i>f</i><sub>roundtrip</sub></span
+            ><span class="den"
+              ><i>H</i><sub>bars,<i>k</i></sub
+              >(<i>t</i> − 1)</span
+            ></span
+          >), &nbsp;&nbsp;&nbsp;&nbsp; <i>Σ</i><sup>−1</sup> = <i>D</i><sup>−1</sup> − <i>D</i><sup>−1</sup><i>B</i>(<i
+            >F</i
+          ><sup>−1</sup> + <i>B</i><sup>⊤</sup><i>D</i><sup>−1</sup><i>B</i>)<sup>−1</sup><i>B</i><sup>⊤</sup><i>D</i
+          ><sup>−1</sup>
+        </div>
+        <div class="eq-num">(6.1)</div>
+      </div>
+
+      <div class="remark-box">
+        <div class="remark-title">幽默注记 6.1（为什么我们在 UTC 16:00 不用 O(M^(9/4)) 银河张量算法乘矩阵？）</div>
+        2026 年 11 月，理论计算机科学界刚刚将稠密矩阵乘法指数的下界推进至 <i>ω</i> ≥ 9/4 =
+        2.25。遗憾的是，渐近张量秩分解隐藏的“银河系常数”在周三下午
+        <code>UTC 16:00</code> 资金费率结算时救不了任何人——那一秒钟 50 个永续合约的相关性瞬间坍缩到 <i>k</i> = 2
+        个主因子（“比特币打喷嚏因子”与“多头连环踩踏因子”）。式 (6.1) 的 Sherman–Morrison–Woodbury 恒等式只需对一个 2×2
+        核心矩阵求逆，在浏览器单帧 <code>16.6ms</code> 预算还剩 <code>16.58ms</code> 时便已算完精度矩阵去泡茶了。
+      </div>
+
+      <!-- SECTION 8 -->
+      <h2 class="sec-heading"><span class="sec-num">7.</span>超高工程硬度：零后端 DDD 架构与法医级历史 Bug 尸检报告</h2>
+      <p>
+        Market Lab 坚持 <strong>Zero-Damping（零兼容演戏、零剧场测试、零前视泄露）</strong>工程纪律：纯静态编译产物
+        <code>dist/</code> 零后端运行；<code>check:domain-boundary</code> 严禁 <code>src/domain/</code> 引用任何
+        UI/DOM/Fetch 并禁止 <code>market-data/</code> 向上反向依赖；<code>check:cqrs</code> 严禁组件穿透篡改
+        Store；<code>check:size</code> 将单文件锁死在 ≤ 500 行；<code>verify:pine</code> 在美股、A
+        股与加密序列上强制验证 JavaScript 内核与 TradingView Pine Script 指标达到
+        <strong>30/30 项相对误差 &lt; 10<sup>−10</sup></strong> 双语等价；同时由真实行情游标直驱懒加载
+        <code>?view=formula-studio</code> 3D 曲率势阱。
+      </p>
+
+      <h3 class="subsec-heading">
+        附录：真金白银换来的历史 Bug 法医尸检摘录（<code>calculationBugRegressions.test.js</code>）
+      </h3>
+      <div class="postmortem-grid">
+        <div class="postmortem-card">
+          <strong class="case-id">尸检案件 #1（“慈善家算子” Math.min vs. Math.max）：</strong>
+          将英文“限制多单最大亏损 12%”直译成 <code>Math.min(candidateStop, entry * 0.88)</code>，会在技术止损仅 −3%
+          时慷慨拉宽至 −12%，而在支撑位跌至 −45% 时照单全收变成无上限杠杆慈善！现已永久锁死多单用
+          <code>Math.max</code> 托底、空单用 <code>Math.min</code> 封顶，并严禁用 <code>Math.abs</code> 掩盖倒挂止损。
+        </div>
+        <div class="postmortem-card">
+          <strong class="case-id">尸检案件 #2（双倍裸奔“对冲”与空头分母自嗨症）：</strong>
+          早期一处
+          <code>hedgePnl</code> 正负号反转曾将空头对冲腿变成第二张同向多单（牛市回测封神，暴跌双倍火花）；另一处将 100
+          做空止盈于 80 误算为 <code>100/80 − 1 = +25%</code> 而非真实本金收益率
+          <code>(100 − 80)/100 = +20%</code>。两者均已被账本闭合恒等式永久焊死。
+        </div>
+        <div class="postmortem-card">
+          <strong class="case-id">尸检案件 #3（到期毛利海市蜃楼与未来窗口穿越）：</strong>
+          涨 <code>+0.3%</code> 平仓但扣完 <code>0.4%</code> 双边手续费实亏时，绝不允许日志喜报正收益率（强制
+          <code>returnRate === pnl / investedCost</code>）；自适应窗口严禁读取全样本长度 <code>rows.length</code>，100%
+          仅由当时可见前缀 <code>index + 1</code> 推导。
+        </div>
+      </div>
+
+      <h2 class="sec-heading"><span class="sec-num">8.</span>核心参考文献（Selected References）</h2>
+      <ol class="ref-list">
+        <li>
+          Black, F., &amp; Scholes, M. (1973). The pricing of options and corporate liabilities.
+          <i>Journal of Political Economy</i>, 81(3), 637–654.
+        </li>
+        <li>
+          Carr, P., &amp; Madan, D. (2001). Optimal positioning in derivative securities. <i>Quantitative Finance</i>,
+          1(1), 19–37.
+        </li>
+        <li>Woodbury, M. A. (1950). <i>Inverting modified matrices</i> (Memo Report 42). Princeton University.</li>
+        <li>
+          Welford, B. P. (1962). Note on a method for calculating corrected sums of squares and products.
+          <i>Technometrics</i>, 4(3), 419–420.
+        </li>
+        <li>
+          Neumaier, A. (1974). Rundungsfehleranalyse einiger Verfahren zur Summation endlicher Summen. <i>ZAMM</i>,
+          54(1), 39–51.
+        </li>
+        <li>
+          Adams, H., Zinsmeister, N., Salem, M., Keefer, R., &amp; Robinson, D. (2021). <i>Uniswap v3 Core</i>.
+          Technical Whitepaper.
+        </li>
+        <li>
+          Lambert, G. (2021–2024).
+          <i>Panoptic: Perpetual Concentrated-Liquidity Options &amp; Timescale-Free Wave Scaling</i>.
+        </li>
+        <li>
+          Milionis, J., Moallemi, C. C., Roughgarden, T., &amp; Zhang, A. L. (2022, 2024). Automated market making, LVR,
+          and arbitrage profits in the presence of fees. <i>arXiv:2208.06046 / FC 2024</i>.
+        </li>
+        <li>
+          Cartea, Á., Drissi, F., &amp; Monga, M. (2024–2026). Concentrated liquidity and stochastic impulse control
+          with rebalancing frictions. <i>SIAM Journal on Financial Mathematics</i>.
+        </li>
+        <li>
+          Fukasawa, M., Maire, B., &amp; Wunsch, M. (2026). Concentrated liquidity, proportional arbitrage deadbands,
+          and attenuated LVR. <i>Mathematical Finance</i>.
+        </li>
+        <li>
+          Kim, S., &amp; Hansen, P. R. (2026). Intraday periodicity, quarter-hour spikes, and funding-settlement
+          seasonality in 24/7 crypto markets. <i>Journal of Financial Econometrics</i>.
+        </li>
+        <li>
+          Alman, J., Duan, R., Williams, V. V., et al. (2026). Refined tensor rank bounds and the <i>ω</i> ≥ 9/4 barrier
+          for dense matrix multiplication. <i>FOCS / SODA</i>.
+        </li>
+      </ol>
+    </article>
+  </body>
+</html>

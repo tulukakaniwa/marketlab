@@ -16,6 +16,7 @@ import {
   numoenSnapshot,
   optionLegsFromTemplate,
   rangeV3ImpermanentLoss,
+  resolveAnnualBars,
   uniswapV2Inventory,
   uniswapV3HedgedInventory,
   uniswapV3HedgedPosition,
@@ -33,7 +34,10 @@ export function buildResearchSnapshot({ market, input, executable, rows = [], co
   const lpValuation = resolveLpValuationSpec({ input, lpDataState })
   const rangeSpec = lpValuation.rangeSpec
   const rangeWidth = lpValuation.rangeWidth
-  const tdpy = positive(input.tradingDaysPerYear)
+  const tdpy = resolveAnnualBars({
+    barsPerYear: input.barsPerYear,
+    tradingDaysPerYear: input.tradingDaysPerYear,
+  })
   const strikePrice = positive(input.strikePrice) || entryPrice * 1.05
   const startPrice = lpValuation.startPrice
   const liquidity = lpValuation.liquidity
@@ -217,7 +221,7 @@ export function buildResearchSnapshot({ market, input, executable, rows = [], co
     costAnchor: market.costAnchor,
     targetRange: { lower: market.costLow, upper: market.costHigh },
     volatility: iv,
-    tradingDaysPerYear: positive(input.tradingDaysPerYear),
+    tradingDaysPerYear: tdpy,
   })
   const numoen = numoenSnapshot({
     R1: Number(input.numoenR1) || 8.7,

@@ -1,5 +1,6 @@
 <script setup>
 import { computed, nextTick, ref } from 'vue'
+import { priceDecimals } from '../composables/useLabCursor.js'
 import ParamPopover from './ParamPopover.vue'
 
 const props = defineProps({
@@ -16,7 +17,14 @@ const FIELDS = [
     id: 'entryPrice',
     label: '入场',
     title: 'GetDelta 入场价 P',
-    format: (v) => (Number.isFinite(v) ? new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 }).format(v) : '—'),
+    format: (v) => {
+      if (!Number.isFinite(v)) return '—'
+      const digits = priceDecimals(v)
+      return new Intl.NumberFormat('zh-CN', {
+        maximumFractionDigits: digits,
+        minimumFractionDigits: v < 1 ? Math.min(digits, 4) : 0,
+      }).format(v)
+    },
   },
   {
     id: 'iv',

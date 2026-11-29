@@ -74,6 +74,24 @@ export function summarizeTrades({ trades, realizedEquity, maxDrawdown, activePos
   }
 }
 
+export function buildStrategyDiagnostics({ strategyPath, latestSignal, activePosition, resonance, trades }) {
+  const lastPoint = Array.isArray(strategyPath) && strategyPath.length ? strategyPath.at(-1) : null
+  const lastTrade = Array.isArray(trades) && trades.length ? trades.at(-1) : null
+  const source = latestSignal ?? activePosition ?? lastTrade ?? null
+  return {
+    horizonBars: positive(source?.horizonBars) ?? positive(source?.horizonSessions) ?? null,
+    halfLifeBars: positive(source?.halfLifeBars) ?? positive(source?.halfLifeSessions) ?? null,
+    netCarryPerBar: finiteOrNull(lastPoint?.netCarryPerBar),
+    curvatureBleedPerBar: finiteOrNull(lastPoint?.curvatureBleedPerBar),
+    carryToBleedRatio: finiteOrNull(lastPoint?.carryToBleedRatio),
+    mode: lastPoint?.mode ?? null,
+    rungs: Array.isArray(source?.rungs) ? source.rungs : [],
+    slotImpliedVolQuantile: finiteOrNull(source?.slotImpliedVolQuantile),
+    slotVolumeRatio: finiteOrNull(source?.slotVolumeRatio),
+    resonance: resonance ?? source?.resonance ?? lastPoint?.resonance ?? null,
+  }
+}
+
 export function emptyStrategyResult(id, meta) {
   return {
     active: false,
@@ -89,6 +107,7 @@ export function emptyStrategyResult(id, meta) {
     trades: [],
     activePosition: null,
     latestSignal: null,
+    diagnostics: null,
     strategyPath: [],
     markers: [],
     summary: {
@@ -104,4 +123,14 @@ export function emptyStrategyResult(id, meta) {
       liveState: 'off',
     },
   }
+}
+
+function positive(value) {
+  const n = Number(value)
+  return Number.isFinite(n) && n > 0 ? n : null
+}
+
+function finiteOrNull(value) {
+  const n = Number(value)
+  return Number.isFinite(n) ? n : null
 }

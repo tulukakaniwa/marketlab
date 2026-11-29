@@ -1,6 +1,6 @@
 # Market Lab 公式语义契约
 
-这份文档是公式的人类可读契约；机器事实源是 [`formula-semantic-registry.json`](./formula-semantic-registry.json)，已知错误和修复进度见 [`ERRATA.md`](./ERRATA.md)，函数级索引见 [`formula-inventory.md`](./formula-inventory.md)。
+这份文档是公式语义的人类可读契约（阶段目录事实源为 `src/domain/formulas/registry.js`）。
 
 本契约的核心不是“多列公式”，而是确保任何输出都能回答：**算的是什么、什么时候知道、在哪些条件下成立、能推出什么、绝不能推出什么**。
 
@@ -649,11 +649,7 @@ totalPnlQuote = markValueQuote
 
 ## 15. 文档与代码维护规则
 
-1. 新公式先在机器主表中分配唯一 `formulaId` 和规范字段，再进入 `src/domain/`。
-2. 修改公式语义必须先在 `ERRATA.md` 建条目；不允许只改 UI 文案掩盖 domain 漂移。
-3. 组件不得复制业务公式；store/composable 只做 ViewModel 编排。
-4. 每个公式至少有有效域、无效域、单位、时点和禁止推论测试。
-5. 任何“修复完成”先标 `fixed`；只有定向回归、`audit:formulas` 和 build 全通过后才标 `verified`。
-6. 机器输出应携带 claim class、status axes、horizon mode 和 missing inputs；缺失字段不静默补默认。
-7. `errataCoverage` 必须覆盖勘误表的连续 E-ID，并映射到存在的 `formulaId`；机器状态必须与勘误表一致。
-8. `implementation`、`tests` 与本地 `sources` 必须存在；Markdown fragment 必须命中真实标题，禁止用陈旧锚点制造假绿。
+1. 新公式先在 `src/domain/` 完成纯函数与单元测试，按需注册到 `src/domain/formulas/registry.js`（并纳入 `formula_wiring_audit.py` / `formula_audit.py` 数值验证）。
+2. 组件不得复制业务公式；store/composable 只做 ViewModel 编排。
+3. 每个公式至少具备有效域、无效域、单位、因果时点与边界测试。
+4. 缺失输入保持 `null` 与显式缺失标记，禁止静默补零或伪造兼容别名。

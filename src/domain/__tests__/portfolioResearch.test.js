@@ -24,15 +24,7 @@ describe('portfolio research ledger', () => {
     expect(result.pnl.option).toBe(3)
     expect(result.pnl.feeIncomeQuote).toBe(2)
     expect(result.pnl.fundingCashflowQuote).toBe(-1)
-    expect(result.pnl.legacyAliases.fees).toBe('feeIncomeQuote')
-    expect(result.pnl.legacyAliasMetadata.fees).toEqual({ deprecated: true, legacyAliasOf: 'feeIncomeQuote' })
-    expect(result.legacyAliasMetadata.feePnl).toEqual({ deprecated: true, legacyAliasOf: 'feeIncomeQuote' })
     expect(result.feeInputSemantics).toBe('canonical-fee-income-quote')
-    expect(result.pnl.legacyAliases.funding).toBe('fundingCashflowQuote')
-    expect(result.pnl.legacyAliasMetadata.funding).toEqual({
-      deprecated: true,
-      legacyAliasOf: 'fundingCashflowQuote',
-    })
     expect(result.pnl.scenarioTotal).toBe(20)
     expect(result.pnl.total).toBeNull()
     expect(result.missingInputs).toEqual(['path-fee-model', 'observed-funding-settlement'])
@@ -79,24 +71,6 @@ describe('portfolio research ledger', () => {
     expect(result.pnl.missingInputs).toEqual(result.missingInputs)
     expect(result.pnl.total).toBeNull()
     expect(result.status).toBe('calibration-required')
-  })
-
-  it('旧 feePnl 只作为明确的 quote-currency 兼容输入', () => {
-    const result = buildPortfolioResearch({
-      lpPnl: 0,
-      optionPortfolio: { value: 0, entryCost: 0, pnl: 0, missingInputs: [] },
-      hedgePnl: 0,
-      feePnl: 3,
-      fundingPnl: -2,
-    })
-    expect(result.pnl.feeIncomeQuote).toBe(3)
-    expect(result.pnl.fundingCashflowQuote).toBe(-2)
-    expect(result.feeInputSemantics).toBe('deprecated-feePnl-as-quote-currency')
-    expect(result.fundingInputSemantics).toBe('deprecated-fundingPnl-as-signed-quote-cashflow')
-    expect(result.legacyAliasMetadata.fundingPnl).toEqual({
-      deprecated: true,
-      legacyAliasOf: 'fundingCashflowQuote',
-    })
   })
 
   it('即使费用模型标为已校准，缺少 fee 金额也不能输出空 missingInputs', () => {

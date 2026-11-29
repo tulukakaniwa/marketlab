@@ -2,10 +2,9 @@ import {
   blackScholes,
   capitalEfficiency,
   fullRangeV2ImpermanentLoss,
-  estimateCumulativeFundingProxy,
   getDeltaBands,
-  netCarry,
   rangeV3ImpermanentLoss,
+  resolveAnnualBars,
   resolveDeltaSlope,
   uniswapV3Inventory,
 } from '../../formulas/core.js'
@@ -14,7 +13,9 @@ import { buildCostPath } from '../../market-data/cost.js'
 import { buildFormulaModelContext, buildFormulaPointModelMetadata } from '../../market-data/modelVersion.js'
 import { buildLpDataState } from '../../market-data/lpOnchain.js'
 import { lpPoolCoverageMetrics } from '../../market-data/lpPoolMetrics.js'
+import { resolveIntervalMinutes } from '../../market-data/tdpy.js'
 import { classifyFormulaDeltaAvailability, classifyFormulaHorizonAvailability } from './formulaPathAvailability.js'
+import { resolveFormulaPathCarry } from './formulaPathCarry.js'
 import { resolveFormulaPathHorizon } from './formulaPathHorizon.js'
 import { deriveFormulaPathLpResearchRange } from './formulaPathLpResearchRange.js'
 import { resolveFormulaPathVolatility } from './formulaPathVolatility.js'
@@ -23,8 +24,12 @@ export { FORMULA_PATH_CURVES, FORMULA_PATH_FIELDS } from './formulaPathFields.js
 
 export function buildFormulaPath(rows, input = {}) {
   if (!Array.isArray(rows) || rows.length < 2) return []
-  const tdpy = positive(input.tradingDaysPerYear)
-  const costPath = buildCostPath(rows, null, tdpy)
+  const annualBars = resolveAnnualBars({
+    barsPerYear: input.barsPerYear,
+    tradingDaysPerYear: input.tradingDaysPerYear,
+  })
+  const intervalMinutes = positive(input.intervalMinutes) ?? positive(resolveIntervalMinutes(input.interval))
+  const costPath = buildCostPath(rows, null, annualBars)
   const costDistancePath = costPath.map((cost, index) =>
     cost?.anchor > 0 && rows[index]?.close > 0 ? (rows[index].close - cost.anchor) / cost.anchor : null,
   )
@@ -32,17 +37,29 @@ export function buildFormulaPath(rows, input = {}) {
   const lpValuation = resolveLpValuationSpec({ input, lpDataState })
   const lpPoolMetrics = lpPoolCoverageMetrics(lpDataState.poolCoverage)
   return rows.map((row, index) => {
-    const metadata = buildFormulaPointModelMetadata({ costPoint: costPath[index], row, tradingDaysPerYear: tdpy })
+    const metadata = buildFormulaPointModelMetadata({ costPoint: costPath[index], row, tradingDaysPerYear: annualBars })
     const { modelVersion, bandAnchor } = metadata
     const volatility = resolveFormulaPathVolatility({
       rows,
       index,
-      tradingDaysPerYear: tdpy,
+      barsPerYear: annualBars,
+      tradingDaysPerYear: annualBars,
       volWindow: metadata.modelContext.windowSpec.vol,
       scenarioIv: input.pathUsesScenarioInputs ? input.iv : null,
     })
     const iv = volatility.value
-    const horizon = resolveFormulaPathHorizon({ rows, index, costPath, costDistancePath, input, tdpy })
+    const horizon = resolveFormulaPathHorizon({
+      rows,
+      index,
+      costPath,
+      costDistancePath,
+      input,
+      barsPerYear: input.barsPerYear !== undefined && input.barsPerYear !== null ? input.barsPerYear : annualBars,
+      tdpy:
+        input.tradingDaysPerYear !== undefined && input.tradingDaysPerYear !== null
+          ? input.tradingDaysPerYear
+          : annualBars,
+    })
     const formulaHorizonSessions = horizon?.eligible ? horizon.modelHorizonSessions : null
     const horizonAvailability = classifyFormulaHorizonAvailability(horizon)
     const deltaSlope = resolveDeltaSlope(input)
@@ -52,14 +69,16 @@ export function buildFormulaPath(rows, input = {}) {
           formulaHorizonSessions,
           iv,
           deltaSlope,
-          tradingDaysPerYear: tdpy,
+          barsPerYear: annualBars,
+          tradingDaysPerYear: annualBars,
         })
       : null
     const deltaAvailability = classifyFormulaDeltaAvailability({
       deltaBands,
       horizonAvailability,
       volatilityAvailability: volatility,
-      tradingDaysPerYear: tdpy,
+      barsPerYear: annualBars,
+      tradingDaysPerYear: annualBars,
       deltaSlope,
     })
     const modelContext = buildFormulaModelContext(metadata, {
@@ -91,7 +110,7 @@ export function buildFormulaPath(rows, input = {}) {
     })
     const scenarioStrike = input.pathUsesScenarioInputs ? positive(input.strikePrice) : null
     const scenarioOptionTenorSessions = input.pathUsesScenarioInputs ? positive(input.optionTenorSessions) : null
-    const optionScenarioReady = Boolean(scenarioStrike && scenarioOptionTenorSessions && iv && tdpy)
+    const optionScenarioReady = Boolean(scenarioStrike && scenarioOptionTenorSessions && iv && annualBars)
     const optionState = fieldState({
       source: 'option-greeks',
       status: optionScenarioReady ? 'research-only' : 'missing-input',
@@ -101,7 +120,7 @@ export function buildFormulaPath(rows, input = {}) {
         scenarioStrike ? null : 'scenario-strike',
         scenarioOptionTenorSessions ? null : 'explicit-option-tenor-sessions',
         iv ? null : 'realized-volatility',
-        tdpy ? null : 'trading-days-per-year',
+        annualBars ? null : 'trading-days-per-year',
       ].filter(Boolean),
     })
     const option = optionScenarioReady
@@ -112,7 +131,8 @@ export function buildFormulaPath(rows, input = {}) {
           iv,
           riskFreeRate: Number(input.riskFreeRate) || 0,
           type: input.optionType,
-          tradingDaysPerYear: tdpy,
+          barsPerYear: annualBars,
+          tradingDaysPerYear: annualBars,
         })
       : null
     const lpResearchRange = deriveFormulaPathLpResearchRange({
@@ -120,7 +140,8 @@ export function buildFormulaPath(rows, input = {}) {
       deltaBands,
       horizon,
       iv,
-      tradingDaysPerYear: tdpy,
+      barsPerYear: annualBars,
+      tradingDaysPerYear: annualBars,
       deltaAvailability,
     })
     const lpDisplayRange = lpValuation.available
@@ -222,68 +243,11 @@ export function buildFormulaPath(rows, input = {}) {
           liquidity,
         })
       : null
-    const hasPerpTwap = positive(input.perpTwap) !== null
-    const hasSpotTwap = positive(input.spotTwap) !== null
-    const hasFundingInputs = hasPerpTwap && hasSpotTwap
-    const fundingSessionDurationHours = positive(input.fundingSessionDurationHours)
-    const fundingSessionCalendarId = nonEmptyString(input.fundingSessionCalendarId)
-    const fundingPositionSide = ['long', 'short'].includes(input.fundingPositionSide) ? input.fundingPositionSide : null
-    const recoveryNotionalBasis = nonEmptyString(input.recoveryNotionalBasis)
-    const fundingNotionalBasis = nonEmptyString(input.fundingNotionalBasis)
-    const fundingState = fieldState({
-      source: 'funding',
-      status: 'proxy-only',
-      inputMode: hasFundingInputs ? 'real' : 'fallback',
-      missingInputs: [
-        'exchange-schedule',
-        'settlement-history',
-        hasPerpTwap ? null : 'perpTwap',
-        hasSpotTwap ? null : 'spotTwap',
-        formulaHorizonSessions ? null : 'formula-derived-horizon',
-        fundingSessionDurationHours ? null : 'funding-session-duration-hours',
-      ].filter(Boolean),
-    })
-    const funding =
-      hasFundingInputs && formulaHorizonSessions && fundingSessionDurationHours
-        ? estimateCumulativeFundingProxy({
-            perpTwap: positive(input.perpTwap),
-            spotTwap: positive(input.spotTwap),
-            horizonHours: formulaHorizonSessions * fundingSessionDurationHours,
-          })
-        : null
-    const carry = funding
-      ? netCarry({
-          cycleStartPrice: horizon?.cycleStartPrice,
-          targetPrice: horizon?.targetPrice,
-          side: horizon?.side,
-          cumulativeFundingProxy: funding.cumulativeFundingProxy,
-          fundingPositionSide,
-          recoveryNotionalBasis,
-          fundingNotionalBasis,
-          fundingHorizonHours: funding.horizonHours,
-          comparisonHorizon: {
-            sessions: formulaHorizonSessions,
-            sessionDurationHours: fundingSessionDurationHours,
-            sessionCalendarId: fundingSessionCalendarId,
-            source: horizon?.targetSource ?? horizon?.mode,
-            availableAt: horizon?.availableAt,
-          },
-        })
-      : null
-    const carryState = fieldState({
-      source: 'net-carry',
-      status: carry ? 'proxy-only' : 'missing-input',
-      inputMode: carry ? 'explicit-scenario' : 'missing-input',
-      missingInputs: [
-        funding ? null : 'cumulative-funding-proxy',
-        horizon?.targetPrice ? null : 'target-price',
-        horizon?.side ? null : 'recovery-side',
-        fundingPositionSide ? null : 'funding-position-side',
-        fundingSessionCalendarId ? null : 'funding-session-calendar-id',
-        recoveryNotionalBasis ? null : 'recovery-notional-basis',
-        recoveryNotionalBasis && recoveryNotionalBasis === fundingNotionalBasis ? null : 'common-notional-basis',
-      ].filter(Boolean),
-      context: carry?.comparisonHorizon ?? null,
+    const { funding, carry, fundingState, carryState } = resolveFormulaPathCarry({
+      input,
+      horizon,
+      formulaHorizonSessions,
+      intervalMinutes,
     })
 
     const fieldStates = buildFieldStates({
@@ -319,6 +283,9 @@ export function buildFormulaPath(rows, input = {}) {
       deltaLower: finite(deltaBands?.long.low),
       deltaCost: finite(deltaBands?.long.cost),
       deltaUpper: finite(deltaBands?.long.high),
+      deltaCurvature: finite(deltaBands?.long.curvatureAtEntry),
+      deltaCurvatureBleedPerBar: finite(deltaBands?.long.curvatureBleedPerBar),
+      barsPerYear: finite(annualBars),
       optionDelta: finite(option?.optionDelta),
       optionGamma: finite(option?.optionGamma),
       optionThetaPerSession: finite(option?.optionThetaPerSession),
@@ -360,8 +327,4 @@ function positive(value) {
 
 function finite(value) {
   return Number.isFinite(value) ? value : null
-}
-
-function nonEmptyString(value) {
-  return typeof value === 'string' && value.trim().length > 0 ? value : null
 }

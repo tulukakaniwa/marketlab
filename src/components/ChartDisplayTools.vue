@@ -23,6 +23,18 @@ const centerTools = [
   { key: 'fundamental', label: '估值场景', title: '基本面估值场景标尺' },
 ]
 
+const intradayTools = [
+  { key: 'sessionVwap', label: 'UTC 00:00 VWAP', title: 'UTC 00:00 重置 Session VWAP 与 ±1σ 轨道（研究代理）' },
+  { key: 'funding8hVwap', label: '8h 资金费率锚', title: '00/08/16 UTC 8h 资金费率周期重置 VWAP（研究代理）' },
+  { key: 'volBand', label: 'GetDelta 价格带', title: '动态周期 GetDelta 上下轨（核心公式）' },
+  { key: 'makerLadder', label: '√P 限价梯队', title: '√P 等曲率三档 Maker 限价梯队 [25%,35%,40%]（仅模拟）' },
+  {
+    key: 'resonanceOverlay',
+    label: 'LP/Gamma 共振',
+    title: 'GetDelta.low 与链上厚墙 / 期权 Gamma 支撑共振区（研究代理）',
+  },
+]
+
 function toggle(key, available = true) {
   if (!props.ready || !available || !Object.hasOwn(props.overlays, key)) return
   emit('set-overlay', key, !props.overlays[key])
@@ -92,6 +104,21 @@ function toggle(key, available = true) {
       type="button"
       :class="{ active: Boolean(overlays[tool.key]) }"
       :aria-pressed="Boolean(overlays[tool.key])"
+      :disabled="!ready"
+      :title="tool.title"
+      @click="toggle(tool.key)"
+    >
+      {{ tool.label }}
+    </button>
+
+    <i class="cdt-sep" aria-hidden="true" />
+
+    <button
+      v-for="tool in intradayTools"
+      :key="tool.key"
+      type="button"
+      :class="{ active: overlays[tool.key] !== false }"
+      :aria-pressed="overlays[tool.key] !== false"
       :disabled="!ready"
       :title="tool.title"
       @click="toggle(tool.key)"

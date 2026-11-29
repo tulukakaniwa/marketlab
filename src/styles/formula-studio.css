@@ -1,0 +1,255 @@
+.formula-studio {
+  min-height: 100vh;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: 10px;
+  padding: 12px 16px 18px;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.fs-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--panel);
+}
+
+.fs-header-left,
+.fs-header-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.fs-title {
+  margin: 0;
+  font-size: 0.98rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.fs-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface-alt);
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  color: var(--ink-secondary);
+}
+
+.fs-badge.is-live {
+  border-color: color-mix(in srgb, var(--green) 45%, transparent);
+  background: var(--green-dim);
+  color: var(--green);
+}
+
+.fs-tf-group,
+.fs-mode-group {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.fs-pair-form {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.fs-pair-input {
+  width: 110px;
+  font-family: var(--mono);
+  text-transform: uppercase;
+}
+
+.fs-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(320px, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+
+.fs-canvas-card {
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--panel);
+  padding: 10px;
+  overflow: hidden;
+}
+
+.fs-canvas-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+
+.fs-canvas {
+  width: 100%;
+  height: clamp(360px, 56vh, 560px);
+  display: block;
+  border-radius: var(--r-md);
+  background: var(--surface);
+  cursor: grab;
+  touch-action: none;
+}
+
+.fs-canvas:active {
+  cursor: grabbing;
+}
+
+.fs-telemetry {
+  display: grid;
+  gap: 10px;
+}
+
+.fs-card {
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--panel);
+  padding: 10px 12px;
+  display: grid;
+  gap: 8px;
+}
+
+.fs-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fs-card-head h2,
+.fs-card-head h3 {
+  margin: 0;
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.fs-kv-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.fs-kv {
+  padding: 6px 8px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line);
+  background: var(--surface-alt);
+  display: grid;
+  gap: 2px;
+}
+
+.fs-kv span {
+  font-size: 0.68rem;
+  color: var(--muted);
+}
+
+.fs-kv strong {
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.fs-sliders {
+  display: grid;
+  gap: 7px;
+}
+
+.fs-slider-row {
+  display: grid;
+  grid-template-columns: 118px 1fr 56px;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.74rem;
+}
+
+.fs-slider-row code {
+  text-align: right;
+  font-family: var(--mono);
+  font-size: 0.72rem;
+}
+
+.fs-reset-btn {
+  border-color: color-mix(in srgb, var(--amber) 45%, transparent);
+  color: var(--amber);
+}
+
+.fs-playback {
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--panel);
+  padding: 10px 12px;
+  display: grid;
+  gap: 10px;
+}
+
+.fs-transport {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.fs-scrubber {
+  flex: 1 1 220px;
+  min-width: 160px;
+}
+
+.fs-stories {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.fs-story {
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface-alt);
+  padding: 8px 10px;
+  display: grid;
+  gap: 5px;
+  font-size: 0.74rem;
+}
+
+.fs-story h3 {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.fs-story-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--ink-secondary);
+}
+
+.fs-story-line strong {
+  font-family: var(--mono);
+  color: var(--ink);
+}
+
+@media (max-width: 1024px) {
+  .fs-workspace {
+    grid-template-columns: 1fr;
+  }
+  .fs-stories {
+    grid-template-columns: 1fr;
+  }
+}

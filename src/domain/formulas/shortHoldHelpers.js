@@ -1,5 +1,4 @@
 import { buildExpectation, buildHoldingPlan, buildMilestones, phaseLabel, unique } from './dynamicHoldingSupport.js'
-import { defineLegacyAliasContract } from './legacyAliases.js'
 
 export function buildDynamicState({ phase, state, structural, profiles }) {
   const milestones = structural ? buildMilestones(structural) : []
@@ -208,8 +207,7 @@ export function resolveMinimumGrossReturn({ minimumGrossReturn, legacyMinimumGro
     if (!Number.isFinite(legacyMinimumGrossReturn) || legacyMinimumGrossReturn < 0) return null
     return {
       value: legacyMinimumGrossReturn,
-      source: 'deprecated:minGrossReturn',
-      legacyContract: defineLegacyAliasContract({ minGrossReturn: 'minimumGrossReturn' }),
+      source: 'minimumGrossReturn',
     }
   }
   return { value: 0, source: 'query-default' }

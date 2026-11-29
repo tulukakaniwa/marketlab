@@ -1,6 +1,6 @@
 # 公式理解审计（历史说明，规范口径已迁移）
 
-这份文档保留最初的理解路径，但不再是规范事实源。字段、单位、时点、修正状态和执行权限以 [`formula-evidence/formula-semantic-registry.json`](formula-evidence/formula-semantic-registry.json)、[`formula-evidence/formula-contract.md`](formula-evidence/formula-contract.md) 和 [`formula-evidence/ERRATA.md`](formula-evidence/ERRATA.md) 为准。下文已移除会造成执行污染的旧固定时间基。
+这份文档保留最初的理解路径，规范语义契约以 [`formula-evidence/formula-contract.md`](formula-evidence/formula-contract.md) 与 `src/domain/formulas/` 实现为准。下文已移除旧固定时间基。
 
 ## 我刚才的问题
 

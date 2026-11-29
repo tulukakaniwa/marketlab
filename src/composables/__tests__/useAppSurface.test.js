@@ -8,10 +8,16 @@ afterEach(() => {
 })
 
 describe('useAppSurface unified entry router', () => {
-  it('resolves workbench, eth-replay, and recommended-pool surfaces from URL contracts', () => {
+  it('resolves workbench, eth-replay, recommended-pool, and formula-studio surfaces from URL contracts', () => {
     expect(resolveSurfaceFromLocation({ pathname: '/', search: '', hash: '' })).toBe(APP_SURFACES.WORKBENCH)
     expect(resolveSurfaceFromLocation({ pathname: '/', search: '?view=eth-replay', hash: '' })).toBe(
       APP_SURFACES.ETH_REPLAY,
+    )
+    expect(resolveSurfaceFromLocation({ pathname: '/', search: '?view=formula-studio', hash: '' })).toBe(
+      APP_SURFACES.FORMULA_STUDIO,
+    )
+    expect(resolveSurfaceFromLocation({ pathname: '/', search: '?view=unknown', hash: '' })).toBe(
+      APP_SURFACES.WORKBENCH,
     )
     expect(resolveSurfaceFromLocation({ pathname: '/recommended-pool/', search: '', hash: '' })).toBe(
       APP_SURFACES.RECOMMENDED_POOL,

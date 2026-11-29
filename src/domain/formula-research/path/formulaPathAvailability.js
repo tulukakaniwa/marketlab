@@ -1,3 +1,5 @@
+import { resolveAnnualBars } from '../../formulas/core.js'
+
 export function classifyFormulaHorizonAvailability(horizon) {
   if (horizon?.eligible) return available('research-only')
   const reason = horizon?.reason ?? 'formula-derived-horizon'
@@ -14,15 +16,17 @@ export function classifyFormulaDeltaAvailability({
   deltaBands,
   horizonAvailability,
   volatilityAvailability,
+  barsPerYear,
   tradingDaysPerYear,
   deltaSlope,
 }) {
   if (deltaBands) return available('implemented')
 
+  const annualBars = resolveAnnualBars({ barsPerYear, tradingDaysPerYear })
   const missingInputs = unique([
     ...(horizonAvailability?.status === 'missing-input' ? horizonAvailability.missingInputs : []),
     ...(volatilityAvailability?.status === 'missing-input' ? volatilityAvailability.missingInputs : []),
-    positive(tradingDaysPerYear) ? null : 'trading-days-per-year',
+    annualBars ? null : 'trading-days-per-year',
     Number.isFinite(deltaSlope) ? null : 'delta-slope',
   ])
   const blockedReasons = unique([
@@ -54,11 +58,6 @@ function available(status) {
 
 function unavailable(status, missingInputs, blockedReasons) {
   return { status, missingInputs: unique(missingInputs), blockedReasons: unique(blockedReasons) }
-}
-
-function positive(value) {
-  const next = Number(value)
-  return Number.isFinite(next) && next > 0 ? next : null
 }
 
 function unique(values) {

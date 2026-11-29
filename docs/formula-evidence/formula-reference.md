@@ -374,8 +374,7 @@ combined = lpPnl + hedgePnl + feeIncomeQuote
 ```
 
 `feeIncomeQuote` is a quote-currency amount. `feeTierFraction` is a rate and
-must never be passed through the same field. The current migration is tracked
-by E-003 in `ERRATA.md`.
+must never be passed through the same field.
 
 Status: protocol math; research-only until real LP position exists  
 Chart: LP 子图 and LP range on main chart.

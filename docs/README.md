@@ -23,19 +23,17 @@ This directory is the maintainer documentation for Market Lab. Keep it practical
 
 ## Where Things Belong
 
-| Topic | Location |
-| --- | --- |
-| Runtime architecture and code ownership | `docs/development/` |
-| Formula sources, audits, and research status | `docs/formula-evidence/` |
-| Historical planning handoffs | `docs/superpowers/` and focused handoff files |
-| Public project positioning | root `README.md` |
-| Long market essays or research logs | outside the app workspace |
+| Topic                                        | Location                  |
+| -------------------------------------------- | ------------------------- |
+| Runtime architecture and code ownership      | `docs/development/`       |
+| Formula sources, audits, and research status | `docs/formula-evidence/`  |
+| Public project positioning                   | root `README.md`          |
+| Long market essays or research logs          | outside the app workspace |
 
 ## Handoff Notes
 
 - [Optimization handoff](./optimization-handoff-cc.md)
 - [Formula understanding audit](./formula-understanding-audit.md)
-- [Superpowers plans and specs](./superpowers/)
 
 ## Documentation Rules
 

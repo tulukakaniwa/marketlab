@@ -1,13 +1,20 @@
 import { defineStore } from 'pinia'
-import { computed, ref, watch } from 'vue'
-import { buildMarketStatePath } from '../domain/market-data/cost.js'
+import { computed, watch } from 'vue'
 import lpOnchainSnapshots from '../data/lp-onchain-snapshots.json'
 import { resolveLpOnchainSnapshot } from '../domain/market-data/lpOnchain.js'
+import { analyzeIntradayMicrostructure } from '../domain/market-data/intradayMicrostructure.js'
 import { marketSamples } from '../domain/market-data/ohlcv.js'
-import { inferTdpy } from '../domain/market-data/tdpy.js'
+import { inferTdpy, normalizeInterval, resolveBarsPerYear } from '../domain/market-data/tdpy.js'
 import { buildResearchSnapshot } from '../domain/formula-research/researchSnapshot.js'
 import { buildDecisionGraph } from '../domain/strategy-planning/orderPlan.js'
+import { buildWorkbenchSummary } from '../domain/workbench/workbenchSummary.js'
+import { buildDynamicHoldingGate } from '../domain/strategy-planning/dynamicHoldingGate.js'
+import { evaluateOrderLadderDiagnostics } from '../domain/strategy-planning/orderLadderDiagnostics.js'
+import { resolveScopedChartStrategyId } from '../domain/strategy-planning/chartStrategyCatalog.js'
+import { evaluateChartStrategy } from '../domain/strategy-planning/chartStrategyEngine.js'
 import { useDataLoader } from '../composables/useDataLoader.js'
+import { useCryptoMarketFeed } from '../composables/useCryptoMarketFeed.js'
+import { useHoverPreview } from '../composables/useHoverPreview.js'
 import { useMarketState } from '../composables/useMarketState.js'
 import { useCausalModel } from '../composables/useCausalModel.js'
 import { usePriceReferenceMap } from '../composables/usePriceReferenceMap.js'
@@ -15,11 +22,8 @@ import { useMarketCenters } from '../composables/useMarketCenters.js'
 import { useReplay } from '../composables/useReplay.js'
 import { usePlanning, buildExecutionBrief } from '../composables/usePlanning.js'
 import { useChartOverlays } from '../composables/useChartOverlays.js'
-import { persistedReactive } from '../composables/usePersisted.js'
-import { buildWorkbenchSummary } from '../domain/workbench/workbenchSummary.js'
-import { buildDynamicHoldingGate } from '../domain/strategy-planning/dynamicHoldingGate.js'
-import { evaluateOrderLadderDiagnostics } from '../domain/strategy-planning/orderLadderDiagnostics.js'
-import { evaluateChartStrategy } from '../domain/strategy-planning/chartStrategyEngine.js'
+import { useLabCursor } from '../composables/useLabCursor.js'
+import { resolveCryptoPerpSnapshot, useIntradayLabState } from '../composables/useIntradayLabState.js'
 
 const LP_SCENARIO_FIELDS = new Set([
   'lpScenarioEnabled',
@@ -29,31 +33,19 @@ const LP_SCENARIO_FIELDS = new Set([
   'lpScenarioLiquidity',
 ])
 
-/**
- * Lab 工作台 facade store
- *
- * 依赖图（线性，无循环）：
- *   planning.input
- *     → data (rows/cursor)
- *     → baseInput → marketState
- *     → optional replayResearch
- *     → effectiveInput → planningGraph + researchGraph → executionBrief
- *
- * 对外 API 面向三栏工作台；回放只保留空查询模型，不参与默认计划。
- */
 export const useLabStore = defineStore('lab', () => {
-  // 1. 输入与 UI 状态
   const planning = usePlanning()
   const { input } = planning
 
-  // 2. 数据加载
-  const data = useDataLoader(input)
+  let cryptoFeed = null
+  const data = useDataLoader(
+    input,
+    () => {},
+    (appliedSource) => cryptoFeed?.syncStaticSource(appliedSource),
+  )
   const { rows, cursor } = data
-  const observationDates = persistedReactive('lab.observationDates.v1', {})
   const sourceKey = computed(() => data.source.value?.id ?? data.source.value?.symbol ?? data.source.value?.label ?? '')
-  const observationDate = computed(() => (sourceKey.value ? (observationDates[sourceKey.value] ?? '') : ''))
 
-  // 3. tdpy：按品种自动 + 用户覆盖
   const inferredTdpyMeta = computed(() => inferTdpy(data.source.value))
   const tdpyOverrideKey = computed(
     () => data.source.value?.symbol ?? data.source.value?.id ?? data.source.value?.label ?? '',
@@ -72,23 +64,69 @@ export const useLabStore = defineStore('lab', () => {
     return inferredTdpyMeta.value
   })
   const effectiveTdpy = computed(() => tdpyMeta.value.value)
+  const activeInterval = computed(() => {
+    const explicit = data.source.value?.interval ?? data.source.value?.timeframe
+    const raw = explicit ?? (tdpyMeta.value.basis === 'crypto' ? (cryptoFeed?.interval.value ?? '1d') : '1d')
+    return normalizeInterval(raw) ?? '1d'
+  })
+  const isIntraday = computed(() => activeInterval.value !== '1d')
+  const barsPerYearMeta = computed(() =>
+    resolveBarsPerYear({
+      sample: data.source.value,
+      interval: activeInterval.value,
+      tradingDaysPerYear: effectiveTdpy.value,
+    }),
+  )
+  const effectiveBarsPerYear = computed(() => barsPerYearMeta.value.barsPerYear)
 
-  // 4. baseInput：合并 tdpy；默认 profile 只来自用户手动选择。
   const baseInput = computed(() => ({
     ...input,
-    tradingDaysPerYear: effectiveTdpy.value,
+    perpTwap: cryptoPerpFields.value.perpTwap ?? 0,
+    spotTwap: cryptoPerpFields.value.spotTwap ?? 0,
+    fundingRate: cryptoPerpFields.value.fundingRate,
+    perpMarkPrice: cryptoPerpFields.value.perpMarkPrice,
+    indexPrice: cryptoPerpFields.value.indexPrice,
+    basisBps: cryptoPerpFields.value.basisBps,
+    tradingDaysPerYear: effectiveBarsPerYear.value,
+    barsPerYear: effectiveBarsPerYear.value,
+    interval: activeInterval.value,
     strategyProfile: input.strategyProfile,
   }))
 
-  // 5. 市场态只吃事实输入；不被回放或研究层反向污染。
   const marketState = useMarketState(rows, cursor, baseInput)
   const activeMarketStates = computed(() => marketState.marketStateActive.value)
-  const causalModel = useCausalModel(marketState.activeRows, effectiveTdpy, sourceKey)
+
+  const labCursor = useLabCursor({
+    rows,
+    cursor,
+    sourceKey,
+    input,
+    activeRows: marketState.activeRows,
+    effectiveBarsPerYear,
+  })
+
+  cryptoFeed = useCryptoMarketFeed({
+    data,
+    getWasAtTail: () => rows.value.length > 0 && cursor.value >= rows.value.length - 1,
+    onTailPollApplied: (latestDate, nextSource) => {
+      const key = nextSource?.id ?? nextSource?.symbol ?? nextSource?.label ?? ''
+      if (key && latestDate) labCursor.observationDates[key] = latestDate
+    },
+  })
+
+  const cryptoPerpFields = computed(() =>
+    resolveCryptoPerpSnapshot({
+      source: data.source.value,
+      tdpyMeta: tdpyMeta.value,
+      feed: cryptoFeed.state.value,
+      input,
+    }),
+  )
+
+  const causalModel = useCausalModel(marketState.activeRows, effectiveBarsPerYear, sourceKey)
   const causalPath = computed(() => causalModel.snapshot.value?.chartPath ?? [])
   const marketCenters = useMarketCenters(marketState.activeRows, sourceKey)
   const centerPath = computed(() => marketCenters.snapshot.value?.chartPath ?? [])
-
-  // 6. ReplayAccount 是显式开启的旁路查询；只有 replayAutoProfile 打开才参与 profile 选择。
   const replayLayer = useReplay(marketState.activeRows, input, baseInput, activeMarketStates, planning.featureFlags)
 
   const dynamicHoldingGate = computed(() => {
@@ -97,7 +135,7 @@ export const useLabStore = defineStore('lab', () => {
       market: marketState.market.value,
       rows: marketState.activeRows.value,
       formulaPoint,
-      tradingDaysPerYear: effectiveTdpy.value,
+      tradingDaysPerYear: effectiveBarsPerYear.value,
     })
   })
 
@@ -118,8 +156,6 @@ export const useLabStore = defineStore('lab', () => {
     }
   })
 
-  // 7. 默认条件图 + 研究层快照并列组合。
-  //    StrategyPlanning 不直接依赖研究层，facade 只为 UI 组装查询模型。
   const planningGraph = computed(() =>
     buildDecisionGraph({
       market: marketState.market.value,
@@ -165,15 +201,49 @@ export const useLabStore = defineStore('lab', () => {
   }))
 
   const executionBrief = computed(() => buildExecutionBrief(graph.value))
+  const intradayMicrostructure = computed(() => {
+    if (!marketState.activeRows.value.length) return []
+    return analyzeIntradayMicrostructure(marketState.activeRows.value, {
+      interval: activeInterval.value,
+      barsPerYear: effectiveBarsPerYear.value,
+      sample: data.source.value,
+      marketStates: activeMarketStates.value,
+    }).path
+  })
+
+  watch(
+    [() => data.source.value, activeInterval, () => data.loading.value],
+    ([src, , isLoading]) => {
+      if (!src || isLoading) return
+      const scoped = resolveScopedChartStrategyId(planning.chartStrategyId.value, { isIntraday: isIntraday.value })
+      if (scoped !== planning.chartStrategyId.value) planning.setChartStrategy(scoped)
+    },
+    { flush: 'sync', immediate: true },
+  )
+
+  const effectiveChartStrategyId = computed(() =>
+    data.source.value
+      ? resolveScopedChartStrategyId(planning.chartStrategyId.value, { isIntraday: isIntraday.value })
+      : planning.chartStrategyId.value,
+  )
+
   const chartStrategy = computed(() =>
     evaluateChartStrategy({
-      strategyId: planning.chartStrategyId.value,
+      strategyId: effectiveChartStrategyId.value,
       rows: marketState.activeRows.value,
       costPath: marketState.costPath.value.slice(0, marketState.activeRows.value.length),
       formulaPath: marketState.formulaPath.value,
       marketStates: activeMarketStates.value,
-      tradingDaysPerYear: effectiveTdpy.value,
+      tradingDaysPerYear: effectiveBarsPerYear.value,
+      barsPerYear: effectiveBarsPerYear.value,
+      interval: activeInterval.value,
+      microstructure: intradayMicrostructure.value,
       feeRate: Number.isFinite(input.replayFeeRate) && input.replayFeeRate >= 0 ? input.replayFeeRate : 0.001,
+      perpTwap: effectiveInput.value.perpTwap > 0 ? effectiveInput.value.perpTwap : null,
+      spotTwap: effectiveInput.value.spotTwap > 0 ? effectiveInput.value.spotTwap : null,
+      fundingRate: effectiveInput.value.fundingRate,
+      lpOnchain: effectiveInput.value.lpOnchainSnapshot,
+      source: data.source.value,
     }),
   )
   const workbenchSummary = computed(() =>
@@ -185,61 +255,6 @@ export const useLabStore = defineStore('lab', () => {
   )
 
   const sourceLabel = computed(() => data.source.value?.label ?? '未载入')
-
-  // 加载新 rows 时按观察日期定位，不把观察日期之后的数据送入默认计划或回放。
-  watch(rows, (next) => {
-    if (!next.length) return
-    const savedDate = observationDate.value
-    const index = savedDate ? findDateIndex(next, savedDate) : next.length - 1
-    setCursorIndex(index)
-  })
-
-  function syncInputFromCursor() {
-    const currentRows = rows.value.slice(0, cursor.value + 1)
-    if (!currentRows.length) return
-    const tdpy = effectiveTdpy.value
-    const market = buildMarketStatePath(currentRows, tdpy).at(-1)
-    if (!market) return
-    input.entryPrice = round(market.markPrice, 2)
-    input.iv = round(market.annualVol, 4)
-    input.ivSource = 'historical-realized-scenario'
-    input.strikePrice = round(market.markPrice * 1.05, 2)
-    if (samePrice(input.perpTwap, market.markPrice) && samePrice(input.spotTwap, market.costAnchor)) {
-      input.perpTwap = 0
-      input.spotTwap = 0
-    }
-  }
-
-  function setCursorIndex(index) {
-    const currentRows = rows.value
-    if (!currentRows.length) return
-    const next = clampIndex(index, currentRows.length)
-    cursor.value = next
-    if (sourceKey.value) observationDates[sourceKey.value] = currentRows[next]?.date ?? ''
-    syncInputFromCursor()
-  }
-
-  function setObservationDate(date) {
-    if (!date) return useLatestObservation()
-    if (sourceKey.value) observationDates[sourceKey.value] = date
-    if (rows.value.length) setCursorIndex(findDateIndex(rows.value, date))
-  }
-
-  function useLatestObservation() {
-    if (!rows.value.length) return
-    setCursorIndex(rows.value.length - 1)
-  }
-
-  function useCursorCloseAsEntry() {
-    const close = marketState.activeRows.value.at(-1)?.close
-    if (Number.isFinite(close) && close > 0) input.entryPrice = round(close, 2)
-  }
-
-  function selectSample(sample) {
-    return data.loadSample(sample)
-  }
-
-  // chartOverlays 在 store 顶层初始化一次（同一份在所有组件间共享）
   const chartOverlays = useChartOverlays()
   const priceReference = usePriceReferenceMap(
     marketState.activeRows,
@@ -247,92 +262,99 @@ export const useLabStore = defineStore('lab', () => {
     computed(() => chartOverlays.priceReferenceMap !== false),
   )
 
+  const intradayLab = useIntradayLabState({
+    data,
+    activeInterval,
+    barsPerYearMeta,
+    effectiveBarsPerYear,
+    cryptoPerpFields,
+    activeRows: marketState.activeRows,
+    intradayMicrostructure,
+    market: marketState.market,
+    formulaPath: marketState.formulaPath,
+    effectiveInput,
+    chartStrategy,
+    orderLadderDiagnostics,
+    chartOverlays,
+  })
+
+  function selectSample(sample) {
+    return data.loadSample(sample)
+  }
+
+  function retryLast() {
+    const sample = data.error.value?.sample
+    if (sample?.id?.startsWith('crypto-') && sample?.symbol) {
+      return cryptoFeed.loadCryptoMarket({ symbol: sample.symbol, interval: sample.interval })
+    }
+    return data.retryLast()
+  }
+
   function setChartOverlay(key, value) {
     if (!Object.hasOwn(chartOverlays, key)) return
     chartOverlays[key] = Boolean(value)
   }
 
-  // Explicit command boundary for research-only LP assumptions.  A child
-  // component may not mutate the persisted planning input directly.
   function setLpScenarioField(field, value) {
     if (!LP_SCENARIO_FIELDS.has(field)) return
     input[field] = field === 'lpScenarioEnabled' ? Boolean(value) : value
   }
 
-  // ── Hover 视图状态（独立于 cursor，仅用于指标面板预览）──
-  // cursor 是观察日期（计划锚点），hoverIndex 仅是鼠标当前所在的 bar，hover 不能改写计划。
-  const hoverIndex = ref(null)
-  function setHoverIndex(index) {
-    if (index === null || index === undefined) {
-      hoverIndex.value = null
-      return
-    }
-    const n = Number(index)
-    const len = rows.value.length
-    if (!Number.isFinite(n) || len === 0) {
-      hoverIndex.value = null
-      return
-    }
-    hoverIndex.value = Math.max(0, Math.min(len - 1, Math.round(n)))
+  function setActiveLeftTab(tab) {
+    if (typeof tab === 'string' && tab) planning.activeLeftTab.value = tab
   }
-  // 切换品种 → 清空 hoverIndex，避免脏索引
-  watch(rows, () => {
-    hoverIndex.value = null
-  })
 
-  const isHovering = computed(() => hoverIndex.value !== null)
-  const hoverRow = computed(() => {
-    const idx = hoverIndex.value
-    if (idx === null) return null
-    return marketState.activeRows.value[idx] ?? null
-  })
-  const hoverPrevRow = computed(() => {
-    const idx = hoverIndex.value
-    if (idx === null || idx <= 0) return null
-    return marketState.activeRows.value[idx - 1] ?? null
-  })
-  const hoverDate = computed(() => hoverRow.value?.date ?? observationDate.value ?? '')
-  const hoverMarket = computed(() => {
-    const idx = hoverIndex.value
-    if (idx === null) return marketState.market.value
-    return marketState.marketStateActive.value[idx] ?? marketState.market.value
-  })
-  const hoverFormulaRow = computed(() => {
-    const idx = hoverIndex.value
-    if (idx === null) return marketState.formulaPath.value.at(-1) ?? null
-    const date = hoverRow.value?.date
-    if (!date) return null
-    const path = marketState.formulaPath.value
-    for (let pathIndex = path.length - 1; pathIndex >= 0; pathIndex -= 1) {
-      if (path[pathIndex]?.date === date) return path[pathIndex]
+  function setChartStrategy(id) {
+    if (data.source.value && !data.loading.value) {
+      planning.setChartStrategy(resolveScopedChartStrategyId(id, { isIntraday: isIntraday.value }))
+      return
     }
-    return null
+    planning.setChartStrategy(id)
+  }
+
+  const hover = useHoverPreview({
+    rows,
+    activeRows: marketState.activeRows,
+    market: marketState.market,
+    marketStateActive: marketState.marketStateActive,
+    formulaPath: marketState.formulaPath,
+    observationDate: labCursor.observationDate,
   })
 
   return {
     sourceKey,
-    // 数据层
     rows: data.rows,
     source: data.source,
     loading: data.loading,
     loadingSampleId: data.loadingSampleId,
     error: data.error,
     cursor: data.cursor,
-    observationDate,
-    observationDates,
-    setCursorIndex,
-    setObservationDate,
-    useLatestObservation,
+    ...labCursor,
     loadBtcHistory: data.loadBtcHistory,
     loadSample: data.loadSample,
     selectSample,
-    retryLast: data.retryLast,
+    retryLast,
     dismissError: data.dismissError,
     importText: data.importText,
     sourceLabel,
     marketSamples,
 
-    // tdpy 层（PR-1）
+    activeInterval,
+    barsPerYearMeta,
+    effectiveBarsPerYear,
+    cryptoFeedState: cryptoFeed.state,
+    cryptoPresets: cryptoFeed.presets,
+    cryptoAutoPoll: cryptoFeed.autoPoll,
+    cryptoPollMs: cryptoFeed.pollMs,
+    loadCryptoMarket: cryptoFeed.loadCryptoMarket,
+    setIntradayInterval: cryptoFeed.setIntradayInterval,
+    loadCustomCryptoPair: cryptoFeed.loadCustomCryptoPair,
+    refreshCryptoFeed: cryptoFeed.refreshCryptoFeed,
+    setCryptoAutoPoll: cryptoFeed.setAutoPoll,
+
+    intradayMicrostructure,
+    ...intradayLab,
+
     tdpyMeta,
     effectiveTdpy,
     tdpyOverrideKey,
@@ -343,9 +365,9 @@ export const useLabStore = defineStore('lab', () => {
     patchInput: planning.patchInput,
     setFeatureFlag: planning.setFeatureFlag,
     setLpScenarioField,
+    setActiveLeftTab,
     tdpyOverride: planning.tdpyOverride,
 
-    // 市场态层
     activeRows: marketState.activeRows,
     market: marketState.market,
     costPath: marketState.costPath,
@@ -358,7 +380,6 @@ export const useLabStore = defineStore('lab', () => {
     setCenterInput: marketCenters.setInput,
     dynamicHoldingGate,
 
-    // 决策层
     input: planning.input,
     featureFlags: planning.featureFlags,
     baseInput,
@@ -373,14 +394,13 @@ export const useLabStore = defineStore('lab', () => {
     activeCapabilityStages: planning.activeCapabilityStages,
     formulaCapabilities: planning.formulaCapabilities,
     strategyProfileList: planning.strategyProfileList,
-    chartStrategyId: planning.chartStrategyId,
+    chartStrategyId: effectiveChartStrategyId,
     chartStrategyCatalog: planning.chartStrategyCatalog,
-    setChartStrategy: planning.setChartStrategy,
+    setChartStrategy,
     chartStrategy,
     selectCapability: planning.selectCapability,
     selectFormula: planning.selectFormula,
 
-    // 三栏面板态 + 主图叠加（v3.1）+ 面板宽度（v3.2）
     leftPanelOpen: planning.leftPanelOpen,
     rightPanelOpen: planning.rightPanelOpen,
     activeLeftTab: planning.activeLeftTab,
@@ -395,43 +415,9 @@ export const useLabStore = defineStore('lab', () => {
     chartOverlays,
     setChartOverlay,
 
-    // 回放层：显式开关默认关闭；关闭时返回空模型。
     profileReplays: replayLayer.profileReplays,
     recommendedProfile: replayLayer.recommendedProfile,
     replay: replayLayer.replay,
-
-    // 杂项
-    useCursorCloseAsEntry,
-
-    // Hover 视图状态（仅指标面板使用，不影响 cursor / 计划锚点）
-    hoverIndex,
-    setHoverIndex,
-    isHovering,
-    hoverRow,
-    hoverPrevRow,
-    hoverDate,
-    hoverMarket,
-    hoverFormulaRow,
+    ...hover,
   }
 })
-
-function round(value, digits) {
-  return Number.isFinite(value) ? Number(value.toFixed(digits)) : 0
-}
-
-function samePrice(left, right) {
-  return Number.isFinite(left) && Number.isFinite(right) && Math.abs(left - round(right, 2)) < 0.005
-}
-
-function clampIndex(index, length) {
-  const n = Number(index)
-  if (!Number.isFinite(n)) return Math.max(0, length - 1)
-  return Math.max(0, Math.min(length - 1, Math.round(n)))
-}
-
-function findDateIndex(rows, date) {
-  const exact = rows.findIndex((row) => row.date === date)
-  if (exact >= 0) return exact
-  const next = rows.findIndex((row) => row.date > date)
-  return next <= 0 ? 0 : next - 1
-}

@@ -16,6 +16,12 @@ const props = defineProps({
 const emit = defineEmits(['close', 'select-preset', 'set-slots', 'toggle-ladder', 'jump-symbol'])
 
 const activePreset = computed(() => props.presets.find((p) => p.id === props.presetId) ?? props.presets[0])
+const isIntradayPreset = computed(() => Boolean(activePreset.value?.interval && activePreset.value.interval !== '1d'))
+const presetScaleBadge = computed(() =>
+  activePreset.value?.interval
+    ? `${activePreset.value.interval} · ${activePreset.value.barsPerYear} bars/yr`
+    : '日线截面',
+)
 
 const chartSvg = computed(() => {
   const curve = props.result?.equityCurve ?? []
@@ -67,6 +73,13 @@ function num(v, digits = 2) {
   if (v === Infinity) return '∞'
   return Number.isFinite(v) ? v.toFixed(digits) : '—'
 }
+function formatDateLabel(date) {
+  const raw = String(date ?? '')
+  if (!raw) return '—'
+  const iso = raw.match(/^\d{4}-(\d{2}-\d{2})T(\d{2}:\d{2})/)
+  if (iso) return `${iso[1]} ${iso[2]}`
+  return raw.slice(2)
+}
 </script>
 
 <template>
@@ -82,7 +95,7 @@ function num(v, digits = 2) {
       <header class="pr-header">
         <div class="pr-title-group">
           <strong>跨市场多标的资金轮动引擎</strong>
-          <span class="pr-badge">无前视前缀因果 · 闲置现金复用 · 仅研究模拟</span>
+          <span class="pr-badge">{{ presetScaleBadge }} · 无前视前缀因果 · 闲置现金复用 · 仅研究模拟</span>
         </div>
         <button type="button" class="pr-close-btn" aria-label="关闭" @click="emit('close')">
           <X :size="16" />
@@ -148,7 +161,7 @@ function num(v, digits = 2) {
           <div class="pr-kpi">
             <span>年化复利 CAGR</span>
             <strong :class="result.summary.cagr >= 0 ? 'green' : 'red'">{{ signedPct(result.summary.cagr) }}</strong>
-            <small>{{ result.startDate }} ~ {{ result.endDate }}</small>
+            <small>{{ formatDateLabel(result.startDate) }} ~ {{ formatDateLabel(result.endDate) }}</small>
           </div>
           <div class="pr-kpi">
             <span>夏普比率 Sharpe</span>
@@ -176,7 +189,7 @@ function num(v, digits = 2) {
           <div class="pr-chart-legend">
             <span><i class="dot-eq" /> 轮动组合净值</span>
             <span><i class="dot-bench" /> 等权买入持有</span>
-            <span><i class="dot-util" /> 下方色带：每日仓位利用率</span>
+            <span><i class="dot-util" /> 下方色带：{{ isIntradayPreset ? '单期仓位利用率' : '每日仓位利用率' }}</span>
           </div>
           <svg :viewBox="`0 0 ${chartSvg.W} ${chartSvg.H}`" class="pr-svg" preserveAspectRatio="none">
             <line :x1="8" :x2="chartSvg.W - 8" :y1="chartSvg.baseY" :y2="chartSvg.baseY" class="pr-zero-line" />
@@ -236,9 +249,11 @@ function num(v, digits = 2) {
                   <tr v-for="(tr, idx) in result.recentTrades" :key="idx">
                     <td>
                       <code>{{ tr.symbol }}</code>
-                      <small class="pr-muted">{{ tr.legLabel }}</small>
+                      <small class="pr-muted"
+                        >{{ tr.legLabel }}<template v-if="tr.heldSessions"> · {{ tr.heldSessions }}bar</template></small
+                      >
                     </td>
-                    <td class="pr-mono">{{ tr.entryDate.slice(2) }}→{{ tr.exitDate.slice(2) }}</td>
+                    <td class="pr-mono">{{ formatDateLabel(tr.entryDate) }}→{{ formatDateLabel(tr.exitDate) }}</td>
                     <td :class="tr.rawNetReturn >= 0 ? 'green' : 'red'">{{ signedPct(tr.rawNetReturn) }}</td>
                     <td>{{ tr.reason }}</td>
                   </tr>

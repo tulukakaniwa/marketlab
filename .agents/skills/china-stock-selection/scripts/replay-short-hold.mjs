@@ -13,21 +13,43 @@ import {
   meanReversionHalfLife,
 } from '../../../../src/domain/formulas/core.js'
 import {
-  CLAIM_CLASS_CONTRACT,
+  EXCLUDED_SYMBOLS,
+  SHEBAO_WHITELIST,
+  SUPPORTED_FORMATS,
   SYNTHETIC_CK_GEOMETRY_DISCLOSURE,
+  booleanArg,
   buildSyntheticCkGeometryState,
-  canonicalizeFormulaSessionFields,
+  countReasons,
+  dataStateRecord,
+  defaultNameMapPath,
   deriveAdaptiveWindowSpec,
   empiricalDeviationStats,
+  enumArg,
+  fail,
+  finiteArg,
+  freshnessRecord,
+  freshnessText,
   isPositiveMonotonicMeanReversion,
   loadNameMap,
+  nullableRound,
+  onOff,
+  optionalPositiveIntArg,
+  parseArgs,
+  parseCsv,
+  parseMarkets,
   passesAshareShebaoFilter,
+  positiveIntArg,
+  readJson,
+  reasonSummary,
   resolveInstrumentName,
+  resolveRootPath,
+  round,
+  skipRecord,
+  summarizeFreshness,
+  uniqueStrings,
 } from './selection-helpers.mjs'
 
 const SCHEMA_VERSION = 'china-stock-selection.replay.v4'
-const SUPPORTED_MARKETS = new Set(['A股', '港股'])
-const SUPPORTED_FORMATS = new Set(['markdown', 'json'])
 const SUPPORTED_MODES = new Set(['replay', 'latest'])
 const SUPPORTED_TARGET_MODES = new Set(['structure', 'fixed'])
 const STATE_CONTRACT = Object.freeze({
@@ -35,17 +57,6 @@ const STATE_CONTRACT = Object.freeze({
   scoreStatus: ['not-applicable'],
   candidateStatus: ['需刷新数据', '剔除', '等待', '观察'],
   executionStatus: ['blocked', 'simulation-only'],
-})
-const REPLAY_CLAIM_CLASSES = Object.freeze({
-  costAnchor: 'sample-estimate',
-  deviation: 'sample-estimate',
-  empiricalDeviation: 'sample-estimate',
-  meanReversion: 'sample-estimate',
-  syntheticCkGeometry: 'scenario-proxy',
-  target: 'scenario-proxy',
-  dynamicHolding: 'scenario-proxy',
-  historicalReplay: 'sample-estimate',
-  execution: 'missing-input',
 })
 const SUPPORTED_FLAGS = new Set([
   'profile', 'mode', 'market', 'fee', 'require-shebao', 'min-rows', 'format',
@@ -55,8 +66,6 @@ const SUPPORTED_FLAGS = new Set([
   'max-hold', 'target-mode',
 ])
 const BOOLEAN_FLAGS = new Set(['require-shebao'])
-const ROOT = resolve(fileURLToPath(new URL('../../../..', import.meta.url)))
-const args = parseArgs(process.argv.slice(2), SUPPORTED_FLAGS, BOOLEAN_FLAGS)
 const STRICT_DEFAULTS = {
   minimumGrossReturn: 0.03,
   stopLoss: 0.015,
@@ -86,27 +95,8 @@ const SWING_DEFAULTS = {
   targetMode: 'structure',
 }
 
-const EXCLUDED_SYMBOLS = new Set([
-  '600519', '000858', '000568', '002304', '603369', '000799', '600809', '000596', '600779',
-  '000002', '600048', '001979',
-  '000661', '600346', '600760',
-  '000001', '002142', '600000', '600015', '600016', '600036', '600919', '600926', '601009',
-  '601166', '601169', '601229', '601288', '601328', '601398', '601658', '601818', '601838',
-  '601916', '601939', '601988', '601998',
-])
-
-const SHEBAO_WHITELIST = new Set([
-  '000408', '000708', '000776', '000786', '000807', '000876', '000963', '000975', '000983',
-  '001391', '001979', '002001', '002027', '002028', '002179', '002236', '002311', '002459',
-  '002463', '002594', '002648', '002916', '002938', '300122', '300124', '300347', '300413',
-  '300433', '300628', '300760', '300832', '300866', '300979', '600019', '600031', '600048',
-  '600066', '600085', '600089', '600176', '600183', '600188', '600196', '600219', '600233',
-  '600309', '600362', '600415', '600426', '600489', '600547', '600690', '600741', '600803',
-  '600930', '600958', '600989', '601012', '601058', '601100', '601111', '601117', '601319',
-  '601336', '601377', '601628', '601633', '601872', '601877', '601888', '601898', '601901',
-  '603195', '605117', '688036', '688187', '000799', '000988', '002281', '002837',
-])
-
+const ROOT = resolve(fileURLToPath(new URL('../../../..', import.meta.url)))
+const args = parseArgs(process.argv.slice(2), SUPPORTED_FLAGS, BOOLEAN_FLAGS)
 const profileMode = String(args.profile ?? 'strict')
 const profiles = buildProfiles(profileMode)
 const marketValues = parseMarkets(args.market ?? 'A股')
@@ -119,7 +109,8 @@ const explicitMinRows = optionalPositiveIntArg(args['min-rows'], 'min-rows')
 const indexInput = String(args.index ?? 'src/data/stock-index.json')
 const dataDirInput = String(args['data-dir'] ?? 'public/data')
 const nameMapInput = String(args['name-map'] ?? defaultNameMapPath())
-const nameMap = loadNameMap(resolvePath(nameMapInput))
+const nameMap = loadNameMap(resolveRootPath(ROOT, nameMapInput))
+
 const config = {
   profile: profileMode,
   mode,
@@ -136,9 +127,7 @@ const config = {
   requireShebao,
   rowGate: {
     mode: explicitMinRows === null ? 'adaptive' : 'explicit-scenario',
-    source: explicitMinRows === null
-      ? 'per-instrument adaptive window spec from tradingDaysPerYear and visible prefix'
-      : 'cli:--min-rows',
+    source: explicitMinRows === null ? 'per-instrument adaptive window spec from tradingDaysPerYear and visible prefix' : 'cli:--min-rows',
     explicitMinimumRows: explicitMinRows,
     adaptiveFormula: 'ceil(sqrt(tradingDaysPerYear))',
   },
@@ -162,9 +151,9 @@ const researchBoundary = {
     : ['no-return-or-fill-simulation', 'account-risk-budget-and-live-execution-inputs-unavailable'],
 }
 
-const index = readJson(resolvePath(indexInput))
+const index = readJson(resolveRootPath(ROOT, indexInput))
 if (!Array.isArray(index)) fail(`stock index must be an array: ${indexInput}`)
-const dataDir = resolvePath(dataDirInput)
+const dataDir = resolveRootPath(ROOT, dataDirInput)
 const rowsOut = []
 const skipped = []
 const coverage = []
@@ -188,10 +177,7 @@ for (const entry of index) {
   }
   const rows = parseCsv(readFileSync(file, 'utf8'))
   const tdpy = inferTdpy(entry).value
-  const adaptiveWindowSpec = deriveAdaptiveWindowSpec({
-    tradingDaysPerYear: tdpy,
-    visibleRows: rows.length,
-  })
+  const adaptiveWindowSpec = deriveAdaptiveWindowSpec({ tradingDaysPerYear: tdpy, visibleRows: rows.length })
   const requiredRows = explicitMinRows ?? adaptiveWindowSpec.minimumRequiredRows
   const rowGate = {
     mode: explicitMinRows === null ? 'adaptive' : 'explicit-scenario',
@@ -203,12 +189,7 @@ for (const entry of index) {
   const dataset = datasetProvenance(entry, rows, { adaptiveWindowSpec, rowGate })
   coverage.push(dataset)
   if (rows.length < requiredRows) {
-    skipped.push(skipRecord(entry, 'insufficient-rows', {
-      rows: rows.length,
-      requiredRows,
-      rowGate,
-      adaptiveWindowSpec,
-    }))
+    skipped.push(skipRecord(entry, 'insufficient-rows', { rows: rows.length, requiredRows, rowGate, adaptiveWindowSpec }))
     continue
   }
   const instrumentRows = config.mode === 'latest'
@@ -239,7 +220,7 @@ const provenance = {
   dataDir: dataDirInput,
   nameMap: nameMapInput,
 }
-const freshness = summarizeFreshness(coverage)
+const freshness = summarizeFreshness(coverage, { emptyStatus: 'no-local-csv-coverage', countKey: 'staleInstruments' })
 const audit = {
   considered,
   dataReady: coverage.filter((item) => item.rowGate.passed).length,
@@ -247,22 +228,18 @@ const audit = {
   skipped: skipped.length,
   skipReasons: countReasons(skipped),
 }
+
 if (config.format === 'json') {
   const key = config.mode === 'latest' ? 'signals' : 'trades'
   console.log(JSON.stringify({
     schemaVersion: SCHEMA_VERSION,
     generatedAt: new Date().toISOString(),
-    config: {
-      ...config,
-      requireShebaoForAshareOnly: config.requireShebao,
-    },
+    config: { ...config, requireShebaoForAshareOnly: config.requireShebao },
     provenance,
     filters,
     freshness,
     audit,
     stateContract: STATE_CONTRACT,
-    claimClassContract: CLAIM_CLASS_CONTRACT,
-    claimClasses: REPLAY_CLAIM_CLASSES,
     researchBoundary,
     syntheticCkGeometry: SYNTHETIC_CK_GEOMETRY_DISCLOSURE,
     summary,
@@ -278,14 +255,9 @@ if (config.format === 'json') {
 function scanLatestInstrument(entry, rows, dataset) {
   const tdpy = inferTdpy(entry).value
   const marketPath = buildMarketStatePath(rows, tdpy)
-  const ckGeometryStates = rows.map((row, index) => buildSyntheticCkGeometryState(marketPath[index], row))
-  const ckGeometryValues = ckGeometryStates.map((state) => state?.normalizedValue)
+  const ckGeometryValues = rows.map((row, index) => buildSyntheticCkGeometryState(marketPath[index], row)?.normalizedValue)
   const signal = buildSignal({
-    entry,
-    rows,
-    marketPath,
-    ckGeometryValues,
-    tdpy,
+    entry, rows, marketPath, ckGeometryValues, tdpy,
     index: rows.length - 1,
     dataset,
     adaptiveWindowSpec: dataset.adaptiveWindowSpec,
@@ -298,29 +270,15 @@ function scanLatestInstrument(entry, rows, dataset) {
 function replayInstrument(entry, rows, dataset) {
   const tdpy = inferTdpy(entry).value
   const marketPath = buildMarketStatePath(rows, tdpy)
-  const ckGeometryStates = rows.map((row, index) => buildSyntheticCkGeometryState(marketPath[index], row))
-  const ckGeometryValues = ckGeometryStates.map((state) => state?.normalizedValue)
+  const ckGeometryValues = rows.map((row, index) => buildSyntheticCkGeometryState(marketPath[index], row)?.normalizedValue)
   const out = []
   let nextAllowedIndex = 0
 
   for (let i = 0; i < rows.length - 1; i += 1) {
-    const adaptiveWindowSpec = deriveAdaptiveWindowSpec({
-      tradingDaysPerYear: tdpy,
-      visibleRows: i + 1,
-    })
+    const adaptiveWindowSpec = deriveAdaptiveWindowSpec({ tradingDaysPerYear: tdpy, visibleRows: i + 1 })
     const requiredPrefixRows = explicitMinRows ?? adaptiveWindowSpec.minimumRequiredRows
-    if (i + 1 < requiredPrefixRows) continue
-    if (i < nextAllowedIndex) continue
-    const signal = buildSignal({
-      entry,
-      rows,
-      marketPath,
-      ckGeometryValues,
-      tdpy,
-      index: i,
-      dataset,
-      adaptiveWindowSpec,
-    })
+    if (i + 1 < requiredPrefixRows || i < nextAllowedIndex) continue
+    const signal = buildSignal({ entry, rows, marketPath, ckGeometryValues, tdpy, index: i, dataset, adaptiveWindowSpec })
     if (!signal?.eligible) continue
     const { profileConfig, replayContext: _replayContext, ...signalRow } = signal
     const trade = simulateTrade(rows, i, profileConfig, signal, entry.market)
@@ -331,44 +289,24 @@ function replayInstrument(entry, rows, dataset) {
   return out
 }
 
-function buildSignal({
-  entry,
-  rows,
-  marketPath,
-  ckGeometryValues,
-  tdpy,
-  index,
-  dataset,
-  adaptiveWindowSpec,
-}) {
+function buildSignal({ entry, rows, marketPath, ckGeometryValues, tdpy, index, dataset, adaptiveWindowSpec }) {
   const row = rows[index]
   const market = marketPath[index]
   if (!market || !Number.isFinite(market.costDistance) || market.costDistance >= 0) return null
   const observationDataset = datasetAtObservation({
-    dataset,
-    row,
-    visibleRows: index + 1,
-    adaptiveWindowSpec,
-    historical: config.mode === 'replay',
+    dataset, row, visibleRows: index + 1, adaptiveWindowSpec, historical: config.mode === 'replay',
   })
 
   const costDistancePct = Math.abs(market.costDistance * 100)
   const costSlopePct = (market.costSlopeRecent ?? market.costSlope5 ?? 0) * 100
-
   const ckGeometryPercentile = percentile(
-    ckGeometryValues.slice(
-      Math.max(0, index - adaptiveWindowSpec.ckGeometryRankWindowRows + 1),
-      index + 1,
-    ),
+    ckGeometryValues.slice(Math.max(0, index - adaptiveWindowSpec.ckGeometryRankWindowRows + 1), index + 1),
     ckGeometryValues[index],
   )
   const deviationStats = empiricalDeviationStats(
-    marketPath
-      .slice(Math.max(0, index - adaptiveWindowSpec.empiricalDeviationWindowRows + 1), index + 1)
-      .map((item) => item?.costDistance),
+    marketPath.slice(Math.max(0, index - adaptiveWindowSpec.empiricalDeviationWindowRows + 1), index + 1).map((item) => item?.costDistance),
     market.costDistance,
   )
-
   const meanReversion = meanReversionHalfLife({
     costDistanceSeries: marketPath
       .slice(Math.max(0, index - adaptiveWindowSpec.meanReversionWindowRows + 1), index + 1)
@@ -376,9 +314,7 @@ function buildSignal({
       .filter(Number.isFinite),
     tradingDaysPerYear: tdpy,
   })
-  const halfLifeSessions = isPositiveMonotonicMeanReversion(meanReversion)
-    ? meanReversion.halfLifeSessions
-    : null
+  const halfLifeSessions = isPositiveMonotonicMeanReversion(meanReversion) ? meanReversion.halfLifeSessions : null
   const signalRecovery = deriveRecoveryHorizon({
     cycleStartPrice: row.close,
     anchorPrice: market.costAnchor,
@@ -398,20 +334,12 @@ function buildSignal({
   for (const profile of profiles) {
     if (costDistancePct < profile.minCostDistancePct || costDistancePct > profile.maxCostDistancePct) continue
     if (costSlopePct < profile.minCostSlopePct || costSlopePct > profile.maxCostSlopePct) continue
-    if (!deviation || deviation.z > -profile.minZ) continue
+    if (deviation.z > -profile.minZ) continue
     if (!Number.isFinite(ckGeometryPercentile) || ckGeometryPercentile > profile.maxCkGeometryPercentile) continue
     if (!Number.isFinite(halfLifeSessions) || halfLifeSessions > profile.maxHalfLifeSessions) continue
 
     const target = buildTargetPlan({
-      row,
-      rows,
-      index,
-      market,
-      profile,
-      deviation,
-      halfLifeSessions,
-      costSlopePct,
-      availableAt: `${row.date}:close`,
+      row, rows, index, market, profile, deviation, halfLifeSessions, costSlopePct, availableAt: `${row.date}:close`,
     })
     if (!target?.eligible) continue
     const dataState = dataStateRecord(observationDataset.freshness)
@@ -419,15 +347,9 @@ function buildSignal({
 
     return {
       profile: profile.name,
-      profileMinimumGrossReturnPct: Number.isFinite(profile.minimumGrossReturn)
-        ? round(profile.minimumGrossReturn * 100, 2)
-        : null,
-      profileFixedTargetReturnPct: Number.isFinite(profile.fixedTargetReturn)
-        ? round(profile.fixedTargetReturn * 100, 2)
-        : null,
-      signalTargetGrossReturnPct: Number.isFinite(target.grossReturn)
-        ? round(target.grossReturn * 100, 2)
-        : null,
+      profileMinimumGrossReturnPct: Number.isFinite(profile.minimumGrossReturn) ? round(profile.minimumGrossReturn * 100, 2) : null,
+      profileFixedTargetReturnPct: Number.isFinite(profile.fixedTargetReturn) ? round(profile.fixedTargetReturn * 100, 2) : null,
+      signalTargetGrossReturnPct: Number.isFinite(target.grossReturn) ? round(target.grossReturn * 100, 2) : null,
       profileStopPct: round(profile.stopLoss * 100, 2),
       targetMode: profile.targetMode,
       targetId: target.id,
@@ -454,13 +376,10 @@ function buildSignal({
       },
       adaptiveWindowSpec,
       candidateStatus: signalDecision.status,
-      // Compatibility alias. New consumers must use candidateStatus.
-      status: signalDecision.status,
       statusReasons: signalDecision.reasons,
       executionStatus: researchBoundary.executionStatus,
       executionReasons: researchBoundary.reasons,
       executionAuthority: 'none',
-      claimClasses: REPLAY_CLAIM_CLASSES,
       signalDate: row.date,
       deviationZ: round(deviation.z, 2),
       deviationHorizonSessions: signalRecovery.modelHorizonSessions,
@@ -485,9 +404,7 @@ function buildSignal({
       signalStructuralRecoveryFraction: nullableRound(target.structuralRecoveryFraction, 6),
       signalModelHorizonSessions: target.modelHorizonSessions,
       modelHorizonSessions: config.mode === 'latest' ? null : target.modelHorizonSessions,
-      modelHorizonStatus: config.mode === 'latest'
-        ? 'awaiting-next-session-open'
-        : 'signal-context-only-awaiting-entry-recompute',
+      modelHorizonStatus: config.mode === 'latest' ? 'awaiting-next-session-open' : 'signal-context-only-awaiting-entry-recompute',
       horizonMode: target.horizonMode,
       fixedHorizonApplied: target.fixedHorizonApplied,
       appliedHorizonSessions: target.fixedHorizonApplied ? target.fixedHorizonSessions : null,
@@ -498,7 +415,6 @@ function buildSignal({
       replayContext: { market, deviation, halfLifeSessions, costSlopePct, index, tdpy },
     }
   }
-
   return null
 }
 
@@ -516,99 +432,38 @@ function simulateTrade(rows, signalIndex, profile, signalPlan, market) {
   if (targetPrice <= entryPrice) return null
   const stopPrice = entryPrice * (1 - profile.stopLoss)
   const modelHorizonSessions = entryTarget.modelHorizonSessions
-  const appliedHorizonSessions = entryTarget.fixedHorizonApplied
-    ? entryTarget.fixedHorizonSessions
-    : modelHorizonSessions
+  const appliedHorizonSessions = entryTarget.fixedHorizonApplied ? entryTarget.fixedHorizonSessions : modelHorizonSessions
   if (!Number.isInteger(appliedHorizonSessions) || appliedHorizonSessions <= 0) return null
   const settlementLagSessions = market === 'A股' ? 1 : 0
   const lastExitIndex = entryIndex + appliedHorizonSessions
   if (lastExitIndex >= rows.length || entryIndex + settlementLagSessions > lastExitIndex) return null
 
+  const baseResult = { entry, entryGap, entryPrice, targetPrice, entryTarget, signalPlan, modelHorizonSessions, appliedHorizonSessions, settlementLagSessions }
   for (let i = entryIndex + settlementLagSessions; i <= lastExitIndex; i += 1) {
     const row = rows[i]
     const stopHit = row.low <= stopPrice
     const targetHit = row.high >= targetPrice
-    const gapThroughTarget = targetHit && Number.isFinite(row.open) && row.open >= targetPrice
-    const gapThroughStop = stopHit && Number.isFinite(row.open) && row.open <= stopPrice
-    if (gapThroughStop) return tradeResult({
-      entry,
-      exit: row,
-      entryGap,
-      entryPrice,
-      exitPrice: row.open,
-      reason: 'stop',
-      actualHoldSessions: i - entryIndex,
-      targetPrice,
-      entryTarget,
-      signalPlan,
-      intrabarBothHit: targetHit,
-      modelHorizonSessions,
-      appliedHorizonSessions,
-      settlementLagSessions,
-    })
-    if (gapThroughTarget) return tradeResult({
-      entry,
-      exit: row,
-      entryGap,
-      entryPrice,
-      exitPrice: row.open,
-      reason: 'target',
-      actualHoldSessions: i - entryIndex,
-      targetPrice,
-      entryTarget,
-      signalPlan,
-      intrabarBothHit: stopHit,
-      modelHorizonSessions,
-      appliedHorizonSessions,
-      settlementLagSessions,
-    })
-    if (stopHit) return tradeResult({
-      entry,
-      exit: row,
-      entryGap,
-      entryPrice,
-      exitPrice: stopPrice,
-      reason: 'stop',
-      actualHoldSessions: i - entryIndex,
-      targetPrice,
-      entryTarget,
-      signalPlan,
-      intrabarBothHit: targetHit,
-      modelHorizonSessions,
-      appliedHorizonSessions,
-      settlementLagSessions,
-    })
-    if (targetHit) return tradeResult({
-      entry,
-      exit: row,
-      entryGap,
-      entryPrice,
-      exitPrice: targetPrice,
-      reason: 'target',
-      actualHoldSessions: i - entryIndex,
-      targetPrice,
-      entryTarget,
-      signalPlan,
-      modelHorizonSessions,
-      appliedHorizonSessions,
-      settlementLagSessions,
-    })
+    const actualHoldSessions = i - entryIndex
+    if (stopHit && Number.isFinite(row.open) && row.open <= stopPrice) {
+      return tradeResult({ ...baseResult, exit: row, exitPrice: row.open, reason: 'stop', actualHoldSessions, intrabarBothHit: targetHit })
+    }
+    if (targetHit && Number.isFinite(row.open) && row.open >= targetPrice) {
+      return tradeResult({ ...baseResult, exit: row, exitPrice: row.open, reason: 'target', actualHoldSessions, intrabarBothHit: stopHit })
+    }
+    if (stopHit) {
+      return tradeResult({ ...baseResult, exit: row, exitPrice: stopPrice, reason: 'stop', actualHoldSessions, intrabarBothHit: targetHit })
+    }
+    if (targetHit) {
+      return tradeResult({ ...baseResult, exit: row, exitPrice: targetPrice, reason: 'target', actualHoldSessions, intrabarBothHit: stopHit })
+    }
   }
   const exit = rows[lastExitIndex]
   return tradeResult({
-    entry,
+    ...baseResult,
     exit,
-    entryGap,
-    entryPrice,
     exitPrice: exit.close,
     reason: entryTarget.fixedHorizonApplied ? 'fixedHorizonScenario' : 'modelHorizon',
     actualHoldSessions: lastExitIndex - entryIndex,
-    targetPrice,
-    entryTarget,
-    signalPlan,
-    modelHorizonSessions,
-    appliedHorizonSessions,
-    settlementLagSessions,
   })
 }
 
@@ -644,20 +499,9 @@ function recomputeTargetAtEntry({ rows, signalIndex, entry, profile, signalPlan 
 }
 
 function tradeResult({
-  entry,
-  exit,
-  entryGap,
-  entryPrice,
-  exitPrice,
-  reason,
-  actualHoldSessions,
-  targetPrice = null,
-  entryTarget = null,
-  signalPlan = null,
-  intrabarBothHit = false,
-  modelHorizonSessions,
-  appliedHorizonSessions,
-  settlementLagSessions,
+  entry, exit, entryGap, entryPrice, exitPrice, reason, actualHoldSessions,
+  targetPrice = null, entryTarget = null, signalPlan = null, intrabarBothHit = false,
+  modelHorizonSessions, appliedHorizonSessions, settlementLagSessions,
 }) {
   const grossReturn = exitPrice / entryPrice - 1
   const netReturn = grossReturn - config.feeRate
@@ -701,17 +545,7 @@ function tradeResult({
   }
 }
 
-function buildTargetPlan({
-  row,
-  rows,
-  index,
-  market,
-  profile,
-  deviation,
-  halfLifeSessions,
-  costSlopePct,
-  availableAt,
-}) {
+function buildTargetPlan({ row, rows, index, market, profile, deviation, halfLifeSessions, costSlopePct, availableAt }) {
   const structuralRecovery = deriveRecoveryHorizon({
     cycleStartPrice: row.close,
     anchorPrice: market.costAnchor,
@@ -720,27 +554,21 @@ function buildTargetPlan({
     availableAt,
   })
   if (!structuralRecovery?.eligible) return null
-  const activeGrossReturnThreshold = profile.targetMode === 'fixed'
-    ? profile.fixedTargetReturn
-    : profile.minimumGrossReturn
-  const rawDynamicHolding = deriveDynamicHoldingState({
+  const activeGrossReturnThreshold = profile.targetMode === 'fixed' ? profile.fixedTargetReturn : profile.minimumGrossReturn
+  const dynamicHolding = deriveDynamicHoldingState({
     zScore: deviation.z,
     halfLifeSessions,
     entryPrice: row.close,
     anchorPrice: market.costAnchor,
-    targetPrices: {
-      costLower: market.costLow,
-      anchor: market.costAnchor,
-    },
+    targetPrices: { costLower: market.costLow, anchor: market.costAnchor },
     minAbsZ: profile.minZ,
     costSlopePct,
     drawdown: deriveDrawdownFeatures({ rows, index }),
     profiles: {
-      shortTrade: { targetOrder: ['firstRepair'], minGrossReturn: activeGrossReturnThreshold },
-      fundCycle: { targetOrder: ['firstRepair'], minGrossReturn: activeGrossReturnThreshold },
+      shortTrade: { targetOrder: ['firstRepair'], minimumGrossReturn: activeGrossReturnThreshold },
+      fundCycle: { targetOrder: ['firstRepair'], minimumGrossReturn: activeGrossReturnThreshold },
     },
   })
-  const dynamicHolding = canonicalizeFormulaSessionFields(rawDynamicHolding)
   if (config.mode === 'replay' && dynamicHolding.holdingPlan.shortTrade.action !== 'execute') return null
   if (config.mode === 'latest' && dynamicHolding.status === '剔除') return null
 
@@ -774,11 +602,7 @@ function buildTargetPlan({
     }
   }
   const selected = dynamicHolding.milestones.find((item) => item.sourceId === 'costLower')
-  if (
-    !selected
-    || selected.grossReturn < profile.minimumGrossReturn
-    || selected.effectiveTargetPrice <= row.close
-  ) return null
+  if (!selected || selected.grossReturn < profile.minimumGrossReturn || selected.effectiveTargetPrice <= row.close) return null
   return {
     eligible: true,
     id: selected.sourceId,
@@ -848,66 +672,41 @@ function summarizeStats(rows) {
 }
 
 function printMarkdown({ config, summary, trades }) {
-  console.log(`# T+1 Short-Hold Replay`)
-  console.log(``)
+  console.log('# T+1 Short-Hold Replay\n')
   console.log(`Markets: ${config.markets.join(', ')} | profile: ${config.profile} | fee: ${pct(config.feeRate)} applied once to each replay return`)
   console.log(`Source: ${provenance.index} + ${provenance.dataDir} | freshness: ${freshnessText(freshness)}`)
   console.log(`Filters: static-excluded-symbols=${filters.staticExcludedSymbolCount}, A-share shebao=${onOff(filters.requireShebaoForAshareOnly)} | skipped: ${reasonSummary(audit.skipReasons)}`)
   for (const profile of config.profiles) {
-    const horizon = profile.fixedHorizonApplied
-      ? `explicit fixed horizon ${profile.fixedHorizonSessions} sessions (scenario only)`
-      : 'per-event H from actual entry -> costLower recovery'
-    const returnRule = profile.targetMode === 'fixed'
-      ? `fixed target ${pct(profile.fixedTargetReturn)}`
-      : `minimum structural gross return ${pct(profile.minimumGrossReturn)}`
+    const horizon = profile.fixedHorizonApplied ? `explicit fixed horizon ${profile.fixedHorizonSessions} sessions (scenario only)` : 'per-event H from actual entry -> costLower recovery'
+    const returnRule = profile.targetMode === 'fixed' ? `fixed target ${pct(profile.fixedTargetReturn)}` : `minimum structural gross return ${pct(profile.minimumGrossReturn)}`
     console.log(`- ${profile.name}: ${returnRule}, stop ${pct(profile.stopLoss)}, ${horizon}, z(H)<=-${profile.minZ}, synthetic CK geometry P<=${profile.maxCkGeometryPercentile}, HL<=${profile.maxHalfLifeSessions} sessions, costDistance ${profile.minCostDistancePct}-${profile.maxCostDistancePct}%`)
   }
-  console.log(``)
-  console.log(`Trades: ${summary.trades ?? 0} | win ${summary.winRatePct ?? 0}% | target ${summary.targetHitPct ?? 0}% | stop ${summary.stopPct ?? 0}% | avg ${summary.avgNetPct ?? 0}% | median ${summary.medianNetPct ?? 0}%`)
+  console.log(`\nTrades: ${summary.trades ?? 0} | win ${summary.winRatePct ?? 0}% | target ${summary.targetHitPct ?? 0}% | stop ${summary.stopPct ?? 0}% | avg ${summary.avgNetPct ?? 0}% | median ${summary.medianNetPct ?? 0}%`)
   console.log(`Profile mix: ${formatProfileMix(summary.byProfile)}`)
-  console.log(`Risk: p10 ${summary.p10NetPct ?? 0}% | p90 ${summary.p90NetPct ?? 0}% | worst ${summary.worstNetPct ?? 0}% | best ${summary.bestNetPct ?? 0}%`)
-  console.log(``)
-  console.log(`| profile | status / phase | status reason | target | q | model H / applied H | symbol | name | source | through / rows / age | signal | exit | exit reason | hold | net | z(H) | HL | normal P | normal tail | empirical P | CK geom P | costDist | gap |`)
-  console.log(`| --- | --- | --- | --- | ---: | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |`)
+  console.log(`Risk: p10 ${summary.p10NetPct ?? 0}% | p90 ${summary.p90NetPct ?? 0}% | worst ${summary.worstNetPct ?? 0}% | best ${summary.bestNetPct ?? 0}%\n`)
+  console.log('| profile | status / phase | status reason | target | q | model H / applied H | symbol | name | source | through / rows / age | signal | exit | exit reason | hold | net | z(H) | HL | normal P | normal tail | empirical P | CK geom P | costDist | gap |')
+  console.log('| --- | --- | --- | --- | ---: | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |')
   for (const row of trades.slice(0, 20)) {
-    console.log(`| ${row.profile} | ${row.status} / ${row.dynamicPhase ?? '-'} | ${row.statusReasons.join(',')} | ${targetLabel(row)} | ${row.targetRecoveryFraction ?? '-'} | ${row.modelHorizonSessions ?? '-'} / ${row.appliedHorizonSessions ?? '-'} | ${row.symbol} | ${row.name} | ${row.source} | ${row.dataThrough} / ${row.rows} / ${row.staleDays ?? '?'}d | ${row.signalDate} | ${row.exitDate} | ${row.reason} | ${row.actualHoldSessions} | ${row.netReturnPct}% | ${row.deviationZ} | ${row.halfLifeSessions} | ${nullablePct(row.deviationPercentilePct)} | ${nullablePct(row.deviationTwoSidedTailProbabilityPct)} | ${nullablePct(row.empiricalDeviationPercentilePct)} | ${nullablePct(row.ckGeometryPercentile)} | ${row.costDistancePct}% | ${row.entryGapPct}% |`)
+    console.log(`| ${row.profile} | ${row.candidateStatus} / ${row.dynamicPhase ?? '-'} | ${row.statusReasons.join(',')} | ${targetLabel(row)} | ${row.targetRecoveryFraction ?? '-'} | ${row.modelHorizonSessions ?? '-'} / ${row.appliedHorizonSessions ?? '-'} | ${row.symbol} | ${row.name} | ${row.source} | ${row.dataThrough} / ${row.rows} / ${row.staleDays ?? '?'}d | ${row.signalDate} | ${row.exitDate} | ${row.reason} | ${row.actualHoldSessions} | ${row.netReturnPct}% | ${row.deviationZ} | ${row.halfLifeSessions} | ${nullablePct(row.deviationPercentilePct)} | ${nullablePct(row.deviationTwoSidedTailProbabilityPct)} | ${nullablePct(row.empiricalDeviationPercentilePct)} | ${nullablePct(row.ckGeometryPercentile)} | ${row.costDistancePct}% | ${row.entryGapPct}% |`)
   }
-  console.log(``)
-  console.log(`Replay assumptions: signal-day cost band, half-life and drawdown stay frozen; q=(costLower-entry)/(costAnchor-entry) and H=HL*log2(1/(1-q)) are recomputed with the actual next-session open. In structure mode the same H controls tail sufficiency, horizon exit, and non-overlap. When stop and target are both inside one OHLC bar, stop wins conservatively. Only positive monotonic AR decay is eligible. A requested social-security whitelist is a current static list, not point-in-time history.`)
-  console.log(`Research replay only. Normal-reference deviation P/tail and empirical ranks describe extremeness, not mean-reversion probability. Synthetic CK geometry is a normalized shape diagnostic, not a real LP position, token holding, fee income, or investment return; it is not used as a target price. No RSI/KDJ/EMA/MA or external factors are used.`)
+  console.log('\nReplay assumptions: signal-day cost band, half-life and drawdown stay frozen; q=(costLower-entry)/(costAnchor-entry) and H=HL*log2(1/(1-q)) are recomputed with the actual next-session open. Stop-first on intrabar both-hit; positive monotonic AR decay only.')
 }
 
 function printLatestMarkdown({ config, summary, signals }) {
-  console.log(`# T+1 Short-Hold Latest Scan`)
-  console.log(``)
-  console.log(`Markets: ${config.markets.join(', ')} | profile: ${config.profile} | mode: latest | fee: not applied (requested ${pct(config.feeRate)} is ignored because no return is simulated)`)
+  console.log('# T+1 Short-Hold Latest Scan\n')
+  console.log(`Markets: ${config.markets.join(', ')} | profile: ${config.profile} | mode: latest | fee: not applied (requested ${pct(config.feeRate)})`)
   console.log(`Source: ${provenance.index} + ${provenance.dataDir} | freshness: ${freshnessText(freshness)}`)
   console.log(`Filters: static-excluded-symbols=${filters.staticExcludedSymbolCount}, A-share shebao=${onOff(filters.requireShebaoForAshareOnly)} | skipped: ${reasonSummary(audit.skipReasons)}`)
-  for (const profile of config.profiles) {
-    const horizon = profile.fixedHorizonApplied
-      ? `explicit fixed horizon ${profile.fixedHorizonSessions} sessions (scenario only)`
-      : 'actual-entry model horizon pending next open'
-    const returnRule = profile.targetMode === 'fixed'
-      ? `fixed target ${pct(profile.fixedTargetReturn)}`
-      : `minimum structural gross return ${pct(profile.minimumGrossReturn)}`
-    console.log(`- ${profile.name}: ${returnRule}, stop ${pct(profile.stopLoss)}, ${horizon}, z(H)<=-${profile.minZ}, synthetic CK geometry P<=${profile.maxCkGeometryPercentile}, HL<=${profile.maxHalfLifeSessions} sessions, costDistance ${profile.minCostDistancePct}-${profile.maxCostDistancePct}%`)
-  }
-  console.log(``)
-  console.log(`Signals: ${summary.signals ?? 0} | Profile mix: ${formatSignalProfileMix(summary.byProfile)}`)
-  console.log(``)
-  console.log(`| profile | status / phase | status reason | target | structural q / H | actual-entry H | symbol | name | source | through / rows / age | signal | normal P | normal tail | empirical P | CK geom P | shortReturn | fundReturn | firstReview | base | stretch | short | fund | dynamic reasons |`)
-  console.log(`| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | --- | --- | ---: | ---: | ---: | --- | --- | --- |`)
+  console.log(`\nSignals: ${summary.signals ?? 0} | Profile mix: ${formatSignalProfileMix(summary.byProfile)}\n`)
+  console.log('| profile | status / phase | status reason | target | structural q / H | actual-entry H | symbol | name | source | through / rows / age | signal | normal P | normal tail | empirical P | CK geom P | shortReturn | fundReturn | firstReview | base | stretch | short | fund | dynamic reasons |')
+  console.log('| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | --- | --- | ---: | ---: | ---: | --- | --- | --- |')
   for (const row of signals.slice(0, 30)) {
-    console.log(`| ${row.profile} | ${row.status} / ${row.dynamicPhase ?? '-'} | ${row.statusReasons.join(',')} | ${targetLabel(row)} | ${row.signalStructuralRecoveryFraction ?? '-'} / ${row.signalModelHorizonSessions ?? '-'} | ${row.modelHorizonStatus} | ${row.symbol} | ${row.name} | ${row.source} | ${row.dataThrough} / ${row.rows} / ${row.staleDays ?? '?'}d | ${row.signalDate} | ${nullablePct(row.deviationPercentilePct)} | ${nullablePct(row.deviationTwoSidedTailProbabilityPct)} | ${nullablePct(row.empiricalDeviationPercentilePct)} | ${nullablePct(row.ckGeometryPercentile)} | ${row.shortExpectedReturnPct ?? '-'} | ${row.fundExpectedReturnPct ?? '-'} | ${row.firstReviewSessions ?? '-'} | ${row.baseAnchorSessions ?? '-'} | ${row.stretchSessions ?? '-'} | ${row.shortPlan ?? '-'} | ${row.fundPlan ?? '-'} | ${row.waitingReasons || '-'} |`)
+    console.log(`| ${row.profile} | ${row.candidateStatus} / ${row.dynamicPhase ?? '-'} | ${row.statusReasons.join(',')} | ${targetLabel(row)} | ${row.signalStructuralRecoveryFraction ?? '-'} / ${row.signalModelHorizonSessions ?? '-'} | ${row.modelHorizonStatus} | ${row.symbol} | ${row.name} | ${row.source} | ${row.dataThrough} / ${row.rows} / ${row.staleDays ?? '?'}d | ${row.signalDate} | ${nullablePct(row.deviationPercentilePct)} | ${nullablePct(row.deviationTwoSidedTailProbabilityPct)} | ${nullablePct(row.empiricalDeviationPercentilePct)} | ${nullablePct(row.ckGeometryPercentile)} | ${row.shortExpectedReturnPct ?? '-'} | ${row.fundExpectedReturnPct ?? '-'} | ${row.firstReviewSessions ?? '-'} | ${row.baseAnchorSessions ?? '-'} | ${row.stretchSessions ?? '-'} | ${row.shortPlan ?? '-'} | ${row.fundPlan ?? '-'} | ${row.waitingReasons || '-'} |`)
   }
-  console.log(``)
-  console.log(`Observation scan only. Normal-reference deviation P/tail and empirical ranks describe extremeness, not mean-reversion probability. Synthetic CK geometry is a normalized shape diagnostic, not a real LP position, token holding, fee income, or investment return; it is not used as a target price. No RSI/KDJ/EMA/MA or external factors are used.`)
 }
 
 function targetLabel(row) {
-  return row.targetPrice === null
-    ? `${row.targetId}@${nullablePct(row.signalTargetGrossReturnPct)}`
-    : `${row.targetId}@${row.targetPrice}`
+  return row.targetPrice === null ? `${row.targetId}@${nullablePct(row.signalTargetGrossReturnPct)}` : `${row.targetId}@${row.targetPrice}`
 }
 
 function dynamicColumns(dynamicHolding) {
@@ -933,37 +732,13 @@ function dynamicColumns(dynamicHolding) {
 }
 
 function resolveSignalStatus({ dataState, dynamicHolding, targetMode }) {
-  if (dataState === 'stale' || dataState === 'invalid') {
-    return {
-      status: '需刷新数据',
-      reasons: [`data-state-${dataState}`],
-    }
-  }
-  if (!dynamicHolding) {
-    return {
-      status: '等待',
-      reasons: ['dynamic-holding-missing'],
-    }
-  }
-  if (dynamicHolding?.status === '剔除') {
-    return {
-      status: '剔除',
-      reasons: uniqueStrings(['dynamic-holding-excluded', ...(dynamicHolding.blockedReasons ?? [])]),
-    }
-  }
-  if (dynamicHolding?.status === '等待') {
-    return {
-      status: '等待',
-      reasons: uniqueStrings(['dynamic-holding-wait', ...(dynamicHolding.blockedReasons ?? [])]),
-    }
-  }
+  if (dataState === 'stale' || dataState === 'invalid') return { status: '需刷新数据', reasons: [`data-state-${dataState}`] }
+  if (!dynamicHolding) return { status: '等待', reasons: ['dynamic-holding-missing'] }
+  if (dynamicHolding.status === '剔除') return { status: '剔除', reasons: uniqueStrings(['dynamic-holding-excluded', ...(dynamicHolding.blockedReasons ?? [])]) }
+  if (dynamicHolding.status === '等待') return { status: '等待', reasons: uniqueStrings(['dynamic-holding-wait', ...(dynamicHolding.blockedReasons ?? [])]) }
   return {
     status: '观察',
-    reasons: [
-      'profile-thresholds-passed',
-      'positive-monotonic-mean-reversion',
-      targetMode === 'fixed' ? 'fixed-target-replay-assumption' : 'forward-structural-target-available',
-    ],
+    reasons: ['profile-thresholds-passed', 'positive-monotonic-mean-reversion', targetMode === 'fixed' ? 'fixed-target-replay-assumption' : 'forward-structural-target-available'],
   }
 }
 
@@ -1016,97 +791,8 @@ function datasetProvenance(entry, rows, sampleContext) {
     staleDays: freshness.staleDays,
     freshness,
     adaptiveWindowSpec: sampleContext.adaptiveWindowSpec,
-    rowGate: {
-      ...sampleContext.rowGate,
-      passed: rows.length >= sampleContext.rowGate.requiredRows,
-    },
+    rowGate: { ...sampleContext.rowGate, passed: rows.length >= sampleContext.rowGate.requiredRows },
   }
-}
-
-function skipRecord(entry, reason, detail = {}) {
-  return {
-    symbol: entry.symbol,
-    market: entry.market,
-    source: entry.source ?? 'local csv',
-    reason,
-    ...detail,
-  }
-}
-
-function freshnessRecord(dataThrough, rows) {
-  const staleDays = ageInDays(dataThrough)
-  return {
-    status: !Number.isFinite(staleDays) ? 'invalid-date' : staleDays > 10 ? 'stale' : 'current-enough-for-research',
-    dataThrough,
-    rows,
-    staleDays: Number.isFinite(staleDays) ? staleDays : null,
-    basis: 'calendar-days-from-latest-local-row',
-    staleThresholdDays: 10,
-  }
-}
-
-function dataStateRecord(freshness) {
-  if (freshness.status === 'invalid-date') {
-    return { status: 'invalid', reasons: ['latest-local-row-date-invalid'] }
-  }
-  if (freshness.status === 'stale') {
-    return { status: 'stale', reasons: ['data-stale-over-10-calendar-days'] }
-  }
-  if (freshness.status === 'historical-as-of-observation') {
-    return {
-      status: 'provisional',
-      reasons: [
-        'historical-visible-prefix-only; later-rows-corporate-actions-and-live-execution-state-not-consumed',
-      ],
-    }
-  }
-  return {
-    status: 'provisional',
-    reasons: ['local-daily-ohlcv-path-only; corporate-actions-and-live-execution-state-not-verified'],
-  }
-}
-
-function summarizeFreshness(rows) {
-  if (!rows.length) {
-    return {
-      status: 'no-local-csv-coverage',
-      basis: 'calendar-days-from-latest-local-row',
-      staleThresholdDays: 10,
-      staleInstruments: 0,
-    }
-  }
-  const dates = rows.map((row) => row.dataThrough).filter(Boolean).sort()
-  const staleValues = rows.map((row) => row.staleDays).filter(Number.isFinite)
-  const staleInstruments = rows.filter((row) => row.freshness.status !== 'current-enough-for-research').length
-  return {
-    status: staleInstruments > 0 ? 'contains-stale-or-invalid-data' : 'current-enough-for-research',
-    oldestDataThrough: dates[0] ?? null,
-    newestDataThrough: dates.at(-1) ?? null,
-    maxStaleDays: staleValues.length ? Math.max(...staleValues) : null,
-    basis: 'calendar-days-from-latest-local-row',
-    staleThresholdDays: 10,
-    staleInstruments,
-  }
-}
-
-function countReasons(rows) {
-  const counts = {}
-  for (const row of rows) counts[row.reason] = (counts[row.reason] ?? 0) + 1
-  return counts
-}
-
-function ageInDays(dateText) {
-  const date = new Date(`${dateText}T00:00:00Z`)
-  if (Number.isNaN(date.getTime())) return Number.POSITIVE_INFINITY
-  return Math.floor((Date.now() - date.getTime()) / 86400000)
-}
-
-function parseCsv(text) {
-  return text.trim().split(/\r?\n/).slice(1).map((line) => {
-    const [date, open, high, low, close, volume] = line.split(',')
-    return { date, open: +open, high: +high, low: +low, close: +close, volume: +volume }
-  }).filter((row) => row.date && [row.open, row.high, row.low, row.close, row.volume].every(Number.isFinite) && row.close > 0)
-    .sort((a, b) => a.date.localeCompare(b.date))
 }
 
 function percentile(values, current) {
@@ -1115,80 +801,27 @@ function percentile(values, current) {
   return valid.filter((value) => value <= current).length / valid.length * 100
 }
 
-function readJson(path) {
-  try { return JSON.parse(readFileSync(path, 'utf8')) } catch (error) { fail(`cannot read ${path}: ${error.message}`) }
-}
-
-function defaultNameMapPath() {
-  const candidates = [
-    'skills/china-stock-selection/references/stock-names.json',
-    '.agents/skills/china-stock-selection/references/stock-names.json',
-    '.claude/skills/china-stock-selection/references/stock-names.json',
-  ]
-  return candidates.find((candidate) => existsSync(resolvePath(candidate))) ?? candidates[1]
-}
-
 function quantile(sorted, q) {
   return sorted[Math.min(sorted.length - 1, Math.max(0, Math.floor(sorted.length * q)))]
-}
-
-function parseArgs(values, supported, booleanFlags) {
-  const parsed = {}
-  for (let i = 0; i < values.length; i += 1) {
-    const value = values[i]
-    if (!value.startsWith('--')) fail(`unexpected positional argument "${value}"`)
-    const key = value.slice(2)
-    if (!supported.has(key)) fail(`unknown option --${key}`)
-    const next = values[i + 1]
-    if (!next || next.startsWith('--')) {
-      if (!booleanFlags.has(key)) fail(`missing value for --${key}`)
-      parsed[key] = true
-      continue
-    }
-    parsed[key] = next
-    i += 1
-  }
-  return parsed
 }
 
 function buildProfiles(mode) {
   if (mode === 'strict') return [profileFromArgs('strict', STRICT_DEFAULTS)]
   if (mode === 'swing') return [profileFromArgs('swing', SWING_DEFAULTS)]
-  if (mode === 'combo') {
-    return [
-      profileFromArgs('strict', STRICT_DEFAULTS),
-      profileFromArgs('swing', SWING_DEFAULTS),
-    ]
-  }
+  if (mode === 'combo') return [profileFromArgs('strict', STRICT_DEFAULTS), profileFromArgs('swing', SWING_DEFAULTS)]
   fail(`unknown profile "${mode}", expected strict, swing, or combo`)
 }
 
 function profileFromArgs(profileId, defaults) {
   const targetMode = enumArg(args['target-mode'] ?? defaults.targetMode, SUPPORTED_TARGET_MODES, 'target-mode')
-  if (targetMode === 'structure' && args['max-hold'] !== undefined) {
-    fail('--max-hold is allowed only with explicit --target-mode fixed')
-  }
-  if (targetMode === 'fixed' && args['max-hold'] === undefined) {
-    fail('--target-mode fixed requires explicit --max-hold')
-  }
-  if (targetMode === 'fixed' && args.target === undefined) {
-    fail('--target-mode fixed requires explicit --target')
-  }
+  if (targetMode === 'structure' && args['max-hold'] !== undefined) fail('--max-hold is allowed only with explicit --target-mode fixed')
+  if (targetMode === 'fixed' && args['max-hold'] === undefined) fail('--target-mode fixed requires explicit --max-hold')
+  if (targetMode === 'fixed' && args.target === undefined) fail('--target-mode fixed requires explicit --target')
   const minimumGrossReturn = targetMode === 'structure'
-    ? finiteArg(args.target, defaults.minimumGrossReturn, 'target', {
-      min: 0,
-      max: 1,
-      minExclusive: true,
-      maxExclusive: true,
-    })
+    ? finiteArg(args.target, defaults.minimumGrossReturn, 'target', { min: 0, max: 1, minExclusive: true, maxExclusive: true })
     : null
   const fixedTargetReturn = targetMode === 'fixed'
-    ? finiteArg(args.target, null, 'target', {
-      min: 0,
-      max: 1,
-      minExclusive: true,
-      maxExclusive: true,
-    })
+    ? finiteArg(args.target, null, 'target', { min: 0, max: 1, minExclusive: true, maxExclusive: true })
     : null
   const profile = {
     name: targetMode === 'fixed' ? `${profileId}-fixed-scenario` : `${profileId}-structure`,
@@ -1202,10 +835,7 @@ function profileFromArgs(profileId, defaults) {
       args['ck-geometry-max'] === undefined && args['lp-max'] !== undefined ? 'lp-max' : 'ck-geometry-max',
       { min: 0, max: 100 },
     ),
-    maxHalfLifeSessions: finiteArg(args['max-hl'], defaults.maxHalfLifeSessions, 'max-hl', {
-      min: 0,
-      minExclusive: true,
-    }),
+    maxHalfLifeSessions: finiteArg(args['max-hl'], defaults.maxHalfLifeSessions, 'max-hl', { min: 0, minExclusive: true }),
     minCostSlopePct: finiteArg(args['min-slope'], defaults.minCostSlopePct, 'min-slope'),
     maxCostSlopePct: finiteArg(args['max-slope'], defaults.maxCostSlopePct, 'max-slope'),
     minCostDistancePct: finiteArg(args['min-distance'], defaults.minCostDistancePct, 'min-distance', { min: 0 }),
@@ -1214,9 +844,7 @@ function profileFromArgs(profileId, defaults) {
     minEntryGapPct: finiteArg(args['min-entry-gap'], defaults.minEntryGapPct, 'min-entry-gap'),
     targetMode,
     fixedHorizonApplied: targetMode === 'fixed',
-    fixedHorizonSessions: targetMode === 'fixed'
-      ? positiveIntArg(args['max-hold'], null, 'max-hold')
-      : null,
+    fixedHorizonSessions: targetMode === 'fixed' ? positiveIntArg(args['max-hold'], null, 'max-hold') : null,
     executionAuthority: 'none',
   }
   if (profile.minCostSlopePct > profile.maxCostSlopePct) fail('invalid slope bounds: --min-slope must be <= --max-slope')
@@ -1227,85 +855,13 @@ function profileFromArgs(profileId, defaults) {
 
 function formatProfileMix(byProfile = {}) {
   const entries = Object.entries(byProfile)
-  if (!entries.length) return 'none'
-  return entries.map(([profile, stats]) => `${profile} ${stats.trades} (avg ${stats.avgNetPct}%, median ${stats.medianNetPct}%)`).join(' | ')
+  return entries.length ? entries.map(([profile, stats]) => `${profile} ${stats.trades} (avg ${stats.avgNetPct}%, median ${stats.medianNetPct}%)`).join(' | ') : 'none'
 }
 
 function formatSignalProfileMix(byProfile = {}) {
   const entries = Object.entries(byProfile)
-  if (!entries.length) return 'none'
-  return entries.map(([profile, count]) => `${profile} ${count}`).join(' | ')
-}
-
-function resolvePath(path) { return resolve(ROOT, String(path)) }
-function finiteArg(value, fallback, name, {
-  min = Number.NEGATIVE_INFINITY,
-  max = Number.POSITIVE_INFINITY,
-  minExclusive = false,
-  maxExclusive = false,
-} = {}) {
-  if (value === undefined) return fallback
-  const parsed = Number(value)
-  const belowMin = minExclusive ? parsed <= min : parsed < min
-  const aboveMax = maxExclusive ? parsed >= max : parsed > max
-  if (!Number.isFinite(parsed) || belowMin || aboveMax) {
-    const lower = Number.isFinite(min) ? `${minExclusive ? '(' : '['}${min}` : '(-inf'
-    const upper = Number.isFinite(max) ? `${max}${maxExclusive ? ')' : ']'}` : 'inf)'
-    fail(`invalid --${name} value "${value}", expected a finite number in ${lower}, ${upper}`)
-  }
-  return parsed
-}
-
-function positiveIntArg(value, fallback, name) {
-  if (value === undefined) return fallback
-  const parsed = Number(value)
-  if (!Number.isInteger(parsed) || parsed <= 0) fail(`invalid --${name} value "${value}", expected a positive integer`)
-  return parsed
-}
-
-function optionalPositiveIntArg(value, name) {
-  return value === undefined ? null : positiveIntArg(value, null, name)
-}
-
-function parseMarkets(value) {
-  const parsed = [...new Set(String(value).split(',').map((item) => item.trim()).filter(Boolean))]
-  if (!parsed.length) fail('market must contain A股 or 港股')
-  const invalid = parsed.filter((market) => !SUPPORTED_MARKETS.has(market))
-  if (invalid.length) fail(`unknown market "${invalid.join(',')}", expected A股, 港股, or A股,港股`)
-  return parsed
-}
-
-function enumArg(value, supported, name) {
-  const normalized = String(value)
-  if (!supported.has(normalized)) fail(`unknown ${name} "${normalized}", expected ${[...supported].join(' or ')}`)
-  return normalized
-}
-
-function booleanArg(value, fallback, name) {
-  if (value === undefined) return fallback
-  if (value === true || value === 'true') return true
-  if (value === false || value === 'false') return false
-  fail(`invalid --${name} value "${value}", expected true or false`)
-}
-
-function uniqueStrings(values) {
-  return [...new Set(values.filter((value) => typeof value === 'string' && value.length > 0))]
-}
-
-function onOff(value) { return value ? 'on' : 'off' }
-
-function freshnessText(value) {
-  if (value.status === 'no-local-csv-coverage') return value.status
-  return `${value.status}, ${value.oldestDataThrough}..${value.newestDataThrough}, maxAge=${value.maxStaleDays ?? '?'}d`
-}
-
-function reasonSummary(reasons) {
-  const entries = Object.entries(reasons)
-  return entries.length ? entries.map(([reason, count]) => `${reason}=${count}`).join(', ') : 'none'
+  return entries.length ? entries.map(([profile, count]) => `${profile} ${count}`).join(' | ') : 'none'
 }
 
 function pct(value) { return `${round(value * 100, 2)}%` }
 function nullablePct(value) { return Number.isFinite(value) ? `${value}%` : '-' }
-function round(value, digits = 2) { const factor = 10 ** digits; return Math.round(value * factor) / factor }
-function nullableRound(value, digits = 2) { return Number.isFinite(value) ? round(value, digits) : null }
-function fail(message) { console.error(message); process.exit(1) }

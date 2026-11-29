@@ -17,7 +17,7 @@ def node_summary() -> dict:
       import { buildMarketState } from './src/domain/market-data/cost.js'
       import { FORMULA_PATH_FIELDS, buildFormulaPath } from './src/domain/formula-research/path/formulaPath.js'
       import { MARKET_LAB_CHART_INDICATOR_CATALOG } from './src/domain/research-visualization/marketLabChartIndicators.js'
-      import { formulaEvidenceCatalog } from './src/domain/formulas/evidence.js'
+      import { formulaStages } from './src/domain/formulas/registry.js'
       import { parseBinanceKlines } from './src/domain/market-data/ohlcv.js'
       const csv = await readFile('./public/data/btcusdt-1d-2017-2025.csv', 'utf8')
       const rows = parseBinanceKlines(csv).slice(-220)
@@ -73,7 +73,7 @@ def node_summary() -> dict:
       console.log(JSON.stringify({
         fields: FORMULA_PATH_FIELDS,
         chartFields: MARKET_LAB_CHART_INDICATOR_CATALOG.map((item) => item.sourceField),
-        evidenceIds: formulaEvidenceCatalog.map((entry) => entry.id),
+        stageIds: formulaStages.map((entry) => entry.id),
         length: path.length,
         summary,
         statuses: [...new Set([...path, ...dynamicPath, ...fallbackPath].flatMap((row) => row.status ?? []))]
@@ -87,15 +87,15 @@ def main() -> int:
     data = node_summary()
     failures = []
     fields = data["fields"]
-    evidence_ids = set(data["evidenceIds"])
+    stage_ids = set(data["stageIds"])
     chart_fields = set(data["chartFields"])
     if data["length"] <= 0:
         failures.append("formulaPath is empty")
     for field, meta in fields.items():
         if not meta.get("source") or not meta.get("unit") or not meta.get("pane") or not meta.get("status"):
             failures.append(f"{field}: missing metadata")
-        if meta.get("source") not in evidence_ids and meta.get("source") != "formula-path":
-            failures.append(f"{field}: source {meta.get('source')} has no evidence entry")
+        if meta.get("source") not in stage_ids and meta.get("source") != "formula-path":
+            failures.append(f"{field}: source {meta.get('source')} has no registry stage entry")
         if meta.get("numeric", True) and data["summary"].get(field, 0) <= 0:
             failures.append(f"{field}: no finite chart data")
         if meta.get("drawable") and f"formulaPath.{field}" not in chart_fields:

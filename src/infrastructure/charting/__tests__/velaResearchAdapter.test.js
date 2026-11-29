@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { toVelaTime, toVelaTimeframe, toVelaBars, toVelaSeries, buildVelaHostOutput } from '../velaResearchAdapter.js'
+import {
+  resolveBarDurationMs,
+  toVelaTime,
+  toVelaTimeframe,
+  toVelaBars,
+  toVelaSeries,
+  buildVelaHostOutput,
+} from '../velaResearchAdapter.js'
 
 describe('Vela date and visual boundary', () => {
   it('aligns market dates and all existing drawing time formats without timezone drift', () => {
@@ -75,5 +82,32 @@ describe('Vela date and visual boundary', () => {
     for (const series of hints)
       expect(series.display).toEqual({ pane: false, priceScale: true, legend: false, dataWindow: false })
     expect(buildVelaHostOutput({ ...input, priceScaleHints: [] }, 'lab').series).toHaveLength(1)
+  })
+
+  it('uses explicit or inferred intraday bar duration for the last regime background bar', () => {
+    const t0 = Date.UTC(2026, 9, 23, 12, 0)
+    const rows15m = [
+      { date: new Date(t0).toISOString(), close: 105 },
+      { date: new Date(t0 + 900_000).toISOString(), close: 108 },
+    ]
+    const costPath = rows15m.map((r) => ({ date: r.date, upper: 100, lower: 90 }))
+    const inferredOut = buildVelaHostOutput({ rows: rows15m, markers: [], costPath, overlays: { regime: true } }, 'lab')
+    expect(inferredOut.backgrounds[1].to - inferredOut.backgrounds[1].from).toBe(900_000)
+
+    const single5m = [{ date: new Date(t0).toISOString(), close: 105 }]
+    const explicitOut = buildVelaHostOutput(
+      {
+        rows: single5m,
+        markers: [],
+        costPath: [{ date: single5m[0].date, upper: 100, lower: 90 }],
+        overlays: { regime: true },
+        interval: '5m',
+      },
+      'lab',
+    )
+    expect(explicitOut.backgrounds[0].to - explicitOut.backgrounds[0].from).toBe(300_000)
+    expect(toVelaTimeframe('15M')).toBe('15')
+    expect(toVelaTimeframe('1H')).toBe('60')
+    expect(resolveBarDurationMs([], '4H')).toBe(14_400_000)
   })
 })

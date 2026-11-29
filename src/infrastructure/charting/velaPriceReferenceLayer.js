@@ -1,5 +1,6 @@
 import { paintPriceReferenceMap } from './priceReferencePainter.js'
 import { paintImpactReferenceMap } from './impactReferencePainter.js'
+import { paintIntradayOverlays } from './velaIntradayPainter.js'
 import { toVelaTime } from './velaResearchAdapter.js'
 
 /** Channel payloads belong to one chart; a globally mounted layer with no payload stays empty. */
@@ -40,6 +41,13 @@ export function createVelaPriceReferenceLayer({ id, isDestroyed, onPaint }) {
               projectY: (price) => coords.priceToY(price, scale, bounds),
               bounds: { left: 0, top: bounds.top, width: coords.width, height: bounds.height },
               barSpacing: coords.pxPerBar(),
+            })
+            paintIntradayOverlays(ctx, {
+              overlays: data.intradayOverlays,
+              dark: isDarkBackground(theme?.background),
+              projectX: (date) => coords.timeToX(toVelaTime(date)),
+              projectY: (price) => coords.priceToY(price, scale, bounds),
+              bounds: { left: 0, top: bounds.top, width: coords.width, height: bounds.height },
             })
           }
           onPaint()

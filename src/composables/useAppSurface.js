@@ -4,6 +4,7 @@ export const APP_SURFACES = Object.freeze({
   WORKBENCH: 'workbench',
   ETH_REPLAY: 'eth-replay',
   RECOMMENDED_POOL: 'recommended-pool',
+  FORMULA_STUDIO: 'formula-studio',
 })
 
 const STATIC_POOL_PATH = '/recommended-pool/'
@@ -16,6 +17,7 @@ export function resolveSurfaceFromLocation(loc = typeof window !== 'undefined' ?
   const view = params.get('view')
   if (view === APP_SURFACES.ETH_REPLAY) return APP_SURFACES.ETH_REPLAY
   if (view === APP_SURFACES.RECOMMENDED_POOL) return APP_SURFACES.RECOMMENDED_POOL
+  if (view === APP_SURFACES.FORMULA_STUDIO) return APP_SURFACES.FORMULA_STUDIO
   return APP_SURFACES.WORKBENCH
 }
 

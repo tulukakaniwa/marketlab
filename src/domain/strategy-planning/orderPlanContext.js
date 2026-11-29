@@ -1,4 +1,4 @@
-import { getDeltaBands, resolveDeltaSlope, resolveExitTargetReturn } from '../formulas/core.js'
+import { getDeltaBands, resolveAnnualBars, resolveDeltaSlope, resolveExitTargetReturn } from '../formulas/core.js'
 import { formatPrice, pctFmt, positive } from './orderPlanUtils.js'
 import { emptyPlan, emptyPosition } from './orderPlanExecution.js'
 import { strategyProfiles } from './strategyProfile.js'
@@ -10,14 +10,24 @@ export function buildExecutableContext({ market, input }) {
   const deltaSlope = resolveDeltaSlope(input)
   const exitTargetReturn = resolveExitTargetReturn(input)
   const capital = Math.max(Number(input.capital) || 0, 0)
-  const tdpy = positive(input.tradingDaysPerYear)
+  const annualBars = resolveAnnualBars({
+    barsPerYear: input.barsPerYear,
+    tradingDaysPerYear: input.tradingDaysPerYear,
+  })
   const horizonContext = input.formulaHorizonState?.context ?? null
   const horizonMode = horizonContext?.mode ?? input.horizonMode ?? 'formula-derived'
   const formulaHorizonSide = horizonContext?.side ?? (horizonMode === 'explicit-scenario' ? 'scenario-neutral' : null)
   const horizonReason = horizonContext?.reason ?? input.formulaHorizonState?.missingInputs?.[0] ?? null
   const deltaBands =
-    formulaHorizonSessions && tdpy
-      ? getDeltaBands({ entryPrice, formulaHorizonSessions, iv, deltaSlope, tradingDaysPerYear: tdpy })
+    formulaHorizonSessions && annualBars
+      ? getDeltaBands({
+          entryPrice,
+          formulaHorizonSessions,
+          iv,
+          deltaSlope,
+          barsPerYear: annualBars,
+          tradingDaysPerYear: annualBars,
+        })
       : null
 
   return {
@@ -44,7 +54,8 @@ export function buildExecutableContext({ market, input }) {
       exitTargetReturn,
       capital,
       costAnchor: market.costAnchor,
-      tradingDaysPerYear: tdpy,
+      barsPerYear: annualBars,
+      tradingDaysPerYear: annualBars,
     },
     deltaBands,
   }

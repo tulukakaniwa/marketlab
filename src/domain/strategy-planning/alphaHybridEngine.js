@@ -1,12 +1,17 @@
 import { capitalEfficiency, uniswapV3Inventory } from '../formulas/core.js'
+import { getDeltaBandCurvatureBleed, resolveAnnualBars } from '../formulas/deltaBandOperators.js'
+import { getDeltaBands } from '../formulas/options.js'
 import { buildMacroCostPath, detectStrategySignalAt } from './chartStrategySignals.js'
 import { checkSpotExit, finalizeSpotTrade, openTrendAtOpen, resolveMakerLadderEntry } from './makerLadderExecution.js'
 
 const LP_ALLOCATION_CAP = 0.55
+const LP_CARRY_BLEED_MULTIPLIER = 1.15
+const DEFAULT_POOL_FEE_TIER = 0.0015
 
 /**
  * Prefix-causal Regime-Switched 2nd-Order Engine (`lp-carry-hybrid`):
  *  - Sideways Converged Range + Monotonic AR(1) -> Delta-hedged Uniswap v3 Concentrated LP + Carry Harvest
+ *    using GetDelta bands, exact curvature bleed 0.5*|V''(P)|*P^2*sigma_bar^2, and uniswapV3Inventory valuation.
  *  - Confirmed Cost-Band Breakout -> Immediate LP withdrawal (zero runaway IL!) + Uncapped Right-Tail Trend
  *  - Oversold Pullback -> sqrt(P) Maker Limit-Ladder Mean Reversion
  */
@@ -16,8 +21,11 @@ export function evaluateLpCarryTrendHybrid({
   resolvedCosts,
   resolvedFormulas,
   tradingDaysPerYear,
+  barsPerYear = null,
   feeRate,
+  poolFeeTier = DEFAULT_POOL_FEE_TIER,
 }) {
+  const annualBars = resolveAnnualBars({ barsPerYear, tradingDaysPerYear })
   const macroPath = buildMacroCostPath(rows)
   const trades = []
   const strategyPath = new Array(rows.length)
@@ -57,7 +65,7 @@ export function evaluateLpCarryTrendHybrid({
     let barTarget = null
 
     if (mode === 'lp-range' && lpPos) {
-      stepLpPositionBar(lpPos, row, market, tradingDaysPerYear)
+      stepLpPositionBar(lpPos, row, market, poolFeeTier)
       barStop = lpPos.lowerPrice
       barTarget = lpPos.upperPrice
 
@@ -78,6 +86,7 @@ export function evaluateLpCarryTrendHybrid({
             marketStates: states,
             formulaPath: resolvedFormulas,
             macroPath,
+            feeRate,
           })
           if (breakoutSig) pendingAction = { kind: 'trend-breakout', signalIndex: index, signal: breakoutSig }
         }
@@ -130,7 +139,16 @@ export function evaluateLpCarryTrendHybrid({
     }
 
     if (mode === 'flat' && !pendingAction && index >= cooldownUntil) {
-      pendingAction = detectHybridOpportunity({ index, rows, states, resolvedFormulas, macroPath, tradingDaysPerYear })
+      pendingAction = detectHybridOpportunity({
+        index,
+        rows,
+        states,
+        resolvedFormulas,
+        macroPath,
+        annualBars,
+        feeRate,
+        poolFeeTier,
+      })
     }
   }
 
@@ -152,7 +170,16 @@ export function evaluateLpCarryTrendHybrid({
   return { trades, activePosition, latestSignal, strategyPath, realizedEquity, maxDrawdown }
 }
 
-function detectHybridOpportunity({ index, rows, states, resolvedFormulas, macroPath, tradingDaysPerYear }) {
+function detectHybridOpportunity({
+  index,
+  rows,
+  states,
+  resolvedFormulas,
+  macroPath,
+  annualBars,
+  feeRate,
+  poolFeeTier,
+}) {
   const breakout = detectStrategySignalAt({
     strategyId: 'vol-breakout',
     index,
@@ -160,6 +187,7 @@ function detectHybridOpportunity({ index, rows, states, resolvedFormulas, macroP
     marketStates: states,
     formulaPath: resolvedFormulas,
     macroPath,
+    feeRate,
   })
   if (breakout) return { kind: 'trend-breakout', signalIndex: index, signal: breakout }
 
@@ -170,6 +198,7 @@ function detectHybridOpportunity({ index, rows, states, resolvedFormulas, macroP
     marketStates: states,
     formulaPath: resolvedFormulas,
     macroPath,
+    feeRate,
   })
   if (repair) return { kind: 'maker-repair', signalIndex: index, signal: repair }
 
@@ -177,41 +206,65 @@ function detectHybridOpportunity({ index, rows, states, resolvedFormulas, macroP
   const row = rows[index]
   const macro = macroPath[index]
   const fp = resolvedFormulas[index]
-  if (!market || !row || !macro || index < Math.max(20, market.windowSpec?.cost ?? 16)) return null
-  const atr = Math.max(market.atrPercent || 0.015, 0.008)
+  if (!market || !row || !macro || !annualBars || index < Math.max(20, market.windowSpec?.cost ?? 16)) return null
 
-  // Never deploy negative-Gamma LP pools inside medium-term markdown trends
-  if (market.costAnchor < macro.anchor * 0.99 && macro.slope < -0.002) return null
+  const b = Math.max(
+    market.costAnchor > 0 && market.costHigh > market.costAnchor
+      ? (market.costHigh - market.costAnchor) / market.costAnchor
+      : 0,
+    positive(market.annualVol) ? market.annualVol / Math.sqrt(annualBars) : (positive(market.atrPercent) ?? 0.01),
+    0.005,
+  )
 
-  const inCostBand = row.close > market.costLow * (1 + 0.2 * atr) && row.close < market.costHigh * (1 - 0.2 * atr)
-  const convergedAnchors = Math.abs(market.costAnchor - macro.anchor) / macro.anchor <= Math.max(1.8 * atr, 0.045)
-  const flatOrMildUp = macro.slope >= -0.002 && macro.slope <= Math.max(0.85 * atr, 0.02)
+  if (market.costAnchor < macro.anchor * (1 - 0.25 * b) && macro.slope < 0) return null
+
+  const inCostBand = row.close > market.costLow * (1 + 0.2 * b) && row.close < market.costHigh * (1 - 0.2 * b)
+  const convergedAnchors = Math.abs(market.costAnchor - macro.anchor) / macro.anchor <= Math.max(1.8 * b, 0.04)
+  const flatOrMildUp = macro.slope >= -0.25 * b && macro.slope <= Math.max(0.85 * b, 0.02)
   const mr = fp?.fieldStates?.formulaHorizonSessions?.context?.meanReversion
   const meanReverting = !mr || (mr.isMeanReverting && mr.arCoefficient > 0.1 && mr.arCoefficient < 0.9)
   if (!(inCostBand && convergedAnchors && flatOrMildUp && meanReverting)) return null
 
-  const halfBand = Math.max(((market.costHigh - market.costLow) / market.costAnchor) * 0.85, 2.4 * atr, 0.04)
-  const rangeWidth = Math.min(halfBand, 0.22)
+  const iv = positive(market.annualVol) ?? b * Math.sqrt(annualBars)
+  const horizonBars = Math.max(8, market.windowSpec?.cost ?? 12)
+  const bands = getDeltaBands({
+    entryPrice: row.close,
+    horizonBars,
+    iv,
+    deltaSlope: 0.5,
+    barsPerYear: annualBars,
+  })
+  if (!bands?.long?.low || !bands?.long?.high || bands.long.high <= bands.long.low) return null
+
+  const rangeWidth = Math.min((bands.long.high - bands.long.low) / (2 * bands.long.cost), 0.3)
+  if (!(rangeWidth > 0 && rangeWidth < 1)) return null
   const ce = capitalEfficiency({ rangeWidth, skew: 1 })?.efficiency ?? 2
-  const dailySigma = (market.annualVol || atr * Math.sqrt(tradingDaysPerYear)) / Math.sqrt(tradingDaysPerYear)
-  const dailyGammaBleed = (0.5 * dailySigma * dailySigma) / Math.max(rangeWidth, 0.03)
-  const estDailyFeeCarry = 0.00045 * Math.min(ce, 12) + (market.costDistance > 0 ? 0.00012 : 0.00004)
-  if (estDailyFeeCarry < dailyGammaBleed * 1.15) return null
+  const bleed = getDeltaBandCurvatureBleed({
+    price: row.close,
+    cost: bands.long.cost,
+    ratio: bands.longRatio,
+    barVol: bands.barVol,
+  })
+  if (!bleed || !(bleed.bleedRatePerBar >= 0)) return null
+
+  const barSpanRatio = (row.high - row.low) / Math.max(bands.long.high - bands.long.low, row.close * 1e-6)
+  const estCarryPerBar = poolFeeTier * Math.max(0.5, Math.min(barSpanRatio, 2)) * Math.sqrt(Math.min(ce, 16))
+  if (estCarryPerBar <= bleed.bleedRatePerBar * LP_CARRY_BLEED_MULTIPLIER) return null
 
   return {
     kind: 'lp-range',
     signalIndex: index,
-    rangeWidth,
-    ce: Math.min(ce, 12),
-    maxSessions: Math.max(10, Math.min(28, Math.ceil(Math.sqrt(index + 1) * 0.9))),
+    rangeFactor: bands.longRatio,
+    ce: Math.min(ce, 16),
+    maxSessions: Math.max(10, Math.ceil(Math.sqrt(index + 1) * 0.9)),
   }
 }
 
 function openDeltaHedgedLpPosition(action, row, index) {
   const startPrice = positive(row?.open) ?? positive(row?.close)
-  if (!startPrice) return null
-  const lowerPrice = startPrice * (1 - action.rangeWidth)
-  const upperPrice = startPrice * (1 + action.rangeWidth)
+  if (!startPrice || !(action.rangeFactor > 1)) return null
+  const lowerPrice = startPrice / action.rangeFactor
+  const upperPrice = startPrice * action.rangeFactor
   const entryInv = uniswapV3Inventory({ markPrice: startPrice, lowerPrice, upperPrice, liquidity: 1 })
   if (!entryInv || !(entryInv.value > 0)) return null
 
@@ -224,30 +277,31 @@ function openDeltaHedgedLpPosition(action, row, index) {
     ce: action.ce,
     entryLpValue: entryInv.value,
     hedgeToken0: entryInv.token0,
-    capitalBasis: entryInv.value * 1.45,
+    capitalBasis: entryInv.value,
     positionWeight: LP_ALLOCATION_CAP,
     accruedFeeCarryQuote: 0,
     maxSessions: action.maxSessions,
   }
 }
 
-function stepLpPositionBar(lpPos, row, market, tradingDaysPerYear) {
-  const barSpan = Math.max(row.high - row.low, row.close * 0.004)
+function stepLpPositionBar(lpPos, row, market, poolFeeTier) {
+  const rangeSpan = Math.max(lpPos.upperPrice - lpPos.lowerPrice, lpPos.startPrice * 1e-6)
+  const barSpan = Math.max(row.high - row.low, row.close * 1e-4)
   const overlapLow = Math.max(row.low, lpPos.lowerPrice)
   const overlapHigh = Math.min(row.high, lpPos.upperPrice)
   const inRangeFraction = overlapHigh > overlapLow ? (overlapHigh - overlapLow) / barSpan : 0
   if (inRangeFraction <= 0) return
 
-  const intrabarChurn = (row.high - row.low) / Math.max(row.open, 1e-9)
-  const feeRateOnLp = Math.min(intrabarChurn * 0.0042 * Math.sqrt(lpPos.ce) * inRangeFraction, 0.0045)
-  const carryRate = (market?.costDistance ?? 0) >= 0 ? 0.00018 * (365 / Math.max(tradingDaysPerYear, 240)) : 0.00004
-  lpPos.accruedFeeCarryQuote += lpPos.entryLpValue * (feeRateOnLp + carryRate * inRangeFraction)
+  const rangeTraversal = (overlapHigh - overlapLow) / rangeSpan
+  const feeRateOnLp = poolFeeTier * Math.min(2, rangeTraversal) * Math.sqrt(lpPos.ce) * inRangeFraction
+  const carryBonus = (market?.costDistance ?? 0) >= 0 ? poolFeeTier * 0.1 * inRangeFraction : 0
+  lpPos.accruedFeeCarryQuote += lpPos.entryLpValue * (feeRateOnLp + carryBonus)
 }
 
 function checkLpRegimeExit(lpPos, row, market, macro, index) {
   const heldSessions = index - lpPos.entryIndex + 1
   if (row.close >= lpPos.upperPrice || (market && row.close > market.costHigh)) {
-    const bullBreak = Boolean(macro && market && market.costAnchor >= macro.anchor * 0.99 && macro.slope > 0)
+    const bullBreak = Boolean(macro && market && market.costAnchor >= macro.anchor && macro.slope > 0)
     return {
       exitIndex: index,
       exitDate: row.date,
@@ -291,7 +345,7 @@ function markLpRawReturn(lpPos, markPrice, feeRate) {
   if (!cur) return 0
   const lpPnl = cur.value - lpPos.entryLpValue
   const hedgePnl = -lpPos.hedgeToken0 * (markPrice - lpPos.startPrice)
-  return (lpPnl + hedgePnl + lpPos.accruedFeeCarryQuote) / lpPos.capitalBasis - feeRate * 0.8
+  return (lpPnl + hedgePnl + lpPos.accruedFeeCarryQuote) / lpPos.capitalBasis - feeRate
 }
 
 function markLpUnrealized(lpPos, markPrice, feeRate) {
@@ -315,7 +369,7 @@ function finalizeLpPosition(lpPos, exit, feeRate) {
     heldSessions: exit.heldSessions,
     reason: exit.reason,
     rawNetReturn: rawNet,
-    grossReturn: (rawNet + feeRate * 0.8) * lpPos.positionWeight,
+    grossReturn: (rawNet + feeRate) * lpPos.positionWeight,
     netReturn: rawNet * lpPos.positionWeight,
   }
 }

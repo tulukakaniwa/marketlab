@@ -1,3 +1,5 @@
+import { isValidBarDate, parseAvailableAtToken, parseBarDateMs } from '../market-data/barDate.js'
+
 export const ECONOMIC_CENTER_DEFAULTS = Object.freeze({ lookback: 120, maximumLookback: 1024 })
 
 const SOURCES = Object.freeze({
@@ -253,14 +255,15 @@ function observationContext({ rows = [], observationIndex, observationDate, look
   const context = { rows: [], date: observationDate ?? null, lookback, reason: null, status: 'invalid-input' }
   if (!Number.isInteger(lookback) || lookback < 1 || lookback > ECONOMIC_CENTER_DEFAULTS.maximumLookback)
     return { ...context, reason: 'lookback-in-[1,1024]' }
-  if (observationDate !== undefined && !validDate(observationDate))
+  if (observationDate !== undefined && !isValidBarDate(observationDate))
     return { ...context, reason: 'valid-observation-date' }
   if (!Array.isArray(rows)) return { ...context, reason: 'rows-array' }
   let index = observationIndex ?? rows.length - 1
   if (observationIndex === undefined && observationDate) {
+    const targetMs = parseBarDateMs(observationDate)
     index = -1
     for (let cursor = 0; cursor < rows.length; cursor++) {
-      if (rows[cursor]?.date > observationDate) break
+      if (parseBarDateMs(rows[cursor]?.date) > targetMs) break
       index = cursor
     }
   }
@@ -272,16 +275,18 @@ function observationContext({ rows = [], observationIndex, observationDate, look
   if (!Number.isInteger(index) || index < 0 || index >= rows.length)
     return { ...context, reason: 'valid-observation-index' }
   context.date ??= rows[index]?.date
-  if (!validDate(context.date)) return { ...context, reason: 'valid-observation-date' }
+  if (!isValidBarDate(context.date)) return { ...context, reason: 'valid-observation-date' }
   context.rows = rows.slice(Math.max(0, index - lookback + 1), index + 1)
-  let previousDate = null
+  const contextMs = parseBarDateMs(context.date)
+  let previousMs = null
   for (const row of context.rows) {
-    if (!validDate(row?.date) || row.date > context.date || (previousDate && row.date <= previousDate))
+    const rowMs = parseBarDateMs(row?.date)
+    if (!Number.isFinite(rowMs) || rowMs > contextMs || (previousMs !== null && rowMs <= previousMs))
       return { ...context, reason: 'ordered-closed-prefix-dates' }
     if (row.isClosed === false || row.closed === false) return { ...context, reason: 'closed-bars-only' }
     if (row.availableAt !== undefined && !knownAt(row.availableAt, row.date))
       return { ...context, reason: 'bar-not-available-at-close' }
-    previousDate = row.date
+    previousMs = rowMs
   }
   return context
 }
@@ -329,11 +334,11 @@ function indexFloat(float) {
     return { byDate, reason: 'freeFloat.observations-array' }
   for (const observed of float?.observations ?? []) {
     // Invalid/future entries cannot invalidate a prior point which never consumes them.
-    if (!validDate(observed?.date)) continue
+    if (!isValidBarDate(observed?.date)) continue
     // Each record is consumed only at its own session close. A valid later
     // availability token is unavailable then; malformed proof is not ignored.
     const available = availabilityDate(observed.provenance?.availableAt)
-    if (available !== null && available > observed.date) continue
+    if (available !== null && parseBarDateMs(available) > parseBarDateMs(observed.date)) continue
     byDate.set(observed.date, byDate.has(observed.date) ? null : observed)
   }
   return { byDate }
@@ -343,8 +348,14 @@ function provenanceReason(provenance, date, observedOnly = false) {
   if (!provenance || !(observedOnly ? ['observed'] : ['observed', 'scenario']).includes(provenance.kind))
     return 'provenance.kind'
   if (provenance.kind === 'observed' && !nonempty(provenance.source)) return 'provenance.source'
-  if (!validDate(provenance.asOfDate) || provenance.asOfDate > date) return 'provenance.asOfDate'
-  if (!knownAt(provenance.availableAt, date) || provenance.availableAt.slice(0, 10) < provenance.asOfDate)
+  if (!isValidBarDate(provenance.asOfDate) || parseBarDateMs(provenance.asOfDate) > parseBarDateMs(date))
+    return 'provenance.asOfDate'
+  const available = availabilityDate(provenance.availableAt)
+  if (
+    !knownAt(provenance.availableAt, date) ||
+    !available ||
+    parseBarDateMs(available) < parseBarDateMs(provenance.asOfDate)
+  )
     return 'provenance.availableAt'
   return null
 }
@@ -352,21 +363,11 @@ function provenanceReason(provenance, date, observedOnly = false) {
 // Availability uses the project's explicit session-close token, never wall-clock inference.
 function knownAt(availableAt, date) {
   const available = availabilityDate(availableAt)
-  return available !== null && available <= date
+  return available !== null && parseBarDateMs(available) <= parseBarDateMs(date)
 }
 
 function availabilityDate(availableAt) {
-  return typeof availableAt === 'string' &&
-    availableAt === `${availableAt.slice(0, 10)}:close` &&
-    validDate(availableAt.slice(0, 10))
-    ? availableAt.slice(0, 10)
-    : null
-}
-
-function validDate(date) {
-  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return false
-  const stamp = Date.parse(`${date}T00:00:00Z`)
-  return Number.isFinite(stamp) && new Date(stamp).toISOString().slice(0, 10) === date
+  return parseAvailableAtToken(availableAt)
 }
 
 function positive(value) {

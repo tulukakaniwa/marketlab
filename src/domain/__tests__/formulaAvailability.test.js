@@ -2,8 +2,6 @@ import { describe, expect, it } from 'vitest'
 import {
   buildOrderPlanReviewPresentation,
   buildFormulaAvailabilityMap,
-  formatFormulaBlockReason,
-  formatFormulaInputToken,
   getFormulaAvailability,
   resolveDisplayedDeltaBand,
 } from '../formula-research/formulaAvailability.js'
@@ -90,41 +88,6 @@ describe('formula availability query', () => {
     expect(result.state).toBe('model-gate-failed')
     expect(result.label).toBe('门禁未通过')
     expect(result.reasonText).toContain('AR 样本不足')
-  })
-
-  it('翻译已知 token，未知 token 也保持可读分隔', () => {
-    expect(formatFormulaInputToken('formula-derived-horizon')).toBe('公式推导周期')
-    expect(formatFormulaInputToken('account.risk.limit')).toBe('账户 · 风险 · 上限')
-    expect(formatFormulaInputToken('customRiskWindow')).toBe('custom · 风险 · Window')
-  })
-
-  it('shortHold 门禁原因不泄漏英文 token', () => {
-    const context = completeContext()
-    context.graph.deltaBands = null
-    context.formulaPath.at(-1).fieldStates.deltaUpper = {
-      status: 'not-applicable',
-      missingInputs: [],
-      blockedReasons: ['target-not-strictly-between-cycle-start-and-anchor'],
-    }
-
-    const targetResult = getFormulaAvailability('delta-band', context)
-    expect(targetResult.reasonText).toContain('没有合法的前向修复目标')
-    expect(targetResult.reasonText).not.toContain('target-not-strictly')
-
-    context.formulaPath.at(-1).fieldStates.deltaUpper = {
-      status: 'model-gate-failed',
-      missingInputs: [],
-      blockedReasons: ['non-finite-recovery-horizon'],
-    }
-    const horizonResult = getFormulaAvailability('delta-band', context)
-    expect(horizonResult.reasonText).toContain('结构修复周期无法得到有限值')
-    expect(horizonResult.reasonText).not.toContain('non-finite-recovery-horizon')
-  })
-
-  it('动态持仓门禁与未知机器 token 都不直出前端', () => {
-    expect(formatFormulaBlockReason('drawdown-repair-insufficient')).toBe('回撤修复尚不足')
-    expect(formatFormulaBlockReason('future-machine-reason')).toBe('未标注的门禁原因')
-    expect(formatFormulaBlockReason('当前结构尚未形成')).toBe('当前结构尚未形成')
   })
 })
 

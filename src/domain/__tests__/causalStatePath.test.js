@@ -214,4 +214,24 @@ describe('causal market state path', () => {
     expect(first[1]).toEqual(clean[1])
     expect(buildCausalStatePath(rows, options)).toEqual(clean)
   })
+
+  it('accepts intraday UTC ISO timestamps and rejects invalid calendar ISO dates', () => {
+    const startMs = Date.UTC(2026, 9, 23, 0, 0)
+    const intraday = Array.from({ length: 12 }, (_, i) => ({
+      date: new Date(startMs + i * 3_600_000).toISOString(),
+      open: 100 + i * 0.2,
+      high: 101 + i * 0.2,
+      low: 99 + i * 0.2,
+      close: 100.5 + i * 0.2,
+      volume: 1000,
+    }))
+    const path = buildCausalStatePath(intraday, { tradingDaysPerYear: 8760 })
+    expect(path.at(-1).status).toBe('ready')
+    expect(path.at(-1).availableAt).toBe(`${intraday.at(-1).date}:close`)
+
+    const invalid = buildCausalStatePath([{ ...intraday[0], date: '2025-02-30T00:00:00.000Z' }], {
+      tradingDaysPerYear: 8760,
+    })
+    expect(invalid[0]).toMatchObject({ status: 'invalid-data', reason: 'invalid-session-date' })
+  })
 })

@@ -2,7 +2,7 @@ import { VelaWorkspace } from '@luxalgo/vela/workspace'
 import { Statusline } from '@luxalgo/vela/widget'
 import { applyPlotOverlayTokens } from '@luxalgo/vela/ui'
 import { resolveTheme } from '@luxalgo/vela'
-import { toVelaBars, toVelaTimeframe } from './velaResearchAdapter.js'
+import { resolveBarDurationMs, toVelaBars, toVelaTimeframe } from './velaResearchAdapter.js'
 import { waitForChartOperation } from './chartOperation.js'
 
 /** The native shell owns chart UI; the Lab owns the offline source and its timeframe. */
@@ -37,7 +37,7 @@ export async function createVelaWorkspaceShell({ element, rows = [], source, the
   }
   function bindStatusline() {
     statusline.setSymbol(sourceSymbol(currentSource))
-    statusline.setMeta(sourceTimeframe(currentSource), '本地')
+    statusline.setMeta(sourceTimeframe(currentSource, currentRows), '本地')
     // Static series loads have no `bar` event. Seed only this official UI subscriber;
     // the real chart event bus, indicator execution and replay receive no synthetic tick.
     statusline.onChart({
@@ -87,7 +87,7 @@ export async function createVelaWorkspaceShell({ element, rows = [], source, the
       })
     }
     const applyRange = cell.applyRange
-    cell.applyRange = (preset) => applyRange.call(cell, { ...preset, tf: sourceTimeframe(currentSource) })
+    cell.applyRange = (preset) => applyRange.call(cell, { ...preset, tf: sourceTimeframe(currentSource, currentRows) })
     restoreCommands.push(() => {
       cell.applyRange = applyRange
     })
@@ -101,7 +101,7 @@ export async function createVelaWorkspaceShell({ element, rows = [], source, the
         chart.setMarket({
           data: toVelaBars(next),
           symbol: sourceSymbol(nextSource),
-          timeframe: sourceTimeframe(nextSource),
+          timeframe: sourceTimeframe(nextSource, next),
         }),
       ),
       { signal, label: 'Vela 本地行情' },
@@ -130,8 +130,8 @@ export async function createVelaWorkspaceShell({ element, rows = [], source, the
       persist: false,
       data: toVelaBars(rows),
       symbol: sourceSymbol(source),
-      timeframe: sourceTimeframe(source),
-      timeframes: [sourceTimeframe(source)],
+      timeframe: sourceTimeframe(source, rows),
+      timeframes: [sourceTimeframe(source, rows)],
       theme,
       live: false,
       logScale: true,
@@ -197,8 +197,22 @@ export async function createVelaWorkspaceShell({ element, rows = [], source, the
 function sourceSymbol(source) {
   return String(source?.symbol || source?.id || source?.label || '本地数据')
 }
-function sourceTimeframe(source) {
-  return toVelaTimeframe(source?.timeframe ?? source?.interval)
+function sourceTimeframe(source, rows = []) {
+  const explicit = source?.timeframe ?? source?.interval
+  if (explicit !== undefined && explicit !== null && String(explicit).trim() !== '') {
+    return toVelaTimeframe(explicit)
+  }
+  if (
+    Array.isArray(rows) &&
+    rows.length >= 2 &&
+    rows.some((r) => typeof r?.date === 'string' && r.date.includes('T'))
+  ) {
+    const minutes = Math.round(resolveBarDurationMs(rows) / 60000)
+    if (Number.isFinite(minutes) && minutes > 0 && minutes < 1440) {
+      return toVelaTimeframe(`${minutes}m`)
+    }
+  }
+  return toVelaTimeframe(explicit)
 }
 function abortError() {
   return new DOMException('图表初始化已取消', 'AbortError')

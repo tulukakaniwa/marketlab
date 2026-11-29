@@ -18,6 +18,8 @@ const mocks = vi.hoisted(() => ({
   setRows: vi.fn(async () => {}),
   setTheme: vi.fn(),
   resize: vi.fn(),
+  getVisibleRange: vi.fn(() => ({ from: 1767225600000, to: 1767312000000 })),
+  setVisibleRange: vi.fn(),
   exportDrawings: () => ({ version: 1, drawings: [] }),
   importDrawings: vi.fn(),
   painted: Promise.resolve(true),
@@ -195,6 +197,73 @@ describe('Vela research view', () => {
     expect(points('mark')).toEqual(rows.map((row) => ({ time: row.date, value: rows.at(-1).close })))
     for (const key of ['kdjK', 'kdjJ', 'rsi'])
       expect(points(key).every((point) => Number.isFinite(point.value))).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('reanchors on K-bar click without calling adapter.fit() and preserves visible range', async () => {
+    const allRows = makeManyRows(10)
+    const wrapper = mount(VelaChart, {
+      props: { ...makeProps(allRows), allRows },
+      global: { stubs },
+    })
+    await flushPromises()
+    expect(mocks.fit).toHaveBeenCalledTimes(1)
+
+    mocks.options.onBarClick(Date.UTC(2026, 0, 4))
+    expect(wrapper.emitted('reanchor')).toEqual([[3]])
+
+    await wrapper.setProps({ rows: allRows.slice(0, 4) })
+    await flushPromises()
+    expect(mocks.fit).toHaveBeenCalledTimes(1)
+    expect(mocks.setVisibleRange).toHaveBeenCalledWith({ from: 1767225600000, to: 1767312000000 })
+
+    const resetBtn = wrapper.find('.chart-reanchor-reset')
+    expect(resetBtn.exists()).toBe(true)
+    await resetBtn.trigger('click')
+    expect(wrapper.emitted('use-latest')).toHaveLength(1)
+    wrapper.unmount()
+  })
+
+  it('resets preserveViewportOnReanchor on tail bar click so subsequent dataset update calls fit() (T3.4)', async () => {
+    const allRows = makeManyRows(10)
+    const wrapper = mount(VelaChart, {
+      props: { ...makeProps(allRows), allRows },
+      global: { stubs },
+    })
+    await flushPromises()
+    expect(mocks.fit).toHaveBeenCalledTimes(1)
+
+    // Click already-active tail bar (index 9) -> activeRows does not change
+    mocks.options.onBarClick(Date.UTC(2026, 0, 10))
+    expect(wrapper.emitted('reanchor')).toEqual([[9]])
+
+    // Later, a new dataset arrives on the same drawingScope -> must fit(), never restore stale range
+    const nextRows = makeManyRows(12)
+    await wrapper.setProps({ rows: nextRows, allRows: nextRows })
+    await flushPromises()
+    expect(mocks.fit).toHaveBeenCalledTimes(2)
+    expect(mocks.setVisibleRange).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('scopes ChartStrategyBar to daily strategies on 1d crypto interval', async () => {
+    const rows = makeManyRows(10)
+    const wrapper = mount(VelaChart, {
+      props: {
+        ...makeProps(rows),
+        source: { market: '加密', symbol: 'BTCUSDT', interval: '1d' },
+        chartStrategyCatalog: [
+          { id: 'off', scope: 'all', shortLabel: '关闭', role: 'off' },
+          { id: 'lp-carry-hybrid', scope: 'daily', shortLabel: 'LP收租+趋势', role: 'daily' },
+          { id: 'intraday-pin-sniper', scope: 'intraday', shortLabel: '插针狙击', role: 'intraday' },
+        ],
+        intradayHud: { interval: '1d' },
+      },
+      global: { stubs },
+    })
+    await flushPromises()
+    expect(wrapper.text()).toContain('LP收租+趋势')
+    expect(wrapper.text()).not.toContain('插针狙击')
     wrapper.unmount()
   })
 })

@@ -1,5 +1,15 @@
-export function resolveFormulaPathVolatility({ rows, index, tradingDaysPerYear, volWindow, scenarioIv } = {}) {
-  const observedValue = rollingAnnualVol(rows, index, tradingDaysPerYear, volWindow)
+import { resolveAnnualBars } from '../../formulas/core.js'
+
+export function resolveFormulaPathVolatility({
+  rows,
+  index,
+  barsPerYear,
+  tradingDaysPerYear,
+  volWindow,
+  scenarioIv,
+} = {}) {
+  const annualBars = resolveAnnualBars({ barsPerYear, tradingDaysPerYear })
+  const observedValue = rollingAnnualVol(rows, index, annualBars, volWindow)
   if (Number.isFinite(observedValue) && observedValue > 0) {
     return availableVolatility(observedValue, 'rolling-log-return-volatility', 'real', false)
   }
