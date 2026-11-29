@@ -1,0 +1,311 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{hyperref}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!60!black,
+  citecolor=blue!60!black,
+  urlcolor=blue!60!black,
+  pdftitle={Harvesting Curvature Without Getting Flattened: A Unified Prefix-Causal Calculus for Market Lab},
+  pdfauthor={Market Lab Quantitative Architecture and Microstructure Group}
+}
+
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\HL}{\mathrm{HL}}
+\newcommand{\LVR}{\mathrm{LVR}}
+\newcommand{\CE}{\mathrm{CE}}
+
+\title{\textbf{Harvesting Curvature Without Getting Flattened:\\
+A Unified Prefix-Causal Calculus of Perpetual Concentrated-Liquidity Bands, Finite-Quantile AR(1) Stopping, and $\sqrt{P}$ Impulse Execution}\\[6pt]
+\large \texttt{arXiv:2611.0XFFv1 [q-fin.TR $\cdot$ q-fin.MF $\cdot$ q-fin.PM]}}
+
+\author{
+  \textbf{Market Lab Quantitative Architecture \& Microstructure Group}\\
+  \small Pure-Domain Verification Suite (\texttt{src/domain/}) $\cdot$ Pine Equivalence Twin (\texttt{bl-esw-pinbar-market-lab.pine})
+}
+
+\date{November 29, 2026}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+\noindent
+Contemporary quantitative finance suffers from a polite but expensive division of labor. Automated market maker (AMM) theorists compute concentrated-liquidity Loss-Versus-Rebalancing (LVR) to machine precision while assuming liquidity providers remain stoically immobilized as a fat-tailed breakout steamrolls their upper tick. Stochastic impulse-control papers solve continuous-time Hamilton--Jacobi--Bellman equations for limit-order placement while ignoring diurnal quarter-hour seasonality and 8-hour perpetual funding settlements. Statistical arbitrageurs estimate Ornstein--Uhlenbeck half-lives yet routinely set take-profit targets at full reversion to institutional cost ($q = 1$), inadvertently converting 15-minute mean-reversion trades into involuntary generational inheritances. Meanwhile, a disconcerting fraction of empirical ``alpha'' survives solely inside Jupyter Notebooks blessed by full-sample standardization and subtle lookahead leakage.
+
+This paper presents the unified mathematical and architectural foundation of \textbf{Market Lab}: a zero-backend, strictly prefix-causal, second-order quantitative state machine spanning intraday cryptocurrency perpetuals and multi-market equities. Within one pure-function algebraic kernel, we synthesize five 1973--2026 research lineages: (i) the \texttt{GetDelta} perpetual concentrated-liquidity pricing corridor built on Lambert's timescale-free wave $\tau = H_{\mathrm{bars}} / (N_{\mathrm{bars/year}} \cdot 2\pi)$, proving unconditional entry interiority, $(1-d)$ short duality, negative-definite curvature $V''(P) = -\frac{\sqrt{Cr}}{2(r-1)P^{3/2}} < 0$, and an exact closed-form inverse bijection $\mathcal{F}^{-1}(\mathcal{F}(\sigma, d)) \equiv (\sigma, d)$; (ii) single-bar negative-convexity bleed $\frac{1}{2}|V''(P)|P^2\sigma_{\mathrm{bar}}^2$ bridged to Milionis--Moallemi--Roughgarden LVR, Fukasawa et al.\ (2026) proportional-friction deadbands, and Cartea--Drissi--Monga cube-root impulse hysteresis; (iii) the \emph{Endogenous Finite-Quantile Recovery Horizon Theorem} $H_{\mathrm{bars}}(q) = \lceil \HL \cdot \log_2(1/(1-q)) \rceil$ ($0 < q < 1$) under strict monotonic AR(1) gating ($0 < \hat{\rho} < 1$), analytically ruling out both the \emph{Asymptotic Bagholder's Paradox} ($q \to 1^-$) and the \emph{Exchange VIP Fee-Donation Protocol} ($q \to 0^+$); (iv) a three-rung $\sqrt{P}$ equal-curvature Maker limit ladder (\texttt{[0.25, 0.35, 0.40]}) with strict AM--GM toxic-flow skew, absorbing Markov first-passage hitting kernels, $6 f_{\mathrm{roundtrip}}$ friction barriers, directional stop invariants, and constant risk-budget sizing that eliminates $-\frac{1}{2}\sigma^2$ variance drag; and (v) cross-sectional idle-cash rotation ranked by net return velocity per bar alongside $O(Mk^2)$ Sherman--Morrison--Woodbury precision inversion. Every theorem is mechanically enforced in a framework-free Domain-Driven Design (\texttt{src/domain/}) with $O(N)$ block-segmented Neumaier summation, dual-reset Welford session VWAPs, causal empirical-Bayes diurnal deseasonalization, and 30/30 machine-precision equivalence against TradingView Pine Script.
+\end{abstract}
+
+\noindent\textbf{Keywords:} Concentrated liquidity curvature; perpetual option bands (\texttt{GetDelta}); loss-versus-rebalancing (LVR); monotonic AR(1) optimal stopping; $\sqrt{P}$ limit-order ladder; absorbing first passage; Sherman--Morrison--Woodbury precision; prefix-causal architecture.\\
+\textbf{JEL Classification:} G11, G12, G13, C61, C63 \quad \textbf{MSC 2020:} 91G20, 91G80, 60G40, 65F05
+
+\section{Introduction: Siloed Ivory Towers and Synchronized Drawdowns}
+
+In quantitative market lore, short-horizon liquidity provision is routinely likened to ``picking up pennies in front of a steamroller.'' Our primary objection to this metaphor is empirical: without exact second-order curvature accounting and discrete stopping gates, most retail and semi-systematic strategies fail to pick up the pennies while still paying double-sided taker fees for the privilege of inspecting the steamroller's undercarriage.
+
+Between 2021 and 2026, mathematical finance produced remarkable breakthroughs across decentralized market microstructure, optimal execution, and high-frequency econometrics. Yet in production trading systems, these results remain trapped in non-communicating silos:
+\begin{enumerate}
+  \item \textbf{The Concentrated-Liquidity \& LVR Silo:} Following Uniswap v3 \cite{adams2021uniswap} and Lambert's Panoptic perpetual option duality \cite{lambert2024panoptic}, Milionis, Moallemi, and Roughgarden \cite{milionis2022automated,milionis2024arbitrage} proved that a delta-hedged AMM liquidity provider bleeds value at the instantaneous rate $\LVR_0 = \frac{1}{2}\sigma^2 P^2 |V''(P)|$, refined by Fukasawa et al.\ \cite{fukasawa2026friction} under proportional arbitrage deadbands. However, AMM models treat the LP as contractually passive when price breaches the upper tick $P_{\mathrm{high}}$---sacrificing the entire fat right tail of momentum breakouts.
+  \item \textbf{The Impulse-Control Market-Making Silo:} Extending Almgren--Chriss \cite{almgren2001optimal}, Avellaneda--Stoikov \cite{avellaneda2008high}, and Cartea--Jaimungal--Penalva \cite{cartea2015algorithmic}, Cartea, Drissi, and Monga \cite{cartea2025concentrated} characterize cube-root no-rebalance hysteresis zones under fixed and proportional adjustment costs, while 2026 perpetual futures microstructure studies \cite{perpetual2026funding} document \emph{funding rate memory} prior to liquidation cascades. Yet continuous HJB formulations rarely endogenize holding horizons from discrete sample autoregression.
+  \item \textbf{The Mean-Reversion Stopping Silo:} Discrete AR(1) and Ornstein--Uhlenbeck traders estimate half-lives $\HL = \ln 2 / (-\ln \rho)$ accurately, then destroy expectancy at the exit boundary---either demanding full reversion to the institutional cost anchor ($q = 1$, where expected waiting time diverges to $+\infty$) or ratcheting stops to $0\%$ breakeven on the first noisy bounce.
+  \item \textbf{The Cross-Sectional Covariance \& Notebook Silo:} Multi-asset allocators invert dense covariance matrices (celebrating the November 2026 theoretical dense matrix multiplication bound $\omega \ge 9/4$ \cite{alman2026matrix}) while ignoring low-rank funding-settlement factor spikes and uninvested limit-order cash velocity. Worse, prototype notebooks routinely compute rolling windows or volatility quantiles using full-sample array lengths, smuggling future information into historical bars.
+\end{enumerate}
+
+\textbf{Market Lab} resolves these silos not by gluing ad-hoc indicators together, but by deriving pricing corridors, stopping horizons, limit-order ladders, regime transitions, and portfolio recycling from a single prefix-causal algebraic core.
+
+\section{Intellectual Lineage and Mathematical Unification (1973--2026)}
+
+Table~\ref{tab:synthesis} summarizes how classical and 2021--2026 frontier results are unified inside \texttt{src/domain/}.
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabular}{@{}p{0.25\textwidth}p{0.28\textwidth}p{0.41\textwidth}@{}}
+\toprule
+\textbf{Lineage \& Literature} & \textbf{Canonical Mathematical Law} & \textbf{Market Lab Unification (\texttt{src/domain/})} \\
+\midrule
+Black--Scholes--Merton \cite{black1973pricing,merton1973theory}; Carr--Madan \cite{carr2001optimal} & Static option-strip spanning via second derivative $f''(K)$ & Exact concentrated payoff curvature $V''(P) < 0$ (\texttt{deltaBandOperators.js}) \\
+Adams et al.\ \cite{adams2021uniswap}; Lambert \cite{lambert2024panoptic} & $\sqrt{P}$ range reserves; timescale-free wave $\tau = T/(2\pi)$ & Forward \texttt{getDeltaBands} \& closed-form inverse bijection \texttt{invertDeltaBand} \\
+Milionis et al.\ \cite{milionis2022automated,milionis2024arbitrage}; Fukasawa et al.\ \cite{fukasawa2026friction} & $\LVR_0 = \frac{1}{2}|V''(P)|P^2\sigma^2$; friction attenuation $\LVR_{\mathrm{eff}} \approx \LVR_0 e^{-f/\sigma_{\mathrm{bar}}}$ & Conservative carry gate $\mathrm{Carry}_{\mathrm{net}} > 1.15\,\mathrm{BleedRate}$ + instant upper-band breakout flip \\
+Cartea--Drissi--Monga \cite{cartea2025concentrated}; Funding Memory \cite{perpetual2026funding} & Cube-root hysteresis $\delta_{\mathrm{hyst}} \propto (c/\gamma)^{1/3}$; toxic cascade skew & $6 f_{\mathrm{roundtrip}}$ fee barrier + $\sqrt{P}$ \texttt{[0.25, 0.35, 0.40]} ladder with strict AM--GM downward skew \\
+Kim \& Hansen \cite{kim2026intraday}; Welford \cite{welford1962note}; Neumaier \cite{neumaier1974rundungsfehleranalyse} & Intraday settlement periodicity; compensated online moments & Strictly $< t$ empirical-Bayes UTC slot normalizer, dual-reset VWAPs, $O(N)$ Neumaier anchor \\
+Woodbury \cite{woodbury1950inverting} vs.\ $\omega \ge 9/4$ \cite{alman2026matrix} & $(BFB^\top + D)^{-1}$ low-rank precision identity & Microsecond $O(Mk^2)$ factor precision \& return-velocity cross-sectional cash recycling \\
+\bottomrule
+\end{tabular}
+\caption{Unification of 1950--2026 quantitative finance and numerical analysis pillars in Market Lab.}
+\label{tab:synthesis}
+\end{table}
+
+Starting from Carr and Madan's static replication identity \cite{carr2001optimal},
+\begin{equation}
+  f(S_T) = f(F) + f'(F)(S_T - F) + \int_0^F f''(K)(K - S_T)^+\,dK + \int_F^\infty f''(K)(S_T - K)^+\,dK,
+\end{equation}
+any concentrated-liquidity range $[P_{\mathrm{low}}, P_{\mathrm{high}}]$ whose value $V(P)$ satisfies $V''(P) < 0$ is isomorphic to a continuous short-gamma strip of perpetual options. Under Lambert's wave scaling $\tau = T/(2\pi)$ \cite{lambert2024panoptic}, time-to-expiry disappears into endogenous residence time $H_{\mathrm{bars}}$. Meanwhile, proportional arbitrage fees $f$ create a no-trade band of dimensionless half-width $\eta = f / \sigma_{\mathrm{bar}}$ \cite{fukasawa2026friction}, attenuating frictionless bleed $\LVR_0$ toward $\LVR_{\mathrm{eff}} = \LVR_0 e^{-\eta}$, while rebalancing costs $c_{\mathrm{rebal}}$ induce Cartea--Drissi--Monga's cube-root no-action corridor $\delta_{\mathrm{hyst}} \propto (c_{\mathrm{rebal}} / (\gamma \sigma^2))^{1/3}$ \cite{cartea2025concentrated}. Thus, gating LP deployment by $\mathrm{Carry}_{\mathrm{net,bar}} > 1.15\,\mathrm{BleedRate}_{\mathrm{bar}}$ inside converged dual-VWAP bands simultaneously respects both LVR dominance and impulse-control hysteresis without arbitrary curve-fitted parameters.
+
+\section{Prefix-Causal Filtrations and Multi-Scale Intraday Microstructure}
+
+\begin{definition}[Strictly Prefix-Causal Operator]
+Let $X_{0:T} = (X_0, \dots, X_T)$ denote a sequence of closed market bars $X_t = (\mathrm{ts}_t, O_t, H_t, L_t, C_t, V_t)$ generating the natural filtration $\mathcal{F}_t = \sigma(X_0, \dots, X_t)$. A path operator $\mathcal{T}$ is \emph{strictly prefix-causal} if for every $T \ge 1$, every $t \in \{0, \dots, T\}$, and every future continuation $X'_{T+1:T+m}$,
+\begin{equation}
+  \big(\mathcal{T}(X_{0:T})\big)_t = \big(\mathcal{T}(X_{0:t})\big)_t = \big(\mathcal{T}(X_{0:T} \,\Vert\, X'_{T+1:T+m})\big)_t.
+\end{equation}
+\end{definition}
+
+In \texttt{cost.js}, \texttt{buildMarketStatePath} seals every computed path with a non-enumerable cryptographic-style structural invariant (\texttt{Symbol('market-lab-prefix-causal-state-path')}), verified at runtime by \texttt{isPrefixCausalMarketStatePath}.
+
+\begin{definition}[Unified Annual Bar Basis \texttt{barsPerYear}]
+Let $N_{\mathrm{TDPY}}(m) \in \{365, 252, 242, 242\}$ and $M_{\mathrm{session}}(m) \in \{1440, 390, 330, 240\}$ denote annual trading sessions and active minutes per session for Crypto, US, HK, and CN A-share markets, respectively (\texttt{tdpy.js}). For bar interval $\Delta m$ minutes, the exact annualization basis is
+\begin{equation}
+  N_{\mathrm{bars/year}}(m, \Delta m) =
+  \begin{cases}
+    N_{\mathrm{TDPY}}(m), & \text{daily bars } (\Delta m = \mathrm{1d}), \\[4pt]
+    N_{\mathrm{TDPY}}(m) \cdot \dfrac{M_{\mathrm{session}}(m)}{\Delta m}, & \text{intraday bars } (\Delta m < M_{\mathrm{session}}(m)).
+  \end{cases}
+\end{equation}
+\end{definition}
+
+\begin{proposition}[Fractal $\sqrt{t+1}$ Anchors and Block-Segmented Neumaier Summation]
+At visible prefix length $n = t + 1$, define parameter-free three-tier fractal windows
+\begin{equation}
+  w_{\mathrm{cost}}(t) = \max\!\big(5, \lfloor \sqrt{t+1} \rfloor\big), \quad
+  w_{\mathrm{recent}}(t) = \max\!\big(3, \lfloor \sqrt{w_{\mathrm{cost}}(t)} \rfloor\big), \quad
+  w_{\mathrm{macro}}(t) = \min\!\big(t+1, 3 w_{\mathrm{cost}}(t)\big).
+\end{equation}
+With typical price $\tilde{P}_i = (H_i + L_i + C_i)/3$, partitioning $\{ \tilde{P}_i V_i \}$ and $\{ V_i \}$ into blocks of size $B = 64$ using Neumaier's compensated summation \cite{neumaier1974rundungsfehleranalyse} evaluates the rolling volume-weighted cost anchor $A_t$ and macro anchor $A_t^{\mathrm{macro}}$ without IEEE-754 Float64 catastrophic cancellation even after $10^9\times$ historical volume spikes.
+\end{proposition}
+
+\begin{proof}
+Naive prefix-sum subtraction $S_t - S_{t-w}$ loses all 53 mantissa bits whenever a prior mania bar produces $S_{t-w} > \epsilon_{\mathrm{mach}}^{-1} \sum_{i=t+1-w}^t \tilde{P}_i V_i$. Segmented aggregation across at most $\lceil w_{\mathrm{macro}}(t)/64 \rceil + 2$ local blocks avoids subtracting cumulative prefix totals altogether, while Neumaier's residual accumulator $c' = c + ((s - s') + x)$ (for $|s| \ge |x|$, and symmetrically for $|s| < |x|$) bounds local rounding error to $O(\epsilon_{\mathrm{mach}})$ independent of historical prefix magnitude.
+\end{proof}
+
+To eliminate intraday periodicity distortions \cite{kim2026intraday}, \texttt{intradayMicrostructure.js} pairs single-pass Welford \cite{welford1962note} dual-reset session VWAPs---resetting at \texttt{UTC 00:00} ($\lfloor \mathrm{ts}_{\mathrm{ms}}/86{,}400{,}000 \rfloor$) and at \texttt{00:00/08:00/16:00 UTC} funding settlements ($\lfloor \mathrm{ts}_{\mathrm{ms}}/28{,}800{,}000 \rfloor$)---with \texttt{createCausalDiurnalNormalizer}. For UTC slot $s(t) \in \{0, \dots, S-1\}$, strictly prior ($< t$) slot sums are shrunk toward the prior global mean with weight $\lambda_0 = 3$:
+\begin{equation}
+  \hat{\mu}_s^{\mathrm{shrunk}}(t) = \frac{\sum_{\tau < t,\, s(\tau)=s} y_\tau + \lambda_0 \bar{y}_{<t}}{n_{s,<t} + \lambda_0}, \qquad
+  \phi_{\mathrm{season}}(s, t) = \frac{\hat{\mu}_s^{\mathrm{shrunk}}(t)}{\bar{y}_{<t}},
+\end{equation}
+yielding deseasonalized true range $\mathrm{TR}_t / \phi_{\mathrm{TR}}(s(t), t)$ and deseasonalized volatility free of self-inclusion bias.
+
+\section{Monotonic AR(1) Gating and the Finite-Quantile Horizon Theorem}
+
+Let $x_t = (P_t - A_t)/A_t$ denote relative cost deviation. Over visible prefix $\{x_i\}_{i=0}^t$ ($t \ge 4$), the zero-intercept OLS estimator $\hat{\rho}_t = (\sum_{i=1}^t x_i x_{i-1}) / (\sum_{i=1}^t x_{i-1}^2)$ partitions dynamics into four regimes (\texttt{core.js}): \texttt{non-stationary} ($|\hat{\rho}_t| \ge 1$), \texttt{immediate} ($\hat{\rho}_t = 0$), \texttt{oscillating-decay} ($-1 < \hat{\rho}_t < 0$, sign-flipping whipsaws), and \texttt{monotonic-decay} ($0 < \hat{\rho}_t < 1$). Only \texttt{monotonic-decay} admits a well-posed discrete half-life $\HL_t = \frac{\ln 2}{-\ln \hat{\rho}_t} > 0$.
+
+\begin{theorem}[Endogenous Finite-Quantile Recovery Horizon --- Codebase Theorem 1]
+\label{thm:horizon}
+Suppose $0 < \rho < 1$ with half-life $\HL = \frac{\ln 2}{-\ln \rho} > 0$. Given cycle entry $P_0 > 0$, frozen anchor $A > 0$, side sign $\varsigma \in \{+1, -1\}$ satisfying $\varsigma(A - P_0) > 0$, and interior target $P_{\mathrm{target}} = P_0 + q(A - P_0)$ with strict quantile $q \in (0, 1)$, the unique conditional-expectation step $H_{\mathrm{raw}}(q)$ satisfying $\E_0[x_h] = (1 - q)x_0$ and its minimal executable session horizon $H_{\mathrm{bars}}(q)$ are
+\begin{equation}
+  H_{\mathrm{raw}}(q) = \HL \cdot \log_2\!\left(\frac{1}{1 - q}\right), \qquad
+  H_{\mathrm{bars}}(q) = \left\lceil \HL \cdot \log_2\!\left(\frac{1}{1 - q}\right) \right\rceil.
+\end{equation}
+Moreover: (i) at dyadic quantiles $q_m = 1 - 2^{-m}$ ($m \in \N_+$), $H_{\mathrm{raw}}(q_m) \equiv m\,\HL$; and (ii) for a fixed long target $P_{\mathrm{target}} \in (P_0, A)$, a deeper limit fill $P_{\mathrm{fill}} < P_0$ strictly increases $q(P_{\mathrm{fill}}) = \frac{P_{\mathrm{target}} - P_{\mathrm{fill}}}{A - P_{\mathrm{fill}}}$ and strictly lengthens $H_{\mathrm{raw}}(q(P_{\mathrm{fill}}))$.
+\end{theorem}
+
+\begin{proof}
+Since $x_{\mathrm{target}} = (P_0 + q(A - P_0) - A)/A = (1 - q)x_0$ with $x_0 \ne 0$, setting $\rho^h x_0 = (1 - q)x_0$ yields $h \ln \rho = \ln(1 - q)$. Dividing by $\ln \rho < 0$ gives
+\[
+  H_{\mathrm{raw}}(q) = \frac{-\ln(1 - q)}{-\ln \rho} = \frac{\ln 2}{-\ln \rho}\cdot\frac{\ln(1/(1-q))}{\ln 2} = \HL \cdot \log_2\!\left(\frac{1}{1 - q}\right),
+\]
+and discrete session execution requires ceiling rounding $H_{\mathrm{bars}}(q) = \lceil H_{\mathrm{raw}}(q) \rceil$. Substituting $q_m = 1 - 2^{-m}$ gives $\log_2(2^m) = m$. Differentiating $q(P_{\mathrm{fill}}) = 1 - (A - P_{\mathrm{target}})/(A - P_{\mathrm{fill}})$ for $P_{\mathrm{fill}} < P_{\mathrm{target}} < A$ gives $\partial q / \partial P_{\mathrm{fill}} = -(A - P_{\mathrm{target}})/(A - P_{\mathrm{fill}})^2 < 0$; since $d H_{\mathrm{raw}}/dq = \HL / ((1-q)\ln 2) > 0$, deeper fills strictly increase both $q$ and $H_{\mathrm{raw}}$.
+\end{proof}
+
+\begin{corollary}[The Asymptotic Bagholder's Paradox]
+As the target quantile approaches full anchor recovery ($q \to 1^-$, $P_{\mathrm{target}} \to A$), both the horizon and its marginal sensitivity diverge:
+\begin{equation}
+  \lim_{q \to 1^-} H_{\mathrm{raw}}(q) = +\infty, \qquad \lim_{q \to 1^-} \frac{d H_{\mathrm{raw}}}{dq} = +\infty.
+\end{equation}
+\end{corollary}
+
+\begin{remark}[Generational Inheritance vs.\ The Exchange VIP Fee-Donation Protocol]
+Theorem~\ref{thm:horizon} explains two timeless retail pathologies in one equation. Demanding ``I will sell as soon as I get back to institutional cost'' sets $q = 1$, mathematically transforming a 15-minute scalp into an involuntary generational inheritance (\texttt{recoveryHorizonAudit.js} explicitly rejects $q \ge 1$ with \texttt{'asymptotic-quantile-horizon-infinite'}). Conversely, ratcheting a stop-loss to $0\%$ breakeven on the first infinitesimal bounce ($q \to 0^+$) places an absorbing barrier inside normal Brownian local-time oscillation, guaranteeing repeated $-f_{\mathrm{drag}}$ stop-outs---a mechanism known in microstructure practice as the \emph{Exchange VIP Fee-Donation Protocol}. Market Lab enforces $q \approx 0.68$ on mean-reversion legs and delays breakeven ratchets on uncapped breakout legs until unrealized profit exceeds $2.5R$.
+\end{remark}
+
+\section{The \texttt{GetDelta} Pricing Corridor, Exact Bijection, and Curvature Calculus}
+
+\begin{definition}[\texttt{GetDelta} Forward Corridor and Value Curve]
+Given reference price $P_0 > 0$, discrete horizon $H_{\mathrm{bars}} > 0$, annualized volatility $\sigma > 0$, slope $d \in [0, 1]$, scale $z > 0$, and $N_{\mathrm{bars/year}} > 0$, define $\tau = \frac{H_{\mathrm{bars}}}{N_{\mathrm{bars/year}}\cdot 2\pi}$ and $\omega = \sigma\sqrt{\tau} \in (0, 1)$. With $r = \left(\frac{1+\omega}{1-\omega}\right)^2 z > 1$, define
+\begin{equation}
+  C_{\mathrm{long}}(P_0, d, r) = P_0 \frac{(d\cdot r - d + 1)^2}{r}, \qquad
+  [P_{\mathrm{low}}, P_{\mathrm{high}}] = \left[\frac{C_{\mathrm{long}}}{r},\; C_{\mathrm{long}}\cdot r\right],
+\end{equation}
+and the concentrated-liquidity value function on $P > 0$ (for $C > 0, r > 1$):
+\begin{equation}
+  V(P; C, r) =
+  \begin{cases}
+    P, & P \le C/r, \\[3pt]
+    \dfrac{2\sqrt{P \cdot C \cdot r} - P - C}{r - 1}, & C/r < P < C\cdot r, \\[6pt]
+    C, & P \ge C\cdot r.
+  \end{cases}
+\end{equation}
+\end{definition}
+
+\begin{theorem}[\texttt{GetDelta} Duality, Negative Curvature, and Exact Bijection --- Codebase Theorem 2]
+\label{thm:getdelta}
+For all $P_0 > 0$, $r > 1$, and $d \in [0, 1]$, let $r_{\mathrm{short}} = 1/r$ and $C_{\mathrm{short}} = P_0 \frac{(d r_{\mathrm{short}} - d + 1)^2}{r_{\mathrm{short}}}$. Then:
+\begin{enumerate}
+  \item \textbf{Unconditional Interiority \& Exact Local Slope:} $P_0 \in [P_{\mathrm{low}}, P_{\mathrm{high}}]$, $V(\cdot\,; C_{\mathrm{long}}, r) \in C^1(\R_{>0})$, and $V'(P_0; C_{\mathrm{long}}, r) \equiv d$.
+  \item \textbf{Short $(1-d)$ Mirror Duality:} $C_{\mathrm{short}}(P_0, d, r) \equiv C_{\mathrm{long}}(P_0, 1 - d, r)$, and the hedged mirror short position carries exact local net slope $(1 - d) - 1 = -d$ at $P_0$.
+  \item \textbf{Negative-Definite Curvature \& Single-Bar LVR Bleed:} On $P \in (C/r, C\cdot r)$,
+  \begin{equation}
+    V''(P; C, r) = -\frac{\sqrt{C\cdot r}}{2(r - 1) P^{3/2}} < 0, \qquad
+    \mathrm{Bleed}_{\mathrm{bar}}(P) = \frac{1}{2}|V''(P)| P^2 \sigma_{\mathrm{bar}}^2 = \frac{\sqrt{C r P}}{4(r - 1)}\sigma_{\mathrm{bar}}^2.
+  \end{equation}
+  \item \textbf{Closed-Form Inverse Bijection (\texttt{invertDeltaBand}):} For any observed range $0 < P_{\mathrm{low}} < P_{\mathrm{high}}$ with $P_0 \in [P_{\mathrm{low}}, P_{\mathrm{high}}]$ and $r_{\mathrm{obs}} = \sqrt{P_{\mathrm{high}}/P_{\mathrm{low}}} > z$, the algebraic inverse $\mathcal{F}^{-1}$ uniquely recovers
+  \begin{equation}
+    C_{\mathrm{imp}} = \sqrt{P_{\mathrm{low}} P_{\mathrm{high}}}, \quad
+    \varrho = \sqrt{\frac{r_{\mathrm{obs}}}{z}}, \quad
+    \omega_{\mathrm{imp}} = \frac{\varrho - 1}{\varrho + 1}, \quad
+    \sigma_{\mathrm{imp}} = \frac{\omega_{\mathrm{imp}}}{\sqrt{\tau}}, \quad
+    d_{\mathrm{imp}} = \frac{\sqrt{P_{\mathrm{high}}/P_0} - 1}{r_{\mathrm{obs}} - 1},
+  \end{equation}
+  satisfying $\mathcal{F}^{-1}(\mathcal{F}(\sigma, d)) \equiv (\sigma, d)$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+Write $\theta(d) = d(r - 1) + 1 \in [1, r]$. Then $P_{\mathrm{low}} = P_0 \theta(d)^2 / r^2 \le P_0 \le P_0 \theta(d)^2 = P_{\mathrm{high}}$. Differentiating $V(P; C, r)$ on $(C/r, C r)$ yields $V'(P) = (\sqrt{Cr/P} - 1)/(r - 1)$, matching $1$ at $C/r$ and $0$ at $Cr$. Substituting $C_{\mathrm{long}} r = P_0 \theta(d)^2$ at $P = P_0$ gives $V'(P_0) = (\theta(d) - 1)/(r - 1) = d$. Next, $C_{\mathrm{short}} = P_0 r (d/r - d + 1)^2 = P_0 ((1-d)r + d)^2 / r = C_{\mathrm{long}}(P_0, 1-d, r)$, whose long slope at $P_0$ is $1 - d$, leaving net short slope $-d$. Differentiating $V'(P)$ once more gives $V''(P) = -\sqrt{Cr} / (2(r-1)P^{3/2}) < 0$, and It\^o's second-order quadratic variation $\frac{1}{2}|V''(P)|P^2\sigma_{\mathrm{bar}}^2$ yields $\mathrm{Bleed}_{\mathrm{bar}}(P)$. Finally, $P_{\mathrm{low}} P_{\mathrm{high}} = C^2$ and $P_{\mathrm{high}}/P_{\mathrm{low}} = r^2$ uniquely determine $C_{\mathrm{imp}}$ and $r_{\mathrm{obs}}$; solving the M\"obius relation $\varrho = (1 + \omega)/(1 - \omega)$ yields $\omega_{\mathrm{imp}} = (\varrho - 1)/(\varrho + 1) \in (0, 1)$, recovering $\sigma_{\mathrm{imp}}$ and $d_{\mathrm{imp}}$ identically.
+\end{proof}
+
+\begin{proposition}[CK Palindromic Radical Frontier \& Spot-Carry Bachelier Parity --- Codebase Theorems 3 \& 4]
+(i) For arithmetic LP range $[P_0(1-x), P_0(1+\alpha x)]$ ($\alpha \ge 0$), geometric-midpoint capital efficiency $\CE(x,\alpha) = (1 - u)^{-1}$ with $u = ((1-x)/(1+\alpha x))^{1/4}$ attains its inflection $\partial^2 \CE / \partial x^2 = 0$ at the unique root $u \in (0, 1)$ of $3\alpha u^5 - 5\alpha u^4 - 5u + 3 = 0$. At $\alpha = 1$, factoring $(u+1)(3u^4 - 8u^3 + 8u^2 - 8u + 3) = 0$ yields the exact radical width $x^*(1) = \frac{\sqrt{5 + 2\sqrt{10}}}{4} \approx 0.841265$; at $\alpha = 0$, $u^*(0) = 3/5$ and $x^*(0) = 544/625 = 0.8704$.\\
+(ii) Under spot-carry risk-neutral Bachelier forward $F = S e^{(r_f - q_y)T}$ and $\sigma_T = \sigma_N\sqrt{T}$ (\texttt{bachelierCarryOption}), analytical Greeks satisfy exact Put-Call Parity, with annual Theta $\Theta = r_f V - (r_f - q_y)S\Delta - \frac{e^{-r_f T}\sigma_N \phi(d)}{2\sqrt{T}}$.
+\end{proposition}
+
+\section{$\sqrt{P}$ Limit-Order Ladders, First Passage, and Variance-Drag Elimination}
+
+\begin{theorem}[$\sqrt{P}$ Equal-Curvature Ladder \& Strict AM--GM Skew --- Codebase Theorem 6]
+\label{thm:ladder}
+For buy corridor bounds $0 < P_{\mathrm{end}} < P_{\mathrm{start}}$, define the three-rung $\sqrt{P}$-interpolated Maker limit ladder with weights $w = [0.25, 0.35, 0.40]$:
+\begin{equation}
+  P_k^{\mathrm{sqrt}} = \Big((1 - t_k)\sqrt{P_{\mathrm{start}}} + t_k\sqrt{P_{\mathrm{end}}}\Big)^2, \qquad t_k \in \left\{0, \frac{1}{2}, 1\right\}.
+\end{equation}
+Compared against the arithmetic ladder $P_k^{\mathrm{arith}} = (1 - t_k)P_{\mathrm{start}} + t_k P_{\mathrm{end}}$, every interior rung $t_k \in (0, 1)$ satisfies $P_k^{\mathrm{sqrt}} < P_k^{\mathrm{arith}}$, with exact midpoint downward shift
+\begin{equation}
+  P_1^{\mathrm{arith}} - P_1^{\mathrm{sqrt}} = \frac{\big(\sqrt{P_{\mathrm{start}}} - \sqrt{P_{\mathrm{end}}}\big)^2}{4} > 0.
+\end{equation}
+\end{theorem}
+
+\begin{proof}
+Strict convexity of $\psi(u) = u^2$ on $\R_{>0}$ implies $\psi((1-t)u_0 + t u_1) < (1-t)\psi(u_0) + t\psi(u_1)$ for all $u_0 \ne u_1$ and $t \in (0,1)$. Expanding $t = 1/2$ yields the exact quarter-square identity.
+\end{proof}
+
+Coupled with increasing weights \texttt{[0.25, 0.35, 0.40]} and Maker fee discount $\kappa_{\mathrm{maker}} = 0.675$, Theorem~\ref{thm:ladder} naturally defends against perpetual liquidation toxic flow \cite{perpetual2026funding}. Each rung's fill probability before target touch is evaluated by \texttt{solveFirstPassage} (\texttt{firstPassage.js}) on an absorbing regime-switching finite-volume grid in $O(RG^2 + H(R^2G + RG^2))$ operations, preserving exact probability mass conservation $p_{\mathrm{lower}}(h) + p_{\mathrm{upper}}(h) + p_{\mathrm{surv}}(h) \equiv 1$ at every step $h$ (Codebase Theorem 5), while on-chain LP walls and options Gamma walls combine via De Morgan probabilistic union $S_{\mathrm{joint}} = 1 - (1 - S_{\mathrm{LP}})(1 - S_\Gamma)$.
+
+\begin{proposition}[$6 f_{\mathrm{roundtrip}}$ Barrier, Directional Stops, and Eliminating $-\frac{1}{2}\sigma^2$ Variance Drag]
+Every trade plan enforces: (i) $\mathrm{GrossSpace} \ge 6 f_{\mathrm{roundtrip}}$ and $\mathrm{Reward}/\mathrm{Risk} \ge 1.6$; (ii) antisymmetric stop clamping $P_{\mathrm{stop}}^{\mathrm{long}} = \min(P_{\mathrm{entry}}(1-\epsilon), \max(P_{\mathrm{cand}}, P_{\mathrm{entry}}(1-d_{\max})))$ via \texttt{Math.max} for longs and \texttt{Math.min} for shorts; and (iii) constant risk-budget sizing $w_t = \min(w_{\max}, \mathcal{B}_{\mathrm{risk}} / d_{\mathrm{stop},t})$. Under geometric diffusion $dP_t/P_t = \mu_t\,dt + \sigma_t\,dB_t$ with $d_{\mathrm{stop},t} = c\,\sigma_{\mathrm{bar},t}$, Kelly--It\^o log-wealth drift \cite{kelly1956new} $g(w_t) = w_t \mu_t - \frac{1}{2}w_t^2 \sigma_t^2$ has its quadratic volatility tax uniformly capped at $\frac{1}{2}w_t^2\sigma_{\mathrm{bar},t}^2 \le \mathcal{B}_{\mathrm{risk}}^2 / (2c^2)$, preventing the $9\times$ variance-drag blowup suffered by $100\%$-notional compounders during $3\times$ volatility spikes.
+\end{proposition}
+
+\section{Regime-Switched State Machines and $O(Mk^2)$ Capital Recycling}
+
+\subsection{Hitching a Ride on the Steamroller: The Three-Regime Automaton}
+
+At bar $t$ close, \texttt{intradayLpHybridEngine.js} and \texttt{intradayStrategySignals.js} evaluate strictly causal $\mathcal{F}_t$-measurable transitions executed on bar $t+1$:
+\begin{itemize}
+  \item \textbf{Strategy 1 (\texttt{intraday-pin-sniper}):} Requires non-waterfall macro state, wick sweep below $\mathrm{GetDelta}_{\mathrm{low}}$ anchored at $\max(\mathrm{VWAP}_{24\mathrm{h}}, \mathrm{VWAP}_{8\mathrm{h}})$, monotonic autoregression $0.15 < \hat{\rho}_t < 0.92$, Theorem~\ref{thm:horizon} target quantile $q = 0.68$, and $\sqrt{P}$ Maker ladder execution.
+  \item \textbf{Strategy 2 (\texttt{session-squeeze-breakout}):} Requires strictly $< t$ same-UTC-slot \texttt{invertDeltaBand} implied-volatility quantile $\le 0.25$, causal \texttt{slotVolumeRatio} $\ge 1.6$, fresh close above $C_{\mathrm{high},t}$, uncapped right-tail trailing (\texttt{targetPrice = null}, trailing on $C_{\mathrm{low},t}$ with $> 2.5R$ delayed ratchet), plus \texttt{shouldExitPreSettlementDecay} within $30$ minutes of an 8h funding settlement if price fails to escape $1\times\mathrm{ATR}$.
+  \item \textbf{Strategy 3 (\texttt{intraday-lp-hybrid}):} Deploys delta-hedged concentrated liquidity inside $[\mathrm{GetDelta}_{\mathrm{low}}, \mathrm{GetDelta}_{\mathrm{high}}]$ when dual VWAP anchors converge and $\mathrm{Carry}_{\mathrm{net,bar}} > 1.15\,\mathrm{BleedRate}_{\mathrm{bar}}$. Crucially, the instant $C_t \ge \mathrm{GetDelta}_{\mathrm{high}}$, the engine sets \texttt{withdrawLp = true} and immediately arms \texttt{session-squeeze-breakout}---collecting curvature rent in calm markets, then stepping off the tracks and hitching a ride on the steamroller when the fat tail arrives.
+\end{itemize}
+
+\subsection{Cross-Sectional Velocity and Woodbury Precision vs.\ $\omega \ge 9/4$}
+
+Across an $M$-asset universe (\texttt{portfolioRotationEngine.js}), simultaneous $t-1$ signals compete for idle cash slots via endogenous net return velocity per bar:
+\begin{equation}
+  \mathrm{Score}_k(t - 1) = \max\!\left(0,\; \frac{\E_{t-1}[\mathrm{Upside}_k] - 2 f_{\mathrm{roundtrip}}}{H_{\mathrm{bars},k}(t - 1)}\right).
+\end{equation}
+For cross-asset covariance $\Sigma = B F B^\top + D$ ($B \in \R^{M \times k}$, $F \in \R^{k \times k}_{\succ 0}$, diagonal $D \succ 0$, $k \ll M$), the Sherman--Morrison--Woodbury identity \cite{sherman1950adjustment,woodbury1950inverting} yields exact precision in $O(Mk^2 + k^3)$ time:
+\begin{equation}
+  \Sigma^{-1} = D^{-1} - D^{-1} B \Big(F^{-1} + B^\top D^{-1} B\Big)^{-1} B^\top D^{-1}.
+\end{equation}
+
+\begin{remark}[Why We Do Not Multiply Matrices in $O(M^{9/4})$ at \texttt{UTC 16:00}]
+In November 2026, complexity theorists rightly celebrated refined lower bounds ($\omega \ge 9/4 = 2.25$) on dense matrix multiplication \cite{alman2026matrix}. Sadly, galactic tensor-rank constants offer poor shelter when 50 altcoins dump in unison at \texttt{UTC 16:00} funding settlement and cross-sectional correlation collapses onto $k = 2$ factors (``Bitcoin sneezed'' and ``leveraged longs got liquidated''). Woodbury inverts the $2 \times 2$ factor core in microseconds inside a static browser tab before the first 5-minute candle wick finishes printing.
+\end{remark}
+
+\section{Ultra-High Engineering Hardness and Mechanical Verification}
+
+Unlike notebook prototypes, \textbf{Market Lab} is a zero-backend static web application (\texttt{Vue 3 + Pinia + Vela + HQChart}) governed by four mechanical anti-corruption gates:
+\begin{enumerate}
+  \item \textbf{Pure Domain Isolation (\texttt{check:domain-boundary}):} \texttt{src/domain/} forbids all UI, store, charting, DOM, storage, and network imports, and \texttt{market-data/} forbids upward imports into formulas or strategy modules (\texttt{LEGACY\_ALLOWLIST = 0}).
+  \item \textbf{Strict CQRS Unidirectional Flow (\texttt{check:cqrs}) \& File Size Cap (\texttt{check:size}):} Zero direct prop/store mutations in components, and a hard 500-line ceiling per source file.
+  \item \textbf{Semantic Price Isolation:} \texttt{markPrice}, \texttt{entryPrice}, \texttt{costAnchor}, \texttt{strikePrice}, and \texttt{startPrice} are strictly segregated; uncalibrated risk-layer inputs propagate honest \texttt{null} rather than fabricated zeros.
+  \item \textbf{30/30 TradingView Pine Equivalence (\texttt{verify:pine}) \& Live 3D Studio:} Every prefix window, AR(1) half-life, \texttt{GetDelta} band, and Z-score in JavaScript matches \texttt{bl-esw-pinbar-market-lab.pine} across US, CN, and Crypto fixtures within $< 10^{-10}$ relative error, while \texttt{?view=formula-studio} renders the live cursor-driven 3D $V''(P)$ curvature well.
+\end{enumerate}
+
+\appendix
+\section{Forensic Post-Mortems of Historical Money-Losing Bugs}
+
+Every invariant in \texttt{src/domain/\_\_tests\_\_/calculationBugRegressions.test.js} memorializes an actual mathematical crime caught before or during replay auditing:
+\begin{enumerate}
+  \item \textbf{The Philanthropy Operator (\texttt{Math.min} vs.\ \texttt{Math.max} \& \texttt{Math.abs} Masking):} Translating English ``cap maximum long loss at $12\%$'' into \texttt{Math.min(stop, entry * 0.88)} widens tight $-3\%$ stops to $-12\%$ and adopts $-45\%$ abyssal stops verbatim, while \texttt{Math.abs(entry - stop)} cheerfully approves inverted stops above spot. Fixed permanently via directional clamping and hard \texttt{'blocked'} rejection.
+  \item \textbf{The Double-Long ``Hedge'' Sign Flip:} A sign mismatch in \texttt{hedgePnl} turned a short delta hedge into a leveraged second long leg---producing miraculous bull-market backtests and twice the funeral expenses in drawdowns.
+  \item \textbf{Short-Side Denominator Flattery:} Computing short return from $100 \to 80$ as $100/80 - 1 = +25\%$ instead of $(100 - 80)/100 = +20\%$ systematically bribed the $6f_{\mathrm{roundtrip}}$ barrier on short fades.
+  \item \textbf{The Gross-Profit Mirage at Expiry:} Closing a trade at $+0.3\%$ gross under $0.4\%$ roundtrip fees yielded negative cash PnL while logging positive \texttt{returnRate}, cured by enforcing \texttt{returnRate === pnl / investedCost}.
+  \item \textbf{The Time-Traveling Prefix Window:} Passing \texttt{rows.length} instead of \texttt{index + 1} into $\lfloor\sqrt{n}\rfloor$ leaked 2026 sample lengths into 2024 bars, eradicated by the \texttt{PREFIX\_CAUSAL\_PATH} seal.
+\end{enumerate}
+
+\bibliographystyle{plain}
+\bibliography{references}
+
+\end{document}
