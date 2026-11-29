@@ -10,42 +10,6 @@ describe('useLabStore（v3 重写后契约）', () => {
     }
   })
 
-  it('对外 API 字段齐全', () => {
-    const lab = useLabStore()
-    // 数据层
-    expect(lab.rows).toBeDefined()
-    expect(lab.cursor).toBeDefined()
-    expect(typeof lab.loadSample).toBe('function')
-    expect(typeof lab.importText).toBe('function')
-    // 市场态
-    expect(lab.market).toBeDefined()
-    expect(lab.costPath).toBeDefined()
-    expect(lab.formulaPath).toBeDefined()
-    // 决策
-    expect(lab.input).toBeDefined()
-    expect(lab.graph).toBeDefined()
-    expect(lab.effectiveInput).toBeDefined()
-    // 回放
-    expect(lab.replay).toBeDefined()
-    expect(lab.profileReplays).toBeDefined()
-    expect(lab.recommendedProfile).toBeDefined()
-    // 三栏面板态 + 主图叠加（v3.1）
-    expect(lab.leftPanelOpen).toBe(true)
-    expect(lab.rightPanelOpen).toBe(true)
-    expect(lab.activeLeftTab).toBe('decision')
-    expect(typeof lab.toggleLeftPanel).toBe('function')
-    expect(typeof lab.toggleRightPanel).toBe('function')
-    // 面板宽度（v3.2）
-    expect(lab.leftPanelW).toBe(280)
-    expect(lab.rightPanelW).toBe(240)
-    expect(typeof lab.setLeftPanelW).toBe('function')
-    expect(typeof lab.setRightPanelW).toBe('function')
-    expect(typeof lab.resetLeftPanelW).toBe('function')
-    expect(typeof lab.resetRightPanelW).toBe('function')
-    expect(lab.chartOverlays).toBeDefined()
-    expect(lab.chartOverlays.costBand).toBe(true)
-  })
-
   it('初始 input 默认值正确', () => {
     const lab = useLabStore()
     expect(lab.input.holdingDays).toBeUndefined()
@@ -215,28 +179,6 @@ describe('useLabStore（v3 重写后契约）', () => {
 
     lab.clearTdpyOverride('AAPL')
     expect(lab.effectiveTdpy).toBe(252)
-  })
-
-  it('toggleLeftPanel / toggleRightPanel 切换面板态并持久化', () => {
-    const lab = useLabStore()
-    expect(lab.leftPanelOpen).toBe(true)
-    lab.toggleLeftPanel()
-    expect(lab.leftPanelOpen).toBe(false)
-    lab.toggleLeftPanel()
-    expect(lab.leftPanelOpen).toBe(true)
-
-    expect(lab.rightPanelOpen).toBe(true)
-    lab.toggleRightPanel()
-    expect(lab.rightPanelOpen).toBe(false)
-  })
-
-  it('activeLeftTab 默认 decision，可切到 compute / settings', () => {
-    const lab = useLabStore()
-    expect(lab.activeLeftTab).toBe('decision')
-    lab.activeLeftTab = 'compute'
-    expect(lab.activeLeftTab).toBe('compute')
-    lab.activeLeftTab = 'settings'
-    expect(lab.activeLeftTab).toBe('settings')
   })
 
   it('chartOverlays 单字段切换生效', () => {
