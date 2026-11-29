@@ -1,9 +1,6 @@
-import { computeKDJ } from '../indicators/kdj.js'
-import { computeRSI } from '../indicators/rsi.js'
 import { resolveChartOverlayPlan } from './chartPaneLayout.js'
 import { buildMarketLabChartControls } from './marketLabChartControls.js'
 import { buildMarketLabChartGuides } from './marketLabChartGuides.js'
-import { materializeCenterSeries } from './marketLabCenterSeries.js'
 import {
   DEFINITIONS,
   MARKET_LAB_CHART_INDICATOR_CATALOG,
@@ -22,8 +19,6 @@ export function queryMarketLabChartSeries({
   rows = [],
   formulaPath = [],
   costPath = [],
-  causalPath = [],
-  centerPath = [],
   strategyPath = [],
   overlays = {},
   entryPrice = null,
@@ -34,8 +29,6 @@ export function queryMarketLabChartSeries({
     rows,
     formulaPath,
     costPath,
-    causalPath,
-    centerPath,
     strategyPath,
     entryPrice,
     position,
@@ -46,10 +39,7 @@ export function queryMarketLabChartSeries({
     formulaPath: context.formulaPath,
     strategyPath: context.strategyPath,
   })
-  const candidates = [
-    ...materializeCenterSeries(context, plan),
-    ...DEFINITIONS.map((definition) => materialize(definition, context, plan)),
-  ]
+  const candidates = DEFINITIONS.map((definition) => materialize(definition, context, plan))
   const groups = MARKET_LAB_CHART_INDICATOR_GROUPS.map((meta) => buildGroup(meta, candidates, context.rows)).map(
     (item) => ({
       ...item,
@@ -62,7 +52,6 @@ export function queryMarketLabChartSeries({
 
   return {
     dates: context.rows.map((row) => row?.date).filter(validTime),
-    centerDescriptors: candidates.filter((candidate) => candidate.centerFormula),
     groups,
     controls,
     availability: controls,
@@ -71,30 +60,16 @@ export function queryMarketLabChartSeries({
   }
 }
 
-function buildContext({
-  rows,
-  formulaPath,
-  costPath,
-  causalPath,
-  centerPath,
-  strategyPath,
-  entryPrice,
-  position,
-  replay,
-}) {
+function buildContext({ rows, formulaPath, costPath, strategyPath, entryPrice, position, replay }) {
   const safeRows = Array.isArray(rows) ? rows : []
   return {
     rows: safeRows,
     formulaPath: Array.isArray(formulaPath) ? formulaPath : [],
     costPath: Array.isArray(costPath) ? costPath : [],
-    causalPath: Array.isArray(causalPath) ? causalPath : [],
-    centerPath: Array.isArray(centerPath) ? centerPath : [],
     strategyPath: Array.isArray(strategyPath) ? strategyPath : [],
     entryPrice,
     position: position && typeof position === 'object' ? position : {},
     replay: replay && typeof replay === 'object' ? replay : {},
-    kdj: safeCompute(() => computeKDJ(safeRows)),
-    rsi: safeCompute(() => computeRSI(safeRows)),
   }
 }
 
@@ -135,12 +110,6 @@ function buildGroup(meta, candidates, rows) {
 function buildPoints(definition, selected, context) {
   if (definition.kind === 'constant') return constantPoints(context.rows, selected.value)
   if (definition.kind === 'equity') return equityPoints(context.rows, context.replay?.equityCurve)
-  if (definition.kind === 'kdj-mean')
-    return derivedPoints(context.kdj, (row) =>
-      Number.isFinite(row?.k) && Number.isFinite(row?.d) ? (row.k + row.d) / 2 : null,
-    )
-  if (definition.kind === 'kdj-j') return derivedPoints(context.kdj, (row) => row?.j)
-  if (definition.kind === 'rsi') return derivedPoints(context.rsi, (row) => row?.custom)
 
   const path = context[selected.source]
   if (definition.pointMode === 'latest') {
@@ -189,13 +158,6 @@ function equityPoints(rows, curve) {
   })
 }
 
-function derivedPoints(path, valueAt) {
-  return path.flatMap((row) => {
-    const value = valueAt(row)
-    return validTime(row?.date) && Number.isFinite(value) ? [{ time: row.date, value }] : []
-  })
-}
-
 function missingSource(definition) {
   return definition.sources.map((source) => `${source.source}.${source.field}`).join('|')
 }
@@ -214,14 +176,6 @@ function groupReason({ state, groupActive }) {
 
 function readGate(plan, gate) {
   return gate.split('.').reduce((value, key) => value?.[key], plan) === true
-}
-
-function safeCompute(compute) {
-  try {
-    return compute()
-  } catch {
-    return []
-  }
 }
 
 function validTime(value) {

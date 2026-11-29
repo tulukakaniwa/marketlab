@@ -69,7 +69,13 @@ describe('buildDailyReplay', () => {
   })
 
   it('正常输出权益曲线 + 数值有限', () => {
-    const r = buildDailyReplay(rows, baseInput)
+    let x = 0
+    const ouRows = makeRows(200, (i) => {
+      const shock = 4.5 * Math.sin(i * 0.55) + 2.2 * Math.cos(i * 1.07)
+      x = 0.88 * x + shock
+      return 100 + x
+    })
+    const r = buildDailyReplay(ouRows, baseInput)
     expect(Number.isFinite(r.totalPnl)).toBe(true)
     expect(Number.isFinite(r.maxDrawdown)).toBe(true)
     expect(Number.isFinite(r.maxDrawdownPct)).toBe(true)
@@ -292,15 +298,26 @@ describe('buildDailyReplay', () => {
       intrabarPolicy: 'open-gap-first-then-stop-first-when-intrabar-order-unknown',
     })
 
-    const gapAboveTarget = accountExit({
+    const gapAboveTargetClean = accountExit({
+      ...shared,
+      row: { date: '2024-02-05', open: 115, high: 120, low: 111, close: 114 },
+    })
+    expect(gapAboveTargetClean.events[0]).toMatchObject({
+      reason: '目标',
+      fillPrice: 115,
+      intrabarBothHit: false,
+      exitPriceSource: 'open-gap-through-target',
+    })
+
+    const gapAboveTargetWithStopHit = accountExit({
       ...shared,
       row: { date: '2024-02-05', open: 115, high: 120, low: 85, close: 100 },
     })
-    expect(gapAboveTarget.events[0]).toMatchObject({
-      reason: '目标',
-      fillPrice: 115,
+    expect(gapAboveTargetWithStopHit.events[0]).toMatchObject({
+      reason: '失效',
+      fillPrice: 90,
       intrabarBothHit: true,
-      exitPriceSource: 'open-gap-through-target',
+      exitPriceSource: 'stop-touch',
     })
 
     const gapBelowStop = accountExit({

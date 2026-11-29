@@ -51,7 +51,9 @@ function pct(value) {
           <td>{{ num(order.targetPrice) }}</td>
           <td>{{ num(order.notional) }}</td>
           <td>{{ num(order.amount, 6) }}</td>
-          <td v-if="hasDiagnostics">{{ pct(diagAt(idx)?.fillBeforeTargetProb) }}</td>
+          <td v-if="hasDiagnostics">
+            {{ pct(diagAt(idx)?.sqrtPassage?.fillBeforeTargetProb ?? diagAt(idx)?.fillBeforeTargetProb) }}
+          </td>
           <td>{{ signed(order.expectedProfit) }}</td>
         </tr>
         <tr v-if="!orders.length">

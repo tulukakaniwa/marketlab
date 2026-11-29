@@ -97,12 +97,15 @@ describe('M4 Workbench Components', () => {
     )
 
     expect(new Set(hudTexts).size).toBe(3)
+    expect(hudTexts[0]).toContain('w_1*')
+    expect(hudTexts[0]).toContain('OU u(P)')
+    expect(hudTexts[0]).toContain('cex-perp-mm')
     expect(hudTexts[2]).toContain('netCarry')
-    expect(hudTexts[2]).toContain('Curvature流血')
+    expect(hudTexts[2]).toContain('精确Bregman流血')
     expect(hudTexts[2]).toContain('research-only')
   })
 
-  it('PortfolioRotationDialog formats intraday ISO timestamps and displays intraday utilization legend', async () => {
+  it('PortfolioRotationDialog formats intraday ISO timestamps, Woodbury tail diagnostics, and trade side badges', async () => {
     const wrapper = mount(PortfolioRotationDialog, {
       props: {
         open: true,
@@ -129,6 +132,17 @@ describe('M4 Workbench Components', () => {
             profitFactor: Infinity,
             activeCount: 0,
           },
+          woodburyDiagnostics: {
+            enabled: true,
+            status: 'ready',
+            rank: 2,
+            crashFrameCount: 4,
+            tailFactorVarianceShare: 0.32,
+            effectiveDiversificationRatio: 1.45,
+            rerankedCount: 2,
+            penaltyAppliedSymbols: ['SOLUSDT'],
+            tailBetaMap: { ETHUSDT: 0.91, SOLUSDT: 1.38 },
+          },
           equityCurve: [
             { date: '2026-10-23T00:00:00.000Z', equity: 1, benchmarkEquity: 1, utilization: 0 },
             { date: '2026-10-25T12:45:00.000Z', equity: 1.052, benchmarkEquity: 1.015, utilization: 0.4 },
@@ -137,6 +151,7 @@ describe('M4 Workbench Components', () => {
           recentTrades: [
             {
               symbol: 'ETHUSDT',
+              side: 'sell',
               legLabel: '压缩突破',
               entryDate: '2026-10-23T08:15:00.000Z',
               exitDate: '2026-10-23T11:30:00.000Z',
@@ -151,9 +166,19 @@ describe('M4 Workbench Components', () => {
 
     expect(wrapper.text()).toContain('15m · 35040 bars/yr')
     expect(wrapper.text()).toContain('单期仓位利用率')
+    expect(wrapper.text()).toContain('Woodbury')
+    expect(wrapper.text()).toContain('SOLUSDT')
+    expect(wrapper.text()).toContain('做空 SHORT')
     expect(wrapper.text()).toContain('10-23 08:15→10-23 11:30')
     expect(wrapper.text()).toContain('13bar')
     await wrapper.find('.pr-click-row').trigger('click')
     expect(wrapper.emitted('jump-symbol')).toEqual([['ETHUSDT']])
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    expect(wrapper.emitted('close')).toHaveLength(1)
+    await wrapper.setProps({ open: false })
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    expect(wrapper.emitted('close')).toHaveLength(1)
+    wrapper.unmount()
   })
 })

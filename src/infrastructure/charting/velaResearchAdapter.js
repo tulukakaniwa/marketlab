@@ -187,14 +187,8 @@ function priceLabel(control, fallback) {
   return (
     {
       costBand: '成本带',
-      volBand: 'GetDelta 价格带',
+      volBand: '指数 GetDelta 价格带',
       lpBand: 'LP 价格带',
-      causalEquilibrium: '价格滤波参考',
-      statisticalCenter: '统计回归中心',
-      vwapCost: '成交量加权重心（研究）',
-      cohortCost: '随机换手存续成本代理',
-      supplyDemand: '供需均衡（参数场景）',
-      fundamental: '基本面估值（参数场景）',
       entryLine: '入场价',
       strategyOverlay: '策略防守 / 目标轨',
       executionMarkers: '目标 / 失效',

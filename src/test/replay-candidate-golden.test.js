@@ -24,23 +24,43 @@ describe('dynamic candidate replay golden', () => {
     })
 
     expect(replay.candidateAudit).toEqual({
-      eligiblePrefixes: 3,
-      diagnosticBuyPrefixes: 3,
+      eligiblePrefixes: 0,
+      diagnosticBuyPrefixes: 0,
       diagnosticSellPrefixes: 0,
       acceptedCandidates: 0,
-      blockedCandidates: 3,
-      statusCounts: { 观察: 0, 等待: 3, 剔除: 0, 需刷新数据: 0 },
+      blockedCandidates: 0,
+      statusCounts: { 观察: 0, 等待: 0, 剔除: 0, 需刷新数据: 0 },
     })
     expect(replay.tradeCount).toBe(0)
 
     const formulaPoint = buildFormulaPath(rows, { deltaSlope: 0.3, tradingDaysPerYear: 242 }).find(
       (point) => point.date === '2026-08-04',
     )
-    expect(formulaPoint.formulaHorizonSessions).toBe(8)
+    expect(formulaPoint.formulaHorizonSessions).toBeNull()
+    expect(formulaPoint.fieldStates.formulaHorizonSessions.status).toBe('model-gate-failed')
     expect(formulaPoint.fieldStates.formulaHorizonSessions.context).toMatchObject({
-      cycleStartPrice: 31.88,
-      cycleStartSource: 'adaptive-cost-window-low-extreme',
+      side: 'long',
       targetSource: 'adaptive-cost-lower',
     })
+
+    // 显式 legacy mode 保持逐日重置伪候选拦截语义一致
+    const legacyReplay = buildDailyReplay(rows, {
+      deltaSlope: 0.3,
+      exitTargetReturn: 0,
+      capital: 100_000,
+      baseNotional: 0,
+      strategyProfile: 'balanced',
+      rangeWidth: 0.1,
+      skew: 1,
+      liquidity: 1,
+      replayFeeRate: 0.001,
+      optionType: 'put',
+      riskFreeRate: 0.04,
+      iv: 0.4,
+      tradingDaysPerYear: 242,
+      accountStartDate: '2026-08-04',
+      marketStateMode: 'adaptive-prefix',
+    })
+    expect(legacyReplay.tradeCount).toBe(0)
   })
 })

@@ -72,11 +72,12 @@ export function useIntradayLabState({
   const intradayResonance = computed(() => {
     const latestMarket = market.value
     const latestFormula = formulaPath.value.at(-1)
-    if (!positive(latestMarket?.markPrice) || !positive(latestFormula?.deltaLower)) return null
+    const bandLow = positive(latestFormula?.deltaLower) ?? positive(latestMarket?.costLow)
+    if (!positive(latestMarket?.markPrice) || !bandLow) return null
     return analyzeIntradayResonance({
       currentPrice: latestMarket.markPrice,
-      deltaLow: latestFormula.deltaLower,
-      deltaHigh: positive(latestFormula.deltaUpper),
+      deltaLow: bandLow,
+      deltaHigh: positive(latestFormula?.deltaUpper) ?? positive(latestMarket?.costHigh),
       atrPercent: latestMarket.atrPercent,
       lpOnchain: effectiveInput.value?.lpOnchainSnapshot ?? null,
       source: data.source.value,
@@ -108,15 +109,22 @@ export function useIntradayLabState({
     const diag = strat?.diagnostics ?? null
     const latestMicro = intradayMicrostructure.value.at(-1) ?? null
     const latestFormula = formulaPath.value.at(-1) ?? null
+    const latestMr = latestFormula?.fieldStates?.formulaHorizonSessions?.context?.meanReversion ?? null
     const ladder = orderLadderDiagnostics.value
-    const firstOrderProb =
+    const ouTargetProb =
+      diag?.ouTargetProb ??
+      strat?.latestSignal?.ouTargetProb ??
       ladder?.orders?.find((o) => Number.isFinite(o?.sqrtPassage?.fillBeforeTargetProb))?.sqrtPassage
         ?.fillBeforeTargetProb ??
-      ladder?.sqrtLadderSummary?.expectedSqrtFillShare ??
       null
+    const ouExpectedBars = diag?.ouExpectedBars ?? strat?.latestSignal?.ouExpectedBars ?? null
+    const side = strat?.active ? (strat?.activePosition?.side ?? strat?.latestSignal?.side ?? diag?.side ?? null) : null
+    const rungs = diag?.rungs?.length ? diag.rungs : intradayChartOverlays.value.makerRungs
+    const ledgerMode = diag?.dualLedger?.ledgerMode ?? diag?.ledgerMode ?? 'cex-perp-mm'
     return {
       strategyId: strat?.strategyId ?? 'off',
       active: Boolean(strat?.active),
+      side,
       interval: activeInterval.value,
       barsPerYear: effectiveBarsPerYear.value,
       horizonBars:
@@ -124,13 +132,20 @@ export function useIntradayLabState({
         (Number.isFinite(latestFormula?.formulaHorizonSessions)
           ? Math.ceil(latestFormula.formulaHorizonSessions)
           : null),
-      halfLifeBars: diag?.halfLifeBars ?? null,
-      netCarryPerBar: diag?.netCarryPerBar ?? null,
-      curvatureBleedPerBar: diag?.curvatureBleedPerBar ?? null,
+      halfLifeBars: diag?.halfLifeBars ?? latestMr?.halfLifeBars ?? null,
+      kappaPAdj: diag?.kappaPAdj ?? latestMr?.kappaPAdj ?? null,
+      yangZhangAnnualVol: market.value?.yangZhangAnnualVol ?? market.value?.annualVol ?? null,
+      ledgerMode,
+      dualLedger: diag?.dualLedger ?? null,
+      netCarryPerBar: diag?.netCarryPerBar ?? diag?.dualLedger?.netCarryPerBar ?? null,
+      curvatureBleedPerBar:
+        diag?.curvatureBleedPerBar ?? diag?.dualLedger?.exactJumpBleed ?? latestFormula?.deltaExactBleedRate ?? null,
       carryToBleedRatio: diag?.carryToBleedRatio ?? null,
       mode: diag?.mode ?? null,
-      rungs: diag?.rungs?.length ? diag.rungs : intradayChartOverlays.value.makerRungs,
-      firstPassageProb: firstOrderProb,
+      rungs,
+      weights: rungs.map((r) => r.weight),
+      ouTargetProb,
+      ouExpectedBars,
       slotImpliedVolQuantile: diag?.slotImpliedVolQuantile ?? null,
       slotVolumeRatio: diag?.slotVolumeRatio ?? latestMicro?.slotVolumeRatio ?? null,
       resonance: diag?.resonance ?? intradayResonance.value,

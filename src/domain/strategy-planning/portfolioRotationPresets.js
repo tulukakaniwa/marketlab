@@ -1,3 +1,5 @@
+import { computeSlotEquityValue } from './portfolioRotationWoodbury.js'
+
 export const CRYPTO_MAJOR_SYMBOLS = Object.freeze([
   'BTCUSDT',
   'ETHUSDT',
@@ -44,7 +46,7 @@ export const ROTATION_PRESETS = Object.freeze([
     id: 'crypto-majors',
     label: '加密主流轮动 (12币种)',
     shortLabel: '加密12币',
-    description: '12 大高流动性加密资产顺势突破 + √P 梯队低吸轮动',
+    description: '12 大高流动性加密资产双向趋势突破 + √P 梯队反转轮动',
     symbols: CRYPTO_MAJOR_SYMBOLS,
   }),
   Object.freeze({
@@ -54,7 +56,7 @@ export const ROTATION_PRESETS = Object.freeze([
     market: '加密',
     interval: '1h',
     barsPerYear: 8760,
-    description: '12 大高流动性 USDT 币种 1h 周期前缀因果截面轮动',
+    description: '12 大高流动性 USDT 币种 1h 周期前缀因果双向截面轮动',
     symbols: CRYPTO_MAJOR_SYMBOLS,
   }),
   Object.freeze({
@@ -64,14 +66,14 @@ export const ROTATION_PRESETS = Object.freeze([
     market: '加密',
     interval: '15m',
     barsPerYear: 35040,
-    description: '12 大高流动性 USDT 币种 15m 周期日内截面轮动',
+    description: '12 大高流动性 USDT 币种 15m 周期日内双向截面轮动',
     symbols: CRYPTO_MAJOR_SYMBOLS,
   }),
   Object.freeze({
     id: 'us-tech-leaders',
     label: '美股科技算力池 (10股)',
     shortLabel: '美股科技',
-    description: '美股科技巨头与指数 ETF 多头收敛突破 + 回调梯队轮动',
+    description: '美股科技巨头与指数 ETF 双向收敛突破 + 回调梯队轮动',
     symbols: ['NVDA', 'META', 'TSLA', 'AVGO', 'MSFT', 'AAPL', 'AMZN', 'GOOG', 'QQQ', 'SPY'],
   }),
   Object.freeze({
@@ -99,20 +101,23 @@ export const ROTATION_PRESETS = Object.freeze([
 ])
 
 /**
- * Score a T-1 candidate cross-sectionally by endogenous expected net return velocity per bar:
- *   score = max(0, (E[Upside_k] - 2 * f) / H_bars,k)
- * Strictly causal: uses only state known at signal bar close.
+ * Bidirectional candidate scorer:
+ *   score = max(0, (E[DirectionalReturn_k] - 2 * f) / H_bars,k)
  */
 export function scoreRotationCandidate(signal, feeRate = 0.001) {
   if (!signal || !(signal.signalClose > 0)) return 0
   const horizonBars = positive(signal.horizonBars) ?? positive(signal.horizonSessions)
   if (!horizonBars) return 0
   const refTarget = positive(signal.targetPrice) ?? positive(signal.displayTarget)
-  const expectedUpside = Number.isFinite(signal.expectedUpside)
-    ? Math.max(0, signal.expectedUpside)
-    : refTarget
-      ? Math.max(0, refTarget / signal.signalClose - 1)
-      : 0
+  let expectedUpside = 0
+  if (Number.isFinite(signal.expectedUpside)) {
+    expectedUpside = Math.max(0, signal.expectedUpside)
+  } else if (refTarget) {
+    expectedUpside =
+      signal.side === 'sell'
+        ? Math.max(0, (signal.signalClose - refTarget) / signal.signalClose)
+        : Math.max(0, refTarget / signal.signalClose - 1)
+  }
   const safeFee = Number.isFinite(feeRate) && feeRate >= 0 ? feeRate : 0
   return Math.max(0, (expectedUpside - 2 * safeFee) / horizonBars)
 }
@@ -156,12 +161,18 @@ export function buildWoodburyDiagnostics({
       effectiveDiversificationRatio: null,
       rerankedCount,
       precisionAdjustedScores: [],
+      tailBetaMap: {},
+      crashFrameCount: 0,
+      tailFactorVarianceShare: 0,
+      penaltyAppliedSymbols: [],
     }
   }
   const M = prepared.length
   let weights = prepared.map((asset) => {
     const pos = openPositions.get(asset.symbol)
-    return pos && totalEquity > 0 ? (pos.shares * asset.lastClose) / totalEquity : 0
+    if (!pos || !(totalEquity > 0)) return 0
+    const mag = computeSlotEquityValue(pos, asset.lastClose) / totalEquity
+    return pos.side === 'sell' ? -mag : mag
   })
   const wSum = weights.reduce((s, x) => s + Math.abs(x), 0)
   if (!(wSum > 1e-12)) weights = new Array(M).fill(1 / M)
@@ -177,6 +188,7 @@ export function buildWoodburyDiagnostics({
     symbol: b.symbol,
     loading1: b.loadings[0] ?? 0,
     loading2: b.loadings[1] ?? 0,
+    tailBeta: b.tailBeta ?? factorModel.tailBetaMap?.[b.symbol] ?? 0,
     idiosyncraticVar: b.idiosyncraticVar,
     precisionDiag: factorModel.operator.precisionDiag[i],
     rSquared: b.rSquared,
@@ -195,6 +207,10 @@ export function buildWoodburyDiagnostics({
     effectiveDiversificationRatio,
     rerankedCount,
     precisionAdjustedScores,
+    tailBetaMap: factorModel.tailBetaMap ?? {},
+    crashFrameCount: factorModel.crashFrameCount ?? 0,
+    tailFactorVarianceShare: factorModel.tailFactorVarianceShare ?? 0,
+    penaltyAppliedSymbols: factorModel.penaltyAppliedSymbols ?? [],
   }
 }
 
@@ -266,15 +282,19 @@ export function summarizePortfolioRotation({
   for (const asset of prepared) {
     const pos = openPositions.get(asset.symbol)
     if (!pos) continue
+    const side = pos.side === 'sell' ? 'sell' : 'buy'
+    const gross =
+      side === 'sell' ? (pos.entryPrice - asset.lastClose) / pos.entryPrice : asset.lastClose / pos.entryPrice - 1
     activeHoldings.push({
       symbol: asset.symbol,
       label: asset.label,
       legLabel: pos.legLabel,
+      side,
       entryDate: pos.entryDate,
       entryPrice: pos.entryPrice,
       markPrice: asset.lastClose,
       slotWeight: pos.slotWeight,
-      unrealizedReturn: asset.lastClose / pos.entryPrice - 1 - (pos.feeDrag ?? feeRate),
+      unrealizedReturn: gross - (pos.feeDrag ?? feeRate),
     })
   }
 

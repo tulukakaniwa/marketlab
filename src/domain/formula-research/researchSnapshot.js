@@ -11,9 +11,7 @@ import {
   estimateCumulativeFundingProxy,
   hedgedLpPortfolioCurve,
   invertDeltaBand,
-  liquidityFingerprint,
   netCarry,
-  numoenSnapshot,
   optionLegsFromTemplate,
   rangeV3ImpermanentLoss,
   resolveAnnualBars,
@@ -24,6 +22,7 @@ import {
 } from '../formulas/core.js'
 import { resolveLpValuationSpec } from '../lp/lpValuationSpec.js'
 import { buildLpDataState } from '../market-data/lpOnchain.js'
+import { evaluateDualLedgerCarry } from '../strategy-planning/dualPhysicalLedger.js'
 import { buildPortfolioResearch } from './portfolioResearch.js'
 
 export function buildResearchSnapshot({ market, input, executable, rows = [], costPath = [] }) {
@@ -208,27 +207,6 @@ export function buildResearchSnapshot({ market, input, executable, rows = [], co
             }),
         })
       : null
-  const fingerprint = liquidityFingerprint({
-    entryPrice: market.costAnchor || entryPrice,
-    priceGrid: 120,
-    distribution: 'log-laplace',
-    lambda: Number(input.fingerprintLambda) || 2.6,
-    kappa: Number(input.fingerprintKappa) || 0.77,
-    lowerFactor: Math.max(0.05, (market.costLow || entryPrice * 0.9) / (market.costAnchor || entryPrice)),
-    upperFactor: Math.min(20, (market.costHigh || entryPrice * 1.1) / (market.costAnchor || entryPrice)),
-    segmentCount: 12,
-    activePrice: entryPrice,
-    costAnchor: market.costAnchor,
-    targetRange: { lower: market.costLow, upper: market.costHigh },
-    volatility: iv,
-    tradingDaysPerYear: tdpy,
-  })
-  const numoen = numoenSnapshot({
-    R1: Number(input.numoenR1) || 8.7,
-    s: Number(input.numoenShares) || 1.649981319214726,
-    u: Number(input.numoenU) || 4,
-    dy: Number(input.numoenDy) || 0.1,
-  })
   const deltaBandInversion = resolveDeltaBandInversion({
     lpValuation,
     lowerPrice,
@@ -237,6 +215,18 @@ export function buildResearchSnapshot({ market, input, executable, rows = [], co
     entryPrice,
     formulaHorizonSessions,
     tdpy,
+    feeRate: positive(input.replayFeeRate ?? input.feeRate) ?? 0,
+  })
+  const dualLedger = evaluateDualLedgerCarry({
+    ledgerMode: input.ledgerMode ?? (lpValuation.available ? 'onchain-v3-hedged' : 'cex-perp-mm'),
+    markPrice: entryPrice,
+    deltaLow: lowerPrice ?? market?.costLow,
+    deltaHigh: upperPrice ?? market?.costHigh,
+    annualVol: positive(market?.yangZhangAnnualVol ?? market?.annualVol ?? iv),
+    barsPerYear: tdpy,
+    feeRate: positive(input.replayFeeRate ?? input.feeRate) ?? 0.001,
+    fundingRate: Number.isFinite(Number(input.fundingRate)) ? Number(input.fundingRate) : 0,
+    liquidity: liquidity ?? 1,
   })
   const dynamicCkSkew = estimateDynamicCkSkew({
     rows,
@@ -318,8 +308,7 @@ export function buildResearchSnapshot({ market, input, executable, rows = [], co
     lpV3Hedged,
     lpV3SymmetricApprox,
     lpPortfolio,
-    liquidityFingerprint: fingerprint,
-    numoen,
+    dualLedger,
     fullRangeV2Il,
     rangeV3Il,
     efficiency: lpValuation.available ? capitalEfficiency({ rangeWidth, skew }) : null,
@@ -367,9 +356,10 @@ function resolveDeltaBandInversion({
   entryPrice,
   formulaHorizonSessions,
   tdpy,
+  feeRate = 0,
 }) {
   if (!formulaHorizonSessions || !tdpy || !positive(entryPrice)) return null
-  const realizedVol = positive(market?.annualVol)
+  const realizedVol = positive(market?.yangZhangAnnualVol ?? market?.annualVol)
   if (lpValuation.available && positive(lowerPrice) && positive(upperPrice)) {
     const inverted = invertDeltaBand({
       lowerPrice,
@@ -378,6 +368,7 @@ function resolveDeltaBandInversion({
       formulaHorizonSessions,
       tradingDaysPerYear: tdpy,
       realizedVol,
+      feeRate,
     })
     if (inverted) return { ...inverted, rangeSource: 'lp-valuation-range' }
   }
@@ -389,6 +380,7 @@ function resolveDeltaBandInversion({
       formulaHorizonSessions,
       tradingDaysPerYear: tdpy,
       realizedVol,
+      feeRate,
     })
     if (inverted) return { ...inverted, rangeSource: 'market-cost-band' }
   }

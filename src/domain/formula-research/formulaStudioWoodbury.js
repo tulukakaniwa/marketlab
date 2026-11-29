@@ -1,9 +1,10 @@
-import { estimateCausalFactorModel, solveWoodburyPrecision } from '../formulas/lowRankPrecision.js'
+import { solveTailAwareWoodburyPrecision } from '../formulas/tailWoodburyPrecision.js'
+import { buildYangZhangVolatilityPath } from '../market-data/yangZhangVolatility.js'
 import { buildAlignedCausalReturnMatrix } from '../strategy-planning/portfolioRotationPresets.js'
 
 /**
- * Strictly causal O(M * k^2) Woodbury precision & factor-vs-idiosyncratic decomposition
- * aligned up to rows[cursor].date across the available asset universe.
+ * Strictly causal O(M * k^2) tail-aware Woodbury precision & downside beta
+ * decomposition aligned up to rows[cursor].date across the available asset universe.
  */
 export function buildFormulaStudioWoodbury({
   universe = null,
@@ -12,6 +13,7 @@ export function buildFormulaStudioWoodbury({
   cursor = null,
   lookback = 60,
   maxRank = 2,
+  tailThresholdSigma = 1.0,
 } = {}) {
   if (!Array.isArray(universe) || universe.length < 2 || !Array.isArray(rows) || rows.length < 5) {
     return emptyWoodbury('insufficient-universe', Array.isArray(universe) ? universe.length : 0)
@@ -30,11 +32,7 @@ export function buildFormulaStudioWoodbury({
     for (let i = 0; i < cappedRows.length; i += 1) {
       indexByDate.set(cappedRows[i].date, i)
     }
-    prepared.push({
-      symbol: item.symbol,
-      rows: cappedRows,
-      indexByDate,
-    })
+    prepared.push({ symbol: item.symbol, rows: cappedRows, indexByDate })
   }
   if (prepared.length < 2) return emptyWoodbury('insufficient-universe', prepared.length)
 
@@ -49,7 +47,19 @@ export function buildFormulaStudioWoodbury({
 
   const matrix = buildAlignedCausalReturnMatrix(prepared, allDates)
   const leaderIdx = prepared.findIndex((a) => a.symbol === 'BTCUSDT')
-  const model = estimateCausalFactorModel(matrix, {
+  const refAsset = prepared[leaderIdx >= 0 ? leaderIdx : 0]
+  const yzPath = buildYangZhangVolatilityPath(refAsset.rows)
+  const sigmaYzMarket = allDates.map((d) => {
+    const idx = refAsset.indexByDate.get(d)
+    return idx !== undefined && yzPath[idx] ? yzPath[idx].sigmaBar : null
+  })
+  const marketReturns = leaderIdx >= 0 ? matrix[leaderIdx].returns : null
+
+  const model = solveTailAwareWoodburyPrecision({
+    returnsMatrix: matrix,
+    marketReturns,
+    sigmaYzMarket,
+    tailThresholdSigma,
     endIndex: allDates.length - 1,
     lookback,
     maxRank,
@@ -60,9 +70,8 @@ export function buildFormulaStudioWoodbury({
     return emptyWoodbury('insufficient-universe', prepared.length)
   }
 
-  const op = solveWoodburyPrecision({ B: model.B, F: model.F, D: model.D }) ?? model.operator
   const eqWeights = new Array(model.assetCount).fill(1 / model.assetCount)
-  const decomp = op.decomposeVariance(eqWeights)
+  const decomp = model.operator.decomposeVariance(eqWeights)
   const portfolioVol = decomp?.portfolioVol ?? null
   let weightedAssetVol = 0
   for (let i = 0; i < model.assetCount; i += 1) {
@@ -85,6 +94,11 @@ export function buildFormulaStudioWoodbury({
     effectiveDiversificationRatio,
     activeAssetBreakdown: activeBreakdown,
     topAssets: model.assetBreakdown.slice(0, 6),
+    tailBetaMap: model.tailBetaMap ?? {},
+    crashFrameCount: model.crashFrameCount ?? 0,
+    tailFactorVarianceShare: model.tailFactorVarianceShare ?? 0,
+    penaltyAppliedSymbols: model.penaltyAppliedSymbols ?? [],
+    tailWeight: model.tailWeight ?? 0,
   }
 }
 
@@ -101,5 +115,10 @@ function emptyWoodbury(status, assetCount) {
     effectiveDiversificationRatio: null,
     activeAssetBreakdown: null,
     topAssets: [],
+    tailBetaMap: {},
+    crashFrameCount: 0,
+    tailFactorVarianceShare: null,
+    penaltyAppliedSymbols: [],
+    tailWeight: 0,
   }
 }

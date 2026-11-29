@@ -139,7 +139,7 @@ describe('recommended pool report contract', () => {
       schemaVersion: RECOMMENDED_POOL_AGENT_REVIEW_SCHEMA,
       evidenceDigest: DIGEST,
       generatedAt: '2026-08-20T06:00:00.000Z',
-      agent: { name: 'Codex', runtime: 'desktop' },
+      agent: { name: 'QuantReviewer', runtime: 'cli' },
       conclusion: {
         summary: '本轮没有通过观察门禁的标的。',
         supportingEvidence: ['观察状态为零。'],
@@ -162,7 +162,7 @@ describe('recommended pool report contract', () => {
       agentReview: { ...matchingReview, evidenceDigest: 'b'.repeat(64) },
     })
 
-    expect(reviewed.agentReview).toMatchObject({ status: 'reviewed', agent: { name: 'Codex' } })
+    expect(reviewed.agentReview).toMatchObject({ status: 'reviewed', agent: { name: 'QuantReviewer' } })
     expect(stale.agentReview).toMatchObject({ status: 'stale-or-invalid', conclusion: null })
   })
 

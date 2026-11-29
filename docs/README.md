@@ -32,7 +32,6 @@ This directory is the maintainer documentation for Market Lab. Keep it practical
 
 ## Handoff Notes
 
-- [Optimization handoff](./optimization-handoff-cc.md)
 - [Formula understanding audit](./formula-understanding-audit.md)
 
 ## Documentation Rules

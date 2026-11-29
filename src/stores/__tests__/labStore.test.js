@@ -386,4 +386,60 @@ describe('useLabStore（v3 重写后契约）', () => {
     expect(lab.chartStrategyId).toBe('lp-carry-hybrid')
     expect(lab.chartStrategy.strategyId).toBe('lp-carry-hybrid')
   })
+
+  it('keeps intradayHudTelemetry.side null when chartStrategyId is off', () => {
+    const lab = useLabStore()
+    const t0 = Date.UTC(2026, 9, 23, 0, 0)
+    const intradayCsv = [
+      'date,open,high,low,close,volume',
+      ...Array.from({ length: 30 }, (_, i) => {
+        const dt = new Date(t0 + i * 900_000).toISOString()
+        const p = 60000 + Math.sin(i / 4) * 200
+        return `${dt},${p},${p + 50},${p - 50},${p},100`
+      }),
+    ].join('\n')
+
+    lab.importText(intradayCsv, 'BTC-15m-off')
+    lab.source = { ...lab.source, id: 'crypto-BTCUSDT-15m', symbol: 'BTCUSDT', market: '加密', interval: '15m' }
+
+    expect(lab.chartStrategyId).toBe('off')
+    expect(lab.chartStrategy.active).toBe(false)
+    expect(lab.intradayHudTelemetry.side).toBeNull()
+  })
+
+  it('aligns formulaPrds snapshot with live market, graph, orthogonalMr, ledger & formulaPath and switches perspectives', () => {
+    const lab = useLabStore()
+    const t0 = Date.UTC(2026, 9, 23, 0, 0)
+    const csv = [
+      'date,open,high,low,close,volume',
+      ...Array.from({ length: 86 }, (_, i) => {
+        const dt = new Date(t0 + i * 900_000).toISOString()
+        const p = 60000 * (1 - 0.035 * Math.pow(0.78, i % 20))
+        return `${dt},${p},${p * 1.004},${p * 0.996},${p},150`
+      }),
+    ].join('\n')
+
+    lab.importText(csv, 'BTC-15m-prd')
+    lab.source = { ...lab.source, id: 'crypto-BTCUSDT-15m', symbol: 'BTCUSDT', market: '加密', interval: '15m' }
+    lab.setCursorIndex(lab.rows.length - 1)
+    lab.setChartStrategy('intraday-lp-hybrid')
+
+    const prds = lab.formulaPrds
+    expect(Array.isArray(prds)).toBe(true)
+    const expBands = prds.find((p) => p.id === 'exponential-delta-bands')
+    const orthMr = prds.find((p) => p.id === 'orthogonal-mean-reversion')
+    const bleed = prds.find((p) => p.id === 'exact-convexity-bleed')
+    const ledger = prds.find((p) => p.id === 'dual-physical-ledger')
+    expect(expBands?.scenarios?.currentStatus).not.toBe('missing-input')
+    expect(expBands?.activePerspective?.exposure).not.toContain('--')
+    expect(orthMr?.scenarios?.currentStatus).not.toBe('missing-input')
+    expect(bleed?.scenarios?.currentStatus).not.toBe('missing-input')
+    expect(ledger?.scenarios?.currentStatus).not.toBe('missing-input')
+
+    const altPerspId = expBands.perspectives[1].id
+    lab.setFormulaPerspective('exponential-delta-bands', altPerspId)
+    const updated = lab.formulaPrds.find((p) => p.id === 'exponential-delta-bands')
+    expect(updated.activePerspectiveId).toBe(altPerspId)
+    expect(updated.activePerspective.surfacePolarity).toBe(expBands.perspectives[1].surfacePolarity)
+  })
 })

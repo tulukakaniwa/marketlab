@@ -1,20 +1,17 @@
-import { buildResearchStatusLabel } from './researchStatusLabel.js'
-
 const MAX_REPLAY_MARKER_TRADES = 120
 const MAX_REPLAY_TEXT_LABELS = 6
 
 /**
- * 构建主图 markers（replay trades + 当前决策 + 研究层状态）
+ * 构建主图 markers（replay trades + 当前决策）
  *
  * @param {object} params
  * @param {Array} params.rows
  * @param {object} params.replay
  * @param {object} params.decision
- * @param {object} params.overlays   chartOverlays（含 executionMarkers/replayMarkers/currentDecision/replayMarkerLabels/researchMarkers）
- * @param {Array} params.formulaPath
+ * @param {object} params.overlays
  * @returns {Array} 排序后的 markers，可直接 setMarkers
  */
-export function buildChartMarkers({ rows, replay, decision, overlays, formulaPath, strategyMarkers = [] }) {
+export function buildChartMarkers({ rows, replay, decision, overlays, strategyMarkers = [] }) {
   const out = []
   if (Array.isArray(strategyMarkers) && strategyMarkers.length) {
     out.push(...strategyMarkers)
@@ -34,31 +31,11 @@ export function buildChartMarkers({ rows, replay, decision, overlays, formulaPat
       id: 'current-decision',
     })
   }
-  if (overlayOn(overlays, 'researchMarkers')) out.push(...buildResearchMarkers(formulaPath))
   return out.sort((a, b) => (a.time < b.time ? -1 : a.time > b.time ? 1 : 0))
 }
 
 function overlayOn(overlays, key) {
   return overlays[key] !== false
-}
-
-function buildResearchMarkers(formulaPath) {
-  const last = formulaPath?.at?.(-1)
-  if (!last?.date || !Array.isArray(last.status) || !last.status.length) return []
-  const flagged = Object.values(last.fieldStates ?? {}).filter(
-    (state) => state?.status !== 'implemented' || state?.missingInputs?.length || state?.isSynthetic,
-  )
-  const label = buildResearchStatusLabel(last.status, flagged)
-  return [
-    {
-      time: last.date,
-      position: 'aboveBar',
-      shape: 'circle',
-      color: '#7a5cff',
-      text: label,
-      id: 'research-status',
-    },
-  ]
 }
 
 function buildReplayMarkers(trades, overlays) {

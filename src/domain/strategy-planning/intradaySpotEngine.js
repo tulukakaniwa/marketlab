@@ -10,8 +10,30 @@ import {
 } from './intradayStrategySignals.js'
 import { checkSpotExit, finalizeSpotTrade, openTrendAtOpen, resolveMakerLadderEntry } from './makerLadderExecution.js'
 
+function positive(value) {
+  const n = Number(value)
+  return Number.isFinite(n) && n > 0 ? n : null
+}
+
+function liveTrailingStop(trade, market) {
+  if (trade.trailMode === 'uncapped-cost-low-close' && positive(market?.costLow)) {
+    return Math.max(trade.stopPrice, market.costLow)
+  }
+  if (trade.trailMode === 'uncapped-cost-high-close' && positive(market?.costHigh)) {
+    return Math.min(trade.stopPrice, market.costHigh)
+  }
+  return trade.stopPrice
+}
+
+function directionalUnrealized(trade, closePrice) {
+  if (!positive(closePrice)) return 0
+  const gross =
+    trade.side === 'sell' ? (trade.entryPrice - closePrice) / trade.entryPrice : closePrice / trade.entryPrice - 1
+  return (gross - trade.feeDrag) * trade.positionWeight
+}
+
 /**
- * Evaluate causal bar-by-bar spot strategy loop for 'intraday-pin-sniper' or 'session-squeeze-breakout'.
+ * Evaluate causal bar-by-bar bidirectional strategy loop for 'intraday-pin-sniper' or 'session-squeeze-breakout'.
  */
 export function evaluateIntradaySpotStrategy({
   strategyId,
@@ -24,6 +46,8 @@ export function evaluateIntradaySpotStrategy({
   tradingDaysPerYear = null,
   interval = null,
   feeRate = 0.001,
+  fundingRate = 0,
+  slippageRate = 0,
   resonanceContext = null,
 } = {}) {
   const annualBars = resolveAnnualBars({ barsPerYear, tradingDaysPerYear })
@@ -64,10 +88,19 @@ export function evaluateIntradaySpotStrategy({
     const micro = microPath[index]
 
     if (!openTrade && pendingSignal && pendingSignal.signalIndex === index - 1) {
+      const sigmaYzBar = positive(market?.yangZhangSigmaBar) ?? positive(pendingSignal.sigmaYzBar) ?? 0
       openTrade =
         strategyId === 'intraday-pin-sniper'
-          ? resolveMakerLadderEntry({ signal: pendingSignal, row, index, feeRate })
-          : openTrendAtOpen(pendingSignal, row, index, feeRate)
+          ? resolveMakerLadderEntry({
+              signal: pendingSignal,
+              row,
+              index,
+              feeRate,
+              sigmaYzBar,
+              slippageRate,
+              atrWick: positive(micro?.deseasonalizedAtr) ?? positive(market?.atr),
+            })
+          : openTrendAtOpen(pendingSignal, row, index, feeRate, { sigmaYzBar, slippageRate })
       pendingSignal = null
     } else if (pendingSignal && pendingSignal.signalIndex < index - 1) {
       pendingSignal = null
@@ -76,18 +109,22 @@ export function evaluateIntradaySpotStrategy({
     let barStop = null
     let barTarget = null
     if (openTrade) {
-      if (
-        openTrade.trailMode === 'uncapped-cost-low-close' &&
-        index > openTrade.entryIndex &&
-        positive(formulaPoint?.deltaUpper) &&
-        (!openTrade.displayTarget || formulaPoint.deltaUpper > openTrade.displayTarget)
-      ) {
-        openTrade.displayTarget = formulaPoint.deltaUpper
+      if (index > openTrade.entryIndex) {
+        if (
+          openTrade.trailMode === 'uncapped-cost-low-close' &&
+          positive(formulaPoint?.deltaUpper) &&
+          (!openTrade.displayTarget || formulaPoint.deltaUpper > openTrade.displayTarget)
+        ) {
+          openTrade.displayTarget = formulaPoint.deltaUpper
+        } else if (
+          openTrade.trailMode === 'uncapped-cost-high-close' &&
+          positive(formulaPoint?.deltaLower) &&
+          (!openTrade.displayTarget || formulaPoint.deltaLower < openTrade.displayTarget)
+        ) {
+          openTrade.displayTarget = formulaPoint.deltaLower
+        }
       }
-      barStop =
-        openTrade.trailMode === 'uncapped-cost-low-close' && positive(market?.costLow)
-          ? Math.max(openTrade.stopPrice, market.costLow)
-          : openTrade.stopPrice
+      barStop = liveTrailingStop(openTrade, market)
       barTarget = openTrade.targetPrice ?? openTrade.displayTarget ?? null
 
       let exit = null
@@ -98,6 +135,7 @@ export function evaluateIntradaySpotStrategy({
         const momentum = positive(prevRow?.close) ? (row.close - prevRow.close) / prevRow.close : 0
         if (
           shouldExitPreSettlementDecay({
+            side: openTrade.side,
             entryPrice: openTrade.entryPrice,
             currentClose: row.close,
             costAnchor: market?.costAnchor,
@@ -127,9 +165,7 @@ export function evaluateIntradaySpotStrategy({
       }
     }
 
-    const unrealized = openTrade
-      ? (row.close / openTrade.entryPrice - 1 - openTrade.feeDrag) * openTrade.positionWeight
-      : 0
+    const unrealized = openTrade ? directionalUnrealized(openTrade, row.close) : 0
     const currentEquity = realizedEquity * (1 + unrealized)
     peakEquity = Math.max(peakEquity, currentEquity)
     if (peakEquity > 0) maxDrawdown = Math.min(maxDrawdown, (currentEquity - peakEquity) / peakEquity)
@@ -146,6 +182,7 @@ export function evaluateIntradaySpotStrategy({
               microPath,
               barsPerYear: annualBars,
               feeRate,
+              fundingRate,
               resonanceContext,
             })
           : detectSqueezeBreakoutSignalAt({
@@ -190,29 +227,20 @@ export function evaluateIntradaySpotStrategy({
 
 function snapshotSpotPosition(trade, lastRow, lastMarket) {
   const mark = lastRow?.close ?? trade.entryPrice
-  const liveStop =
-    trade.trailMode === 'uncapped-cost-low-close' && positive(lastMarket?.costLow)
-      ? Math.max(trade.stopPrice, lastMarket.costLow)
-      : trade.stopPrice
   return {
     leg: trade.leg,
     legLabel: trade.legLabel,
-    side: 'buy',
+    side: trade.side === 'sell' ? 'sell' : 'buy',
     entryDate: trade.entryDate,
     entryPrice: trade.entryPrice,
-    stopPrice: liveStop,
+    stopPrice: liveTrailingStop(trade, lastMarket),
     initialStop: trade.initialStop ?? trade.stopPrice,
     targetPrice: trade.targetPrice,
     displayTarget: trade.displayTarget ?? null,
     trailMode: trade.trailMode,
     positionWeight: trade.positionWeight,
     breakevenLocked: trade.breakevenLocked,
-    unrealizedNetReturn: (mark / trade.entryPrice - 1 - trade.feeDrag) * trade.positionWeight,
+    unrealizedNetReturn: directionalUnrealized(trade, mark),
     ...(trade.resonance ? { resonance: trade.resonance } : {}),
   }
-}
-
-function positive(value) {
-  const n = Number(value)
-  return Number.isFinite(n) && n > 0 ? n : null
 }

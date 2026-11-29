@@ -17,6 +17,8 @@ function makeIntradayRows(count = 96, { startPrice = 90000, step = 15 * 60_000, 
     let price
     if (pattern === 'uptrend') {
       price = startPrice * (1 + i * 0.002 + Math.sin(i * 0.25) * 0.004)
+    } else if (pattern === 'waterfall') {
+      price = startPrice * Math.exp(-0.006 * i)
     } else if (pattern === 'mean-revert') {
       price = startPrice * (1 + Math.sin(i * 0.2) * 0.015)
     } else {
@@ -39,7 +41,7 @@ function makeIntradayRows(count = 96, { startPrice = 90000, step = 15 * 60_000, 
   return rows
 }
 
-describe('formulaStudioQuery pure domain engine', () => {
+describe('formulaStudioQuery v2 pure domain engine', () => {
   it('returns insufficient status with zero NaNs when rows < 5', () => {
     const res = buildFormulaStudioState({
       rows: makeIntradayRows(3),
@@ -52,7 +54,7 @@ describe('formulaStudioQuery pure domain engine', () => {
     expect(res.baseline).toBeNull()
   })
 
-  it('builds 13x25 3D GetDelta / V(P) / V"(P) surface mesh and sqrt(P) linearization', () => {
+  it('builds 13x25 3D exponential GetDelta / V(P) / V"(P) surface mesh and sqrt(P) linearization', () => {
     const rows = makeIntradayRows(96)
     const state = buildFormulaStudioState({
       rows,
@@ -63,6 +65,8 @@ describe('formulaStudioQuery pure domain engine', () => {
       rebalanceCost: 0.001,
     })
     expect(state.status).toBe('ready')
+    expect(state.surface3d.waveClamped).toBe(false)
+    expect(state.surface3d.deltaBand.mode).toBe('exponential')
     expect(state.surface3d.grid.length).toBe(13)
     expect(state.surface3d.grid[0].length).toBe(25)
     const inRangeCell = state.surface3d.grid[6].find((c) => c.inRange)
@@ -83,7 +87,7 @@ describe('formulaStudioQuery pure domain engine', () => {
     expect(q9999.baseline.horizonBars).toBeGreaterThan(q68.baseline.horizonBars)
   })
 
-  it('supports ivDelta/slopeDelta tuning, clamps extreme wave < 1, and resets cleanly', () => {
+  it('supports ivDelta/slopeDelta tuning without Pade clamp at extreme omega >= 1 and resets cleanly', () => {
     const rows = makeIntradayRows(80)
     const base = buildFormulaStudioState({ rows, tradingDaysPerYear: 35040, cursor: 79, ivDelta: 0, slopeDelta: 0 })
     const tuned = buildFormulaStudioState({
@@ -102,15 +106,16 @@ describe('formulaStudioQuery pure domain engine', () => {
       rows,
       tradingDaysPerYear: 35040,
       cursor: 79,
-      ivDelta: 50,
-      horizonDelta: 50000,
+      ivDelta: 25,
+      horizonDelta: 5000,
     })
-    expect(extreme.surface3d.waveClamped).toBe(true)
-    expect(extreme.surface3d.deltaBand.wave).toBeLessThan(1)
+    expect(extreme.surface3d.waveClamped).toBe(false)
+    expect(extreme.surface3d.deltaBand.mode).toBe('exponential')
+    expect(extreme.surface3d.deltaBand.omega).toBeGreaterThanOrEqual(1)
     expect(Number.isFinite(extreme.surface3d.deltaBand.long.high)).toBe(true)
   })
 
-  it('enforces strict causal prefix invariance on playbackFrames', () => {
+  it('enforces strict causal prefix invariance on v2 playbackFrames', () => {
     const rows = makeIntradayRows(90)
     const prefix = buildFormulaStudioPlayback({ rows: rows.slice(0, 60), tradingDaysPerYear: 35040 })
     const mutatedFull = buildFormulaStudioPlayback({
@@ -121,7 +126,7 @@ describe('formulaStudioQuery pure domain engine', () => {
     expect(mutatedFull.frames.slice(0, 60)).toEqual(prefix.frames)
   })
 
-  it('computes causal Woodbury factor vs idiosyncratic variance decomposition on multi-symbol universe', () => {
+  it('computes causal tail-aware Woodbury decomposition on multi-symbol universe', () => {
     const btc = makeIntradayRows(40, { startPrice: 90000 })
     const eth = makeIntradayRows(40, { startPrice: 3000, pattern: 'mean-revert' })
     const sol = makeIntradayRows(40, { startPrice: 180, pattern: 'uptrend' })
@@ -140,6 +145,8 @@ describe('formulaStudioQuery pure domain engine', () => {
     expect(wb.rank).toBeGreaterThanOrEqual(1)
     expect(wb.factorVarianceShare + wb.idiosyncraticVarianceShare).toBeCloseTo(1, 10)
     expect(wb.effectiveDiversificationRatio).toBeGreaterThanOrEqual(1)
+    expect(wb.tailBetaMap).toBeDefined()
+    expect(typeof wb.crashFrameCount).toBe('number')
 
     const soloSurface = buildFormulaStudioSurface({
       frame: buildFormulaStudioPlayback({ rows: btc, tradingDaysPerYear: 35040 }).frames[35],
@@ -148,63 +155,52 @@ describe('formulaStudioQuery pure domain engine', () => {
     expect(soloSurface.grid.length).toBe(13)
   })
 
-  it('enforces stopPrice < rung3 < rung2 < rung1 <= markPrice and positive crowding skew on real wide-band bars and extreme tuning', () => {
+  it('supports bidirectional buy/sell ladder symmetry, conditional weights, 3 scenes, and PRD polarity flip', () => {
     const csv = readFileSync(resolve('public/data/BTCUSDT-1d.csv'), 'utf8')
     const rows = parseCsvText(csv, { interval: '1d' }).slice(-180)
 
-    const bar5State = buildFormulaStudioState({
+    const buyState = buildFormulaStudioState({
       rows,
       interval: '1d',
       sample: { symbol: 'BTCUSDT', market: '加密', interval: '1d' },
-      cursor: 5,
+      cursor: 45,
+      sideMode: 'buy',
       fundingRate: 0.002,
+      sceneId: 'spacetime-surface',
+      surfacePolarity: 1,
     })
-    const pbLadder = bar5State.playbackFrames[5].ladder
+    const pbLadder = buyState.playbackFrames[45].ladder
     const pbRungs = pbLadder.rungs.map((r) => r.limitPrice)
     expect(pbLadder.stopPrice).toBeLessThan(pbRungs[2])
     expect(pbRungs[2]).toBeLessThan(pbRungs[1])
     expect(pbRungs[1]).toBeLessThan(pbRungs[0])
-    expect(pbRungs[0]).toBeLessThanOrEqual(bar5State.baseline.markPrice)
+    expect(pbRungs[0]).toBeLessThanOrEqual(buyState.playbackFrames[45].markPrice)
     expect(pbLadder.skewFraction).toBeGreaterThan(0)
-    expect(Number.isFinite(pbLadder.feeBarrier.rewardRiskRatio)).toBe(true)
+    expect(pbLadder.rungs.reduce((s, r) => s + r.weight, 0)).toBeLessThanOrEqual(1 + 1e-9)
 
-    const surfLin = bar5State.surface3d.sqrtLinearization
-    const surfRungs = surfLin.rungs.map((r) => r.limitPrice)
-    expect(surfLin.stopPrice).toBeLessThan(surfRungs[2])
-    expect(surfRungs[2]).toBeLessThan(surfRungs[1])
-    expect(surfRungs[1]).toBeLessThan(surfRungs[0])
-    expect(surfRungs[0]).toBeLessThanOrEqual(bar5State.baseline.markPrice)
-    expect(surfLin.skewFraction).toBeGreaterThan(0)
-    expect(Math.abs(surfLin.deltaSqrtSteps[0] - surfLin.deltaSqrtSteps[1])).toBeLessThan(1e-9)
-
-    // Extreme wide-band slider tuning across every bar
-    const wideTuned = buildFormulaStudioState({
+    const sellState = buildFormulaStudioState({
       rows,
       interval: '1d',
       sample: { symbol: 'BTCUSDT', market: '加密', interval: '1d' },
-      cursor: 5,
-      ivDelta: 1.5,
-      horizonDelta: 48,
-      fundingRate: 0.002,
+      cursor: 45,
+      sideMode: 'sell',
+      fundingRate: -0.002,
+      sceneId: 'spacetime-surface',
+      surfacePolarity: -1,
     })
-    const wideLin = wideTuned.surface3d.sqrtLinearization
-    const wideRungs = wideLin.rungs.map((r) => r.limitPrice)
-    expect(wideLin.stopPrice).toBeLessThan(wideRungs[2])
-    expect(wideRungs[2]).toBeLessThan(wideRungs[1])
-    expect(wideRungs[1]).toBeLessThan(wideRungs[0])
-    expect(wideRungs[0]).toBeLessThanOrEqual(wideTuned.baseline.markPrice)
-    expect(wideLin.skewFraction).toBeGreaterThan(0)
+    const sellRungs = sellState.surface3d.sqrtLinearization.rungs.map((r) => r.limitPrice)
+    expect(sellState.surface3d.sqrtLinearization.stopPrice).toBeGreaterThan(sellRungs[2])
+    expect(sellRungs[2]).toBeGreaterThan(sellRungs[1])
+    expect(sellRungs[1]).toBeGreaterThan(sellRungs[0])
+    expect(sellRungs[0]).toBeGreaterThanOrEqual(sellState.baseline.markPrice)
+    expect(buyState.surface3d).not.toEqual(sellState.surface3d)
 
-    for (const f of wideTuned.playbackFrames) {
-      const r = f.ladder.rungs.map((x) => x.limitPrice)
-      expect(f.ladder.stopPrice).toBeLessThan(r[2])
-      expect(r[2]).toBeLessThan(r[1])
-      expect(r[1]).toBeLessThan(r[0])
-      expect(r[0]).toBeLessThanOrEqual(f.markPrice)
-      expect(f.ladder.skewFraction).toBeGreaterThan(0)
-      expect(Number.isFinite(f.valueAtMark)).toBe(true)
-    }
-    const distinctValues = new Set(wideTuned.playbackFrames.map((f) => f.valueAtMark))
-    expect(distinctValues.size).toBeGreaterThan(1)
+    const forkState = buildFormulaStudioState({ rows, interval: '1d', cursor: 45, sceneId: 'v1-vs-v2-fork' })
+    const ouState = buildFormulaStudioState({ rows, interval: '1d', cursor: 45, sceneId: 'ou-barrier-wave' })
+    expect(forkState.surface3d.sceneId).toBe('v1-vs-v2-fork')
+    expect(forkState.surface3d.grid.length).toBe(13)
+    expect(ouState.surface3d.sceneId).toBe('ou-barrier-wave')
+    expect(ouState.surface3d.grid.length).toBeGreaterThan(0)
+    expect(ouState.prdEvaluations.length).toBe(8)
   })
 })

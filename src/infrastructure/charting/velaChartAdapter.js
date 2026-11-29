@@ -1,52 +1,61 @@
-import { registerRendererLayer, unregisterRendererLayer } from '@luxalgo/vela/plugin'
-import { buildVelaResearchGroups, buildVelaHostOutput, toVelaTime } from './velaResearchAdapter.js'
+import { buildVelaHostOutput, buildVelaResearchGroups } from './velaResearchAdapter.js'
 import { waitForChartOperation } from './chartOperation.js'
 import { mapDrawingPanes } from './velaDrawingPersistence.js'
-import { createVelaNativeStudies } from './velaNativeStudies.js'
 import { createVelaWorkspaceShell } from './velaWorkspaceShell.js'
-import { createVelaNativeRegistry } from './velaNativeRegistry.js'
-import { createVelaPriceReferenceLayer } from './velaPriceReferenceLayer.js'
+import {
+  LAB_MARKERS_STUDY_ID,
+  LAB_QUANT_LAYER_ID,
+  LAB_SUBPANE_PREFIX,
+  ensureVelaQuantLayerRegistered,
+  onQuantContextReady,
+  pushQuantLayerData,
+  setMarkersPayload,
+  setSubpanePayload,
+} from './velaQuantLayer.js'
 
-let sequence = 0
+const PROFILE_INPUTS = { rows: 36, valueAreaPct: 70, widthPct: 26, showPoc: true }
 
-/** View adapter only: native indicators consume domain query results, never run formulas. */
+/** Idiomatic Vela chart adapter using singleton quant layer + native indicators without WeakMap monkey-patching. */
 export async function createVelaChartAdapter({
   element,
   rows,
   source,
   theme,
+  provider = null,
+  volumeEnabled = true,
   onCursor,
   onBarClick,
   onOverlayChange,
-  onCenterInputChange,
+  onMarketChange,
   onError,
   signal,
 }) {
-  const prefix = `market-lab-${++sequence}`
-  const hostType = `${prefix}-host`
-  const subscriptions = []
+  ensureVelaQuantLayerRegistered()
+
   let chart,
     shell,
-    hostContext,
     destroyed = false,
-    studies = null,
     internal = 0,
-    syncGeneration = 0,
-    latestSync = Promise.resolve()
-  let frameSequence = 0
-  let referenceInput = null
-  let observationDate = null
+    revision = 0,
+    latestSync = Promise.resolve(),
+    paintedResolved = false
+  let quantHandle = null,
+    markersHandle = null,
+    vpvrHandle = null,
+    volumeHandle = null
+  const subpaneHandles = new Map()
   const paneKeys = new Map([['price', 'price']])
-  let unsubscribe = null
+  const subscriptions = []
+  let unsubscribeCrosshair = null
   let unsubscribeClick = null
   let resolvePaint
   const painted = new Promise((resolve) => {
-    resolvePaint = resolve
+    resolvePaint = (ok) => {
+      if (paintedResolved) return
+      paintedResolved = true
+      resolve(ok)
+    }
   })
-
-  registerRendererLayer(
-    createVelaPriceReferenceLayer({ id: hostType, isDestroyed: () => destroyed, onPaint: () => resolvePaint(true) }),
-  )
 
   function mutate(command) {
     internal++
@@ -58,12 +67,10 @@ export async function createVelaChartAdapter({
   }
 
   function rememberPanes() {
-    for (const [key, record] of registry.records) {
-      const pane = chart.panes.list().find((pane) => pane.indicators.some(({ id }) => id === record.handle?.id))
-      if (pane && pane.id !== 'price') paneKeys.set(pane.id, `lab:${key}`)
+    for (const [id, handle] of subpaneHandles) {
+      const pane = chart.panes.list().find((item) => item.indicators.some((ind) => ind.id === handle.id))
+      if (pane && pane.id !== 'price') paneKeys.set(pane.id, `lab:${id}`)
     }
-    const volumePane = studies?.getVolumePane()
-    if (volumePane) paneKeys.set(volumePane.id, 'lab:volume')
   }
 
   function mappedDocument(document) {
@@ -72,228 +79,171 @@ export async function createVelaChartAdapter({
     return mapDrawingPanes(document, (key) => byKey.get(paneKeys.get(key) ?? key) ?? key)
   }
 
-  function restoreChangedPaneBindings() {
-    rememberPanes()
-    const previous = chart.drawings.toJSON()
-    const next = mappedDocument(previous)
-    if (next.drawings.some((drawing, index) => drawing.paneId !== previous.drawings[index]?.paneId)) {
-      chart.drawings.fromJSON(next)
+  function syncNativeVolume(enabled) {
+    const existing = volumeHandle ?? chart.indicators?.().find((handle) => handle.nativeType === 'volume') ?? null
+    if (enabled) {
+      if (!existing) {
+        volumeHandle = mutate(() =>
+          chart.addNativeIndicator('volume', { inputs: { upColor: '#0e7558', downColor: '#a93226' } }),
+        )
+      } else {
+        volumeHandle = existing
+        mutate(() => existing.setVisible?.(true))
+      }
+    } else if (existing) {
+      mutate(() => existing.remove())
+      volumeHandle = null
     }
   }
 
-  function repaint() {
-    hostContext?.pushData({ frame: ++frameSequence, ...referenceInput })
+  function syncNativeVpvr(enabled, paintEnabled) {
+    if (!enabled) {
+      if (vpvrHandle) {
+        mutate(() => vpvrHandle.remove())
+        vpvrHandle = null
+      }
+      return
+    }
+    if (!vpvrHandle) {
+      vpvrHandle =
+        chart.indicators?.().find((handle) => handle.nativeType === 'vpvr') ??
+        mutate(() => chart.addNativeIndicator('vpvr', { inputs: PROFILE_INPUTS }))
+    }
+    if (vpvrHandle) {
+      mutate(() => {
+        vpvrHandle.moveTo?.('price')
+        vpvrHandle.setVisible?.(paintEnabled !== false)
+      })
+    }
   }
 
-  const registry = createVelaNativeRegistry({
-    prefix,
-    getChart: () => chart,
-    getShell: () => shell,
-    getObservationDate: () => observationDate,
-    isDestroyed: () => destroyed,
-    mutate,
-    rememberPanes,
-    onHostContext: (ctx) => {
-      hostContext = ctx
-    },
-    repaint,
-    onCenterInputChange,
-  })
+  function syncSubpanes(model) {
+    const subGroups = buildVelaResearchGroups(model, 'lab').filter((group) => !group.overlay)
+    const activeByGroup = new Map()
+    for (const group of subGroups) {
+      const prev = activeByGroup.get(group.groupId) ?? []
+      activeByGroup.set(group.groupId, [...prev, ...group.output.series])
+    }
+    for (const [groupId, handle] of subpaneHandles) {
+      if (!activeByGroup.has(groupId)) {
+        mutate(() => handle.remove())
+        subpaneHandles.delete(groupId)
+      }
+    }
+    for (const [groupId, series] of activeByGroup) {
+      setSubpanePayload(chart.data, groupId, { series })
+      if (!subpaneHandles.has(groupId)) {
+        const handle = mutate(() => chart.addNativeIndicator(`${LAB_SUBPANE_PREFIX}${groupId}`))
+        subpaneHandles.set(groupId, handle)
+      }
+    }
+  }
 
   function sync(model, input) {
     if (destroyed) return Promise.resolve()
-    const generation = ++syncGeneration
-    referenceInput = {
-      referenceMap: input.referenceMap,
-      impactMap: input.impactMap,
-      impactEnabled: input.overlays.impactReferenceMap !== false,
-      costPath: input.overlays.priceBands !== false && input.overlays.costBand !== false ? input.costPath : [],
-      enabled: input.overlays.priceReferenceMap !== false,
+    const payload = {
+      revision: ++revision,
+      destroyed: false,
+      costPath: input.costPath ?? [],
+      formulaPath: input.formulaPath ?? [],
+      showCostBand: input.overlays?.priceBands !== false && input.overlays?.costBand !== false,
+      showDeltaBand: input.overlays?.priceBands !== false && input.overlays?.volBand !== false,
+      impactMap: input.impactMap ?? null,
+      impactEnabled: input.overlays?.impactReferenceMap !== false,
       intradayOverlays: input.intradayOverlays ?? null,
+      onPaint: () => resolvePaint(true),
     }
-    repaint()
-    observationDate = input.rows?.at(-1)?.date ?? null
-    const groups = buildVelaResearchGroups(model, prefix)
-    const centerCatalog = buildVelaResearchGroups(
-      {
-        dates: model.dates,
-        groups: [
-          {
-            id: 'price',
-            active: true,
-            series: (model.centerDescriptors ?? []).map((series) => ({ ...series, active: true })),
-          },
-        ],
-      },
-      prefix,
-    )
-    centerCatalog.forEach((group) => registry.ensureRecord(group, input.centerConfig, false))
-
-    groups.push({ id: 'host', title: '研究标记', overlay: true, output: buildVelaHostOutput(input, prefix) })
-    const ids = new Set(groups.map((group) => group.id))
-    for (const [id, record] of registry.registered) {
-      if (ids.has(id)) continue
-      record.output = {
-        ...record.output,
-        series: record.output.series.map((series) => ({
-          ...series,
-          points: model.dates.map((date) => ({ time: toVelaTime(date), value: null })),
-        })),
-      }
-    }
-    for (const [id, record] of registry.records) {
-      if (!ids.has(id) && !record.userHidden) {
-        record.removed = true
-        record.controller.abort()
-        record.offError?.()
-        mutate(() => record.handle.remove())
-        registry.records.delete(id)
-      }
-    }
-    const pending = groups.map((group) => {
-      const record = registry.ensureRecord(group, input.centerConfig)
-      const sig = record.controller.signal
-      return waitForChartOperation(record.ready, { signal: sig, label: `Vela ${group.title}` }).catch((error) => {
-        if (!sig.aborted) throw error
-      })
-    })
-    pending.push(
-      studies.sync({
-        volume: input.overlays.volume !== false,
-        profile: input.overlays.stockChipProfile !== false,
-        profilePaintEnabled: input.profilePaintEnabled !== false,
-        volumeBackgrounds: buildVelaHostOutput({ ...input, overlays: { regime: true } }, prefix).backgrounds,
-      }),
-    )
-    latestSync = Promise.all(pending).then(() => {
-      if (destroyed || generation !== syncGeneration) return
-      restoreChangedPaneBindings()
-      repaint()
-    })
+    pushQuantLayerData(chart.data, payload)
+    setMarkersPayload(chart.data, buildVelaHostOutput(input, 'lab'))
+    syncSubpanes(model)
+    syncNativeVolume(input.overlays?.volume !== false)
+    syncNativeVpvr(input.overlays?.stockChipProfile !== false, input.profilePaintEnabled !== false)
+    rememberPanes()
+    latestSync = Promise.resolve()
     return latestSync
   }
 
   async function whenReady() {
-    let pending
-    do {
-      pending = latestSync
-      await pending
-    } while (pending !== latestSync && !destroyed)
+    await latestSync
   }
 
   function setRows(nextRows, nextSource) {
-    referenceInput = null
-    repaint()
+    pushQuantLayerData(chart?.data, { revision: ++revision, destroyed: false })
     return shell.setRows(nextRows, nextSource)
   }
 
   function destroy() {
     if (destroyed) return
     destroyed = true
-    referenceInput = null
     resolvePaint(false)
     signal?.removeEventListener('abort', destroy)
-    unsubscribe?.()
+    unsubscribeCrosshair?.()
     unsubscribeClick?.()
     subscriptions.forEach((unsub) => unsub())
-    studies?.destroy()
+    if (chart?.data) pushQuantLayerData(chart.data, { revision: ++revision, destroyed: true })
     shell?.destroy()
-    registry.clearAll()
-    unregisterRendererLayer(hostType)
   }
 
   try {
     if (signal?.aborted) throw new DOMException('图表初始化已取消', 'AbortError')
     signal?.addEventListener('abort', destroy, { once: true })
-    shell = await createVelaWorkspaceShell({ element, rows, source, theme, signal })
+    shell = await createVelaWorkspaceShell({
+      element,
+      rows,
+      source,
+      theme,
+      provider,
+      volumeEnabled,
+      onMarketChange,
+      signal,
+    })
     if (destroyed || signal?.aborted) {
       shell.destroy()
       throw new DOMException('图表初始化已取消', 'AbortError')
     }
     chart = shell.chart
-    studies = createVelaNativeStudies({
-      chart,
-      signal,
-      onOverlayChange,
-      onError,
-      runSilent: (command) => shell.silently(command),
+    quantHandle = mutate(() => chart.addNativeIndicator(LAB_QUANT_LAYER_ID))
+    markersHandle = mutate(() => chart.addNativeIndicator(LAB_MARKERS_STUDY_ID))
+    onQuantContextReady(chart.data, () => {
+      if (!destroyed) resolvePaint(true)
     })
+
     subscriptions.push(
       chart.on('indicator:error', ({ id, error }) => {
         if (destroyed) return
-        const handle = chart.indicators().find((handle) => handle.id === id)
-        const record = [...registry.registered.values()].find((record) => record.type === handle?.nativeType)
-        if (!record && !['volume', 'vpvr'].includes(handle?.nativeType)) return
-        record?.rejectStarted?.(error)
-        onError?.(error)
-      }),
-    )
-    subscriptions.push(
-      chart.on('indicator:added', ({ id }) => {
-        if (internal || destroyed) return
-        const handle = chart.indicators().find((handle) => handle.id === id)
-        const found = [...registry.registered].find(([, record]) => record.type === handle?.nativeType)
-        if (!found || found[1].handle?.id === id) return
-        const [key, record] = found
-        record.offError?.()
-        record.handle = handle
-        record.userHidden = false
-        record.offError = handle.on('error', ({ error }) => record.rejectStarted?.(error))
-        registry.records.set(key, record)
-        registry.notifyCenterInputs(record, false)
-        if (record.overlayKey) onOverlayChange?.(record.overlayKey, true)
-        record.ready
-          .then(() => {
-            if (!destroyed) {
-              restoreChangedPaneBindings()
-              repaint()
-            }
-          })
-          .catch((error) => {
-            if (!destroyed) onError?.(error)
-          })
-      }),
-    )
-    subscriptions.push(
-      chart.on('indicator:inputs', ({ id }) => {
-        if (internal || destroyed) return
-        const record = [...registry.records.values()].find((record) => record.handle?.id === id)
-        registry.notifyCenterInputs(record)
+        if ([quantHandle?.id, markersHandle?.id, vpvrHandle?.id].includes(id)) onError?.(error)
       }),
     )
     subscriptions.push(chart.on('indicator:moved', rememberPanes))
     subscriptions.push(
       chart.on('indicator:removed', ({ id }) => {
         if (internal || destroyed) return
-        for (const [key, record] of registry.records) {
-          if (record.handle?.id !== id) continue
-          record.removed = true
-          record.controller.abort()
-          record.offError?.()
-          registry.records.delete(key)
-          if (record.overlayKey) onOverlayChange?.(record.overlayKey, false)
+        if (id === vpvrHandle?.id) {
+          vpvrHandle = null
+          onOverlayChange?.('stockChipProfile', false)
+        } else if (id === volumeHandle?.id) {
+          volumeHandle = null
+          onOverlayChange?.('volume', false)
         }
       }),
     )
     subscriptions.push(
       chart.on('indicator:visibility', ({ id, visible }) => {
         if (internal || destroyed) return
-        const record = [...registry.records.values()].find((record) => record.handle?.id === id)
-        if (record?.overlayKey) {
-          record.userHidden = !visible
-          onOverlayChange?.(record.overlayKey, visible)
-        }
+        if (id === vpvrHandle?.id) onOverlayChange?.('stockChipProfile', visible)
+        else if (id === volumeHandle?.id) onOverlayChange?.('volume', visible)
       }),
     )
-    unsubscribe = chart.renderer.onCrosshairMove(({ time }) => onCursor?.(time))
+    unsubscribeCrosshair = chart.renderer.onCrosshairMove(({ time }) => onCursor?.(time))
     unsubscribeClick = chart.renderer.onClick?.(({ time }) => {
       if (time !== null && time !== undefined) onBarClick?.(time)
     })
+    await waitForChartOperation(Promise.resolve(), { signal, label: 'Vela 研究图层' })
     return {
       chart,
       sync,
       whenReady,
-      repaint,
+      repaint: () => pushQuantLayerData(chart?.data, { revision: ++revision, destroyed }),
       destroy,
       painted,
       exportDrawings: () => mapDrawingPanes(chart.drawings.toJSON(), (pane) => paneKeys.get(pane) ?? pane),

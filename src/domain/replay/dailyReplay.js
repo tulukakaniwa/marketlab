@@ -13,6 +13,7 @@ import {
   rebindFormulaHorizonAtFill,
   resolveLongLotExit,
   resolveNextSessionLimitFill,
+  totalExitPlansEquity,
 } from './dailyReplayExecution.js'
 import { emptyReplay, summarizeReplay } from './dailyReplayReport.js'
 
@@ -54,7 +55,7 @@ export function buildDailyReplay(rows, input, marketStates = null) {
   const equityCurve = []
   let cash = capital
   let exitPlans = initialExitPlan({ initialBaseNotional, initialPrice, startIndex, states, input })
-  let { base, costBasis } = positionTotals(exitPlans)
+  let { base, shortBase, costBasis } = positionTotals(exitPlans)
   let nextSignalIndex = startIndex
   let pendingOrder = null
   let lastFormulaStrategy = null
@@ -68,22 +69,28 @@ export function buildDailyReplay(rows, input, marketStates = null) {
     if (accountAction) {
       cash = accountAction.cash
       base = accountAction.base
+      shortBase = accountAction.shortBase
       costBasis = accountAction.costBasis
       exitPlans = accountAction.exitPlans
       events.push(...accountAction.events)
-      nextSignalIndex = index + executableProfile.buyCooldown
+      nextSignalIndex =
+        index +
+        (accountAction.hadShortExit && !accountAction.hadLongExit
+          ? executableProfile.sellCooldown
+          : executableProfile.buyCooldown)
       pendingOrder = null
     }
 
     if (pendingOrder && pendingOrder.expiresAt < index) pendingOrder = null
     if (pendingOrder) {
-      const fill = fillPendingOrder({ row, index, pendingOrder })
+      const fill = fillPendingOrder({ row, index, pendingOrder, market })
       if (fill) {
         const filledOrder = rebindFormulaHorizonAtFill(pendingOrder.order, fill)
         if (filledOrder) {
           const filledPendingOrder = { ...pendingOrder, order: filledOrder }
           const nextPlan =
-            filledOrder.side === 'buy'
+            filledOrder.side === 'buy' ||
+            (input?.marginMode !== 'spot' && (base <= 0 || filledOrder.notional > base * fill.price))
               ? orderExitPlan({ order: filledOrder, formulaStrategy: pendingOrder.formulaStrategy, fill, input })
               : null
           const applied = applyFill({
@@ -97,9 +104,11 @@ export function buildDailyReplay(rows, input, marketStates = null) {
           if (applied) {
             cash = applied.cash
             base = applied.base
+            shortBase = applied.shortBase
             costBasis = applied.costBasis
             exitPlans = applied.exitPlans
-            events.push(applied.event)
+            if (Array.isArray(applied.events)) events.push(...applied.events)
+            else events.push(applied.event)
             nextSignalIndex =
               index + (filledOrder.side === 'buy' ? executableProfile.buyCooldown : executableProfile.sellCooldown)
           }
@@ -108,7 +117,8 @@ export function buildDailyReplay(rows, input, marketStates = null) {
       }
     }
 
-    const equity = cash + base * row.close
+    const openValue = totalExitPlansEquity(exitPlans, row.close)
+    const equity = cash + openValue
     const queryEligibility = replayQueryEligibility({
       market,
       formulaPoint: formulaPath[index],
@@ -129,11 +139,11 @@ export function buildDailyReplay(rows, input, marketStates = null) {
     const graph = buildDecisionGraph({
       market,
       input: replayInput(input, market, profile, formulaPoint, dynamicHoldingGate),
-      account: { cash, base, costBasis },
+      account: { cash, base, shortBase, costBasis, equity },
     })
     recordCandidateAudit(candidateAudit, graph)
     lastFormulaStrategy = graph.formulaStrategy ?? lastFormulaStrategy
-    const order = chooseAccountOrder(graph, { cash, base, markPrice: row.close })
+    const order = chooseAccountOrder(graph, { cash, base, shortBase, markPrice: row.close }, input)
     if (!order) continue
     pendingOrder = {
       order,
@@ -150,6 +160,7 @@ export function buildDailyReplay(rows, input, marketStates = null) {
     equityCurve,
     cash,
     base,
+    openValue: totalExitPlansEquity(exitPlans, rows.at(-1)?.close ?? 0),
     costBasis,
     capital: accountCapital,
     profile,
@@ -213,16 +224,25 @@ function replayInput(input, market, profile, formulaPoint, dynamicHoldingGate) {
   }
 }
 
-function chooseAccountOrder(graph, account) {
+function chooseAccountOrder(graph, account, input) {
   const order = graph.plan.primaryOrders[0]
   if (!order) return null
-  if (order.side === 'buy' && account.cash > 0) return order
-  if (order.side === 'sell' && account.base * account.markPrice > 0) return order
+  if (order.side === 'buy' && (account.cash > 0 || account.shortBase > 0)) return order
+  if (order.side === 'sell') {
+    if (account.base * account.markPrice > 0) return order
+    if (input?.marginMode !== 'spot' && account.cash > 0) return order
+  }
   return null
 }
 
-function fillPendingOrder({ row, index, pendingOrder }) {
-  return resolveNextSessionLimitFill({ row, index, order: pendingOrder.order, signalIndex: pendingOrder.signalIndex })
+function fillPendingOrder({ row, index, pendingOrder, market }) {
+  return resolveNextSessionLimitFill({
+    row,
+    index,
+    order: pendingOrder.order,
+    signalIndex: pendingOrder.signalIndex,
+    atrWick: market?.atr ?? null,
+  })
 }
 
 function insufficientRangeReplay(rows, startIndex) {

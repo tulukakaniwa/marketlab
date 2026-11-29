@@ -2,7 +2,11 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { evaluateIntradayLpHybrid, evaluateIntradayLpState } from '../strategy-planning/intradayLpHybridEngine.js'
-import { buildTransitionBreakoutSignal, openNeutralLp } from '../strategy-planning/intradayLpHybridHelpers.js'
+import {
+  buildTransitionBreakoutSignal,
+  openNeutralLp,
+  resolveLpExitReason,
+} from '../strategy-planning/intradayLpHybridHelpers.js'
 
 const BASE_STATE = {
   markPrice: 3000,
@@ -42,12 +46,21 @@ function makeRangeToBreakoutRows(count = 140) {
 }
 
 describe('intradayLpHybridEngine (F14)', () => {
-  it('enforces 1.15x carry-vs-bleed threshold and dual-anchor convergence for lp-carry', () => {
+  it('enforces 1.15x carry-vs-bleed threshold and dual-anchor convergence for lp-carry across dual physical ledgers', () => {
     const active = evaluateIntradayLpState(BASE_STATE)
     expect(active.mode).toBe('lp-carry')
+    expect(active.ledgerMode).toBe('cex-perp-mm')
     expect(active.withdrawLp).toBe(false)
     expect(active.carryToBleedRatio).toBeCloseTo(1.75, 8)
-    expect(active.lpInventory?.value).toBeGreaterThan(0)
+    expect(active.lpInventory).toBeNull()
+    expect(active.ledger.spreadCapture).toBeDefined()
+    expect(active.ledger.poolFeeCarry).toBeUndefined()
+
+    const onchain = evaluateIntradayLpState({ ...BASE_STATE, ledgerMode: 'onchain-v3-hedged' })
+    expect(onchain.mode).toBe('lp-carry')
+    expect(onchain.ledgerMode).toBe('onchain-v3-hedged')
+    expect(onchain.lpInventory?.value).toBeGreaterThan(0)
+    expect(onchain.ledger.poolFeeCarry).toBeDefined()
 
     const lowCarry = evaluateIntradayLpState({ ...BASE_STATE, feeCarryPerBar: 0.00018, fundingCarryPerBar: 0.00002 })
     expect(lowCarry.mode).toBe('flat')
@@ -57,21 +70,80 @@ describe('intradayLpHybridEngine (F14)', () => {
     expect(diverged.anchorsConverged).toBe(false)
   })
 
-  it('withdraws LP immediately on breakout or pin and handles zero bleed safely', () => {
-    const breakout = evaluateIntradayLpState({
+  it('withdraws LP immediately on symmetric breakout or pin and handles zero bleed safely', () => {
+    const p0 = 3000
+    const symState = {
       ...BASE_STATE,
+      deltaLow: 2920,
+      deltaHigh: (p0 * p0) / 2920,
+      costLow: 2940,
+      costHigh: (p0 * p0) / 2940,
+    }
+    const breakoutBuy = evaluateIntradayLpState({
+      ...symState,
       markPrice: 3100,
       feeCarryPerBar: 0.005,
       currentlyInLp: true,
     })
-    expect(breakout.mode).toBe('breakout-trend')
-    expect(breakout.withdrawLp).toBe(true)
-    expect(breakout.nextStrategyId).toBe('session-squeeze-breakout')
+    const breakoutSell = evaluateIntradayLpState({
+      ...symState,
+      markPrice: (p0 * p0) / 3100,
+      feeCarryPerBar: 0.005,
+      currentlyInLp: true,
+    })
+    expect(breakoutBuy.mode).toBe('breakout-trend')
+    expect(breakoutBuy.side).toBe('buy')
+    expect(breakoutBuy.withdrawLp).toBe(true)
+    expect(breakoutBuy.nextStrategyId).toBe('session-squeeze-breakout')
+    expect(breakoutSell.mode).toBe('breakout-trend')
+    expect(breakoutSell.side).toBe('sell')
+    expect(breakoutSell.withdrawLp).toBe(true)
+    expect(breakoutSell.nextStrategyId).toBe('session-squeeze-breakout')
 
-    const pin = evaluateIntradayLpState({ ...BASE_STATE, markPrice: 2900, currentlyInLp: true })
-    expect(pin.mode).toBe('pin-sniper')
-    expect(pin.withdrawLp).toBe(true)
-    expect(pin.nextStrategyId).toBe('intraday-pin-sniper')
+    const pinBuy = evaluateIntradayLpState({
+      ...symState,
+      markPrice: 2900,
+      bar: { open: 2902, high: 2908, low: 2875, close: 2900 },
+      currentlyInLp: true,
+    })
+    const pinSell = evaluateIntradayLpState({
+      ...symState,
+      markPrice: (p0 * p0) / 2900,
+      bar: { open: (p0 * p0) / 2902, high: (p0 * p0) / 2875, low: (p0 * p0) / 2908, close: (p0 * p0) / 2900 },
+      currentlyInLp: true,
+    })
+    expect(pinBuy.mode).toBe('pin-sniper')
+    expect(pinBuy.side).toBe('buy')
+    expect(pinBuy.withdrawLp).toBe(true)
+    expect(pinBuy.nextStrategyId).toBe('intraday-pin-sniper')
+    expect(pinSell.mode).toBe('pin-sniper')
+    expect(pinSell.side).toBe('sell')
+    expect(pinSell.withdrawLp).toBe(true)
+    expect(pinSell.nextStrategyId).toBe('intraday-pin-sniper')
+
+    const lpPos = { lowerPrice: 92, upperPrice: 10000 / 92, maxSessions: 12 }
+    const market = { costLow: 98, costHigh: 10000 / 98 }
+    const idleLpState = { withdrawLp: false, mode: 'lp-carry', anchorsConverged: true }
+    expect(
+      resolveLpExitReason({
+        lpPos,
+        row: { close: 96.5 },
+        market,
+        lpState: idleLpState,
+        heldSessions: 2,
+        hysteresisBuffer: 0.01,
+      }),
+    ).toBe('破下轨撤池')
+    expect(
+      resolveLpExitReason({
+        lpPos,
+        row: { close: 10000 / 96.5 },
+        market,
+        lpState: idleLpState,
+        heldSessions: 2,
+        hysteresisBuffer: 0.01,
+      }),
+    ).toBe('出上界撤池')
 
     const zeroBleed = evaluateIntradayLpState({ ...BASE_STATE, curvatureBleedPerBar: 0 })
     expect(zeroBleed.carryToBleedRatio).toBeNull()

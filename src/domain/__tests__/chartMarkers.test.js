@@ -9,9 +9,27 @@ describe('buildChartMarkers', () => {
   it('overlays.executionMarkers === false 时不输出 replay 与 decision markers', () => {
     const markers = buildChartMarkers({
       rows: [row('2024-01-01')],
-      replay: { trades: [{ side: 'buy', signalDate: '2024-01-01', fillDate: '2024-01-01', exitDate: '2024-01-01', pnl: 5, fillPrice: 100, reason: 'cost' }] },
+      replay: {
+        trades: [
+          {
+            side: 'buy',
+            signalDate: '2024-01-01',
+            fillDate: '2024-01-01',
+            exitDate: '2024-01-01',
+            pnl: 5,
+            fillPrice: 100,
+            reason: 'cost',
+          },
+        ],
+      },
       decision: { state: '低吸', timing: { side: 'buy' } },
-      overlays: { executionMarkers: false, replayMarkers: true, currentDecision: true, replayMarkerLabels: false, researchMarkers: false },
+      overlays: {
+        executionMarkers: false,
+        replayMarkers: true,
+        currentDecision: true,
+        replayMarkerLabels: false,
+        researchMarkers: false,
+      },
       formulaPath: [],
     })
     expect(markers).toEqual([])
@@ -22,19 +40,39 @@ describe('buildChartMarkers', () => {
       rows: [row('2024-01-01')],
       replay: { trades: [] },
       decision: { state: '低吸', timing: { side: 'buy' } },
-      overlays: { executionMarkers: true, replayMarkers: true, currentDecision: true, replayMarkerLabels: false, researchMarkers: false },
+      overlays: {
+        executionMarkers: true,
+        replayMarkers: true,
+        currentDecision: true,
+        replayMarkerLabels: false,
+        researchMarkers: false,
+      },
       formulaPath: [],
     })
     expect(markers.find((m) => m.id === 'current-decision')).toBeTruthy()
   })
 
   it('replayMarkers 同日 fill+exit 输出单条 markers', () => {
-    const trade = { side: 'buy', signalDate: '2024-01-01', fillDate: '2024-01-01', exitDate: '2024-01-01', pnl: 5, fillPrice: 100, reason: 'cost' }
+    const trade = {
+      side: 'buy',
+      signalDate: '2024-01-01',
+      fillDate: '2024-01-01',
+      exitDate: '2024-01-01',
+      pnl: 5,
+      fillPrice: 100,
+      reason: 'cost',
+    }
     const markers = buildChartMarkers({
       rows: [row('2024-01-01')],
       replay: { trades: [trade] },
       decision: null,
-      overlays: { executionMarkers: true, replayMarkers: true, currentDecision: false, replayMarkerLabels: false, researchMarkers: false },
+      overlays: {
+        executionMarkers: true,
+        replayMarkers: true,
+        currentDecision: false,
+        replayMarkerLabels: false,
+        researchMarkers: false,
+      },
       formulaPath: [],
     })
     expect(markers).toHaveLength(1)
@@ -42,39 +80,53 @@ describe('buildChartMarkers', () => {
   })
 
   it('replayMarkers 跨日 fill/exit 输出两条 markers', () => {
-    const trade = { side: 'buy', signalDate: '2024-01-01', fillDate: '2024-01-01', exitDate: '2024-01-03', pnl: -3, fillPrice: 100, reason: 'stop' }
+    const trade = {
+      side: 'buy',
+      signalDate: '2024-01-01',
+      fillDate: '2024-01-01',
+      exitDate: '2024-01-03',
+      pnl: -3,
+      fillPrice: 100,
+      reason: 'stop',
+    }
     const markers = buildChartMarkers({
       rows: [row('2024-01-01'), row('2024-01-02'), row('2024-01-03')],
       replay: { trades: [trade] },
       decision: null,
-      overlays: { executionMarkers: true, replayMarkers: true, currentDecision: false, replayMarkerLabels: false, researchMarkers: false },
+      overlays: {
+        executionMarkers: true,
+        replayMarkers: true,
+        currentDecision: false,
+        replayMarkerLabels: false,
+        researchMarkers: false,
+      },
       formulaPath: [],
     })
     expect(markers).toHaveLength(2)
     expect(markers.map((m) => m.id).sort()).toEqual(['exit-0', 'fill-0'])
   })
 
-  it('researchMarkers 打开且 formulaPath 末尾有 status 时输出 research-status', () => {
-    const markers = buildChartMarkers({
-      rows: [row('2024-01-01')],
-      replay: { trades: [] },
-      decision: null,
-      overlays: { executionMarkers: false, researchMarkers: true, replayMarkers: false, currentDecision: false, replayMarkerLabels: false },
-      formulaPath: [{ date: '2024-01-01', status: ['needs-input'], fieldStates: {} }],
-    })
-    expect(markers.find((m) => m.id === 'research-status')).toBeTruthy()
-  })
-
   it('replayMarkerLabels=false 时仍输出 markers，但无 text 字段', () => {
     const trades = Array.from({ length: 10 }, (_, i) => ({
-      side: 'buy', signalDate: '2024-01-01', fillDate: '2024-01-01', exitDate: '2024-01-01',
-      pnl: 1, fillPrice: 100, reason: 'cost',
+      side: 'buy',
+      signalDate: '2024-01-01',
+      fillDate: '2024-01-01',
+      exitDate: '2024-01-01',
+      pnl: 1,
+      fillPrice: 100,
+      reason: 'cost',
     }))
     const markers = buildChartMarkers({
       rows: [row('2024-01-01')],
       replay: { trades },
       decision: null,
-      overlays: { executionMarkers: true, replayMarkers: true, currentDecision: false, replayMarkerLabels: false, researchMarkers: false },
+      overlays: {
+        executionMarkers: true,
+        replayMarkers: true,
+        currentDecision: false,
+        replayMarkerLabels: false,
+        researchMarkers: false,
+      },
       formulaPath: [],
     })
     for (const m of markers) {
@@ -96,7 +148,13 @@ describe('buildChartMarkers', () => {
       rows: [row('2024-01-01'), row('2024-01-02')],
       replay: { trades: [trade] },
       decision: null,
-      overlays: { executionMarkers: true, replayMarkers: true, currentDecision: false, replayMarkerLabels: false, researchMarkers: false },
+      overlays: {
+        executionMarkers: true,
+        replayMarkers: true,
+        currentDecision: false,
+        replayMarkerLabels: false,
+        researchMarkers: false,
+      },
       formulaPath: [],
     })
     // signalDate ≠ fillDate → 输出 signal-0；fillDate === exitDate → 仅一条 fill-0
@@ -130,7 +188,13 @@ describe('buildChartMarkers', () => {
       rows: rows10,
       replay: { trades },
       decision: null,
-      overlays: { executionMarkers: true, replayMarkers: true, currentDecision: false, replayMarkerLabels: true, researchMarkers: false },
+      overlays: {
+        executionMarkers: true,
+        replayMarkers: true,
+        currentDecision: false,
+        replayMarkerLabels: true,
+        researchMarkers: false,
+      },
       formulaPath: [],
     })
     // 10 笔同日 fill+exit → 10 条 fill-X marker

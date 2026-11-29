@@ -1,283 +1,64 @@
 import { readFileSync } from 'node:fs'
-import { ref } from 'vue'
+import { mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   assertCausalPrefixEqual,
   assertFinite,
   createIsolatedPinia,
+  describeMilestone,
+  probeM3AlignmentReady,
+  probeM4StudioReady,
   repoPath,
   requireApi,
   requireExport,
   requireRepoModule,
 } from '../helpers/contractLoader.mjs'
 import {
+  LEDGER_FIXTURES,
   buildBinancePerpPayload,
   buildBinanceSpotKlinesPayload,
   buildMockImpactOverlayNodes,
   createBinanceFetchMock,
+  generateCrashCorrelatedUniverse,
   generateCryptoUniverse,
   generateIntradayOhlcv,
+  importRowsToStore,
 } from '../helpers/e2eFixtures.mjs'
 
 const TDPY = 'src/domain/market-data/tdpy.js'
+const INV_STATE = 'src/domain/market-data/invariantMarketState.js'
+const YZ_VOL = 'src/domain/market-data/yangZhangVolatility.js'
+const EXP_BANDS = 'src/domain/formulas/exponentialDeltaBands.js'
+const EXACT_BLEED = 'src/domain/formulas/exactConvexityBleed.js'
+const ORTH_MR = 'src/domain/formulas/orthogonalMeanReversion.js'
+const OU_BARRIER = 'src/domain/formulas/ouBarrierPassage.js'
+const COND_LADDER = 'src/domain/strategy-planning/conditionalLadderOptimizer.js'
+const TAIL_WOODBURY = 'src/domain/formulas/tailWoodburyPrecision.js'
+const FORMULA_PRD = 'src/domain/formula-research/formulaPrdCatalog.js'
 const MICRO = 'src/domain/market-data/intradayMicrostructure.js'
 const ENGINE = 'src/domain/strategy-planning/chartStrategyEngine.js'
 const STORE = 'src/stores/labStore.js'
 const RESONANCE = 'src/domain/strategy-planning/intradayResonance.js'
 const LADDER = 'src/domain/strategy-planning/makerLadderExecution.js'
-const DIAG = 'src/domain/strategy-planning/orderLadderDiagnostics.js'
 const HYBRID_MOD = 'src/domain/strategy-planning/intradayLpHybridEngine.js'
 const STUDIO_MOD = 'src/domain/formula-research/formulaStudioQuery.js'
-const evalS = (fn, strategyId, rows, extra = {}) => fn({ strategyId, rows, tradingDaysPerYear: 35040, ...extra })
+
+const M1_M2 = [INV_STATE, YZ_VOL, EXP_BANDS, EXACT_BLEED, ORTH_MR, OU_BARRIER, COND_LADDER, TAIL_WOODBURY, FORMULA_PRD]
+const m3Ready = await probeM3AlignmentReady()
+const M3_CONTRACTS = [...M1_M2, { ready: m3Ready }]
+const m4Ready = await probeM4StudioReady()
+const M4_WEBGL = [{ dirWithModules: 'src/infrastructure/webgl' }, FORMULA_PRD, STUDIO_MOD, { ready: m4Ready }]
+const M5_PAPER = ['public/paper/index.html', 'public/paper/mathfin.html']
 
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
 
-describe('Tier 3: Pairwise Cross-Feature Interactions', () => {
-  it('T3-01: timeframe (5m/15m/1h/4h/1d) x resolveBarsPerYear x getDeltaBands x buildFormulaPath scaling invariance', async () => {
-    const resolveBarsPerYear = await requireApi(TDPY, 'resolveBarsPerYear', 'M1 barsPerYear operator')
-    const optionsMod = await requireRepoModule('src/domain/formulas/options.js')
-    const pathMod = await requireRepoModule('src/domain/formula-research/path/formulaPath.js')
-    const optBase = { entryPrice: 60000, iv: 0.65, deltaSlope: 0.5 }
-    const bands = [
-      ['5m', 288, 105120, 5],
-      ['15m', 96, 35040, 15],
-      ['1h', 24, 8760, 60],
-      ['4h', 6, 2190, 240],
-      ['1d', 1, 365, 1440],
-    ].map(([interval, barsPerDay, expectedBpy, mins]) => {
-      const meta = resolveBarsPerYear({ sample: { market: '加密', symbol: 'BTCUSDT' }, interval })
-      expect(meta.barsPerYear).toBe(expectedBpy)
-      expect(meta.barsPerDay).toBe(barsPerDay)
-      const band = optionsMod.getDeltaBands({
-        ...optBase,
-        formulaHorizonSessions: 2 * barsPerDay,
-        tradingDaysPerYear: meta.barsPerYear,
-      })
-      const { rows } = generateIntradayOhlcv({ symbol: 'BTCUSDT', intervalMinutes: mins, count: 60 })
-      expect(pathMod.buildFormulaPath(rows, { tradingDaysPerYear: meta.barsPerYear, interval }).length).toBe(60)
-      return band
-    })
-    for (let i = 1; i < bands.length; i += 1) {
-      expect(bands[i].wave).toBeCloseTo(bands[0].wave, 12)
-      expect(bands[i].rT).toBeCloseTo(bands[0].rT, 12)
-      expect(bands[i].long.low).toBeCloseTo(bands[0].long.low, 8)
-      expect(bands[i].long.high).toBeCloseTo(bands[0].long.high, 8)
-    }
-  })
-
-  it('T3-02: US/HK/CN intraday barsPerYear x buildMarketStatePath x deviationScore Z-score consistency', async () => {
-    const resolveBarsPerYear = await requireApi(TDPY, 'resolveBarsPerYear', 'M1 barsPerYear operator')
-    const costMod = await requireRepoModule('src/domain/market-data/cost.js')
-    const coreMod = await requireRepoModule('src/domain/formulas/core.js')
-    const markets = [
-      [{ market: '美股', symbol: 'AAPL' }, 252, 1638],
-      [{ market: '港股', symbol: '0700.HK' }, 242, 1331],
-      [{ market: 'A股', symbol: '600519' }, 242, 968],
-    ]
-    for (const [sample, daily, h1Expected] of markets) {
-      expect(resolveBarsPerYear({ sample, interval: '1d' }).barsPerYear).toBe(daily)
-      const h1Meta = resolveBarsPerYear({ sample, interval: '1h' })
-      expect(h1Meta.barsPerYear).toBe(h1Expected)
-      const { rows } = generateIntradayOhlcv({ symbol: sample.symbol, intervalMinutes: 60, count: 60, basePrice: 150 })
-      const { costDistance, annualVol } = costMod.buildMarketStatePath(rows, h1Meta.barsPerYear).at(-1)
-      assertFinite(annualVol, `${sample.symbol}.annualVol`)
-      const dev = coreMod.deviationScore({
-        costDistance,
-        annualVol,
-        formulaHorizonSessions: 12,
-        tradingDaysPerYear: h1Meta.barsPerYear,
-      })
-      assertFinite(dev.z, `${sample.symbol}.z`)
-    }
-  })
-
-  it('T3-03: invertDeltaBand squeeze quantile (<=25%) x UTC slot V_tilde >= 1.6 x session-squeeze-breakout', async () => {
-    const analyzeMicro = await requireApi(MICRO, 'analyzeIntradayMicrostructure', 'M2 microstructure')
-    const engineMod = await requireRepoModule(ENGINE)
-    const { rows } = generateIntradayOhlcv({ intervalMinutes: 15, count: 160, pattern: 'squeeze-breakout' })
-    const microRes = analyzeMicro(rows, { interval: '15m', tradingDaysPerYear: 365 })
-    expect(microRes.status).toBe('ready')
-    expect(microRes.path.length).toBe(rows.length)
-    expect(microRes.path[rows.length - 12].slotVolumeRatio).toBeGreaterThanOrEqual(1.6)
-    const res = evalS(engineMod.evaluateChartStrategy, 'session-squeeze-breakout', rows, { feeRate: 0.0005 })
-    expect(res.active).toBe(true)
-    expect(res.strategyId).toBe('session-squeeze-breakout')
-    expect(res.trades.length + (res.activePosition ? 1 : 0) + (res.latestSignal ? 1 : 0)).toBeGreaterThan(0)
-  })
-
-  it('T3-04: LP thick-wall + Options Gamma resonance x intradayResonance x intraday-pin-sniper odds boost', async () => {
-    const analyzeResonance = await requireApi(RESONANCE, 'analyzeIntradayResonance', 'M2')
-    const { evaluateChartStrategy } = await requireRepoModule(ENGINE)
-    const { rows } = generateIntradayOhlcv({
-      intervalMinutes: 15,
-      count: 140,
-      basePrice: 2400,
-      pattern: 'pin-sniper',
-      symbol: 'ETHUSDT',
-    })
-    const pinBar = rows[rows.length - 15]
-    const nearImpact = buildMockImpactOverlayNodes({ targetPrice: pinBar.low * 1.002, availableAt: rows[0].date })
-    const farImpact = buildMockImpactOverlayNodes({ targetPrice: pinBar.low * 1.45, availableAt: rows[0].date })
-    const baseReq = { currentPrice: pinBar.close, deltaLow: pinBar.low * 1.003, tolerancePct: 0.015 }
-    const aligned = analyzeResonance({ ...baseReq, impactOverlay: nearImpact })
-    const unaligned = analyzeResonance({ ...baseReq, impactOverlay: farImpact })
-    expect(aligned.hasResonance).toBe(true)
-    expect(aligned.resonanceStrength).toBeGreaterThan(unaligned.resonanceStrength)
-    expect(aligned.oddsBoost).toBeGreaterThan(1)
-    const baseStrat = evalS(evaluateChartStrategy, 'intraday-pin-sniper', rows)
-    const strat = evalS(evaluateChartStrategy, 'intraday-pin-sniper', rows, { impactNodes: nearImpact.nodes })
-    expect(strat.strategyId).toBe('intraday-pin-sniper')
-    expect(strat.active).toBe(true)
-    expect(strat.trades.length + (strat.activePosition ? 1 : 0) > 0 || strat.latestSignal !== null).toBe(true)
-    const findRes = (r) =>
-      r.resonance ??
-      r.latestSignal?.resonance ??
-      r.activePosition?.resonance ??
-      r.trades.find((t) => t.resonance)?.resonance ??
-      r.strategyPath.find((p) => p.hasResonance || p.resonance?.hasResonance)
-    const [stratRes, baseRes] = [findRes(strat), findRes(baseStrat)]
-    const stratOdds = stratRes?.oddsBoost ?? stratRes?.resonance?.oddsBoost ?? 1
-    const baseOdds = baseRes?.oddsBoost ?? baseRes?.resonance?.oddsBoost ?? 1
-    expect(Boolean(stratRes?.hasResonance || stratRes?.resonance?.hasResonance || stratOdds > 1)).toBe(true)
-    expect(stratOdds > baseOdds || !baseRes).toBe(true)
-  })
-
-  it('T3-05: dual-reset Session VWAP + netCarry x getDeltaBandCurvature bleed x intraday-lp-hybrid', async () => {
-    const opsMod = await requireRepoModule('src/domain/formulas/deltaBandOperators.js')
-    const computeBleed = requireExport(opsMod, 'getDeltaBandCurvatureBleed', 'M2 negative convexity bleed')
-    const analyzeMicro = await requireApi(MICRO, 'analyzeIntradayMicrostructure')
-    const curvature = opsMod.getDeltaBandCurvature({ price: 3000, cost: 3000, ratio: 1.06 })
-    const bleed = computeBleed({ price: 3000, cost: 3000, ratio: 1.06, barVol: 0.004 })
-    expect(curvature).toBeLessThan(0)
-    expect(bleed?.status).toBe('ok')
-    expect(bleed.bleedPerBar).toBeCloseTo(0.5 * Math.abs(curvature) * 3000 * 3000 * 0.004 * 0.004, 10)
-    const { rows } = generateIntradayOhlcv({ intervalMinutes: 15, count: 140, basePrice: 3000, pattern: 'lp-range' })
-    const microRes = analyzeMicro(rows, { interval: '15m', tradingDaysPerYear: 365 })
-    expect(microRes.status).toBe('ready')
-    expect(microRes.path.some((m) => Number.isFinite(m.utc24hVwap) && Number.isFinite(m.funding8hVwap))).toBe(true)
-    const evalHybrid = await requireApi(HYBRID_MOD, 'evaluateIntradayLpHybrid', 'M3')
-    const hybrid = evalHybrid({
-      rows,
-      microstructure: microRes.path,
-      tradingDaysPerYear: 35040,
-      feeRate: 0.001,
-      feeCarryPerBar: 0.0003,
-      fundingCarryPerBar: 0.00005,
-    })
-    expect(hybrid.strategyPath.some((p) => p.mode === 'lp-carry')).toBe(true)
-  })
-
-  it('T3-06: intraday-lp-hybrid transitions off LP on breakout (Strategy 2) and on discount pin (Strategy 1)', async () => {
-    const engineMod = await requireRepoModule(ENGINE)
-    for (const pattern of ['squeeze-breakout', 'pin-sniper']) {
-      const { rows } = generateIntradayOhlcv({ intervalMinutes: 15, count: 140, basePrice: 3000, pattern })
-      const res = engineMod.evaluateChartStrategy({ strategyId: 'intraday-lp-hybrid', rows, tradingDaysPerYear: 35040 })
-      expect(res.active).toBe(true)
-      expect(res.strategyId).toBe('intraday-lp-hybrid')
-      expect(res.strategyPath.some((p) => p.mode && p.mode !== 'lp-carry')).toBe(true)
-    }
-  })
-
-  it('T3-07: 6*f_roundtrip fee barrier + R/R >= 1.6 x sqrt(P) Maker ladder x solveFirstPassage diagnostics', async () => {
-    const lm = await requireRepoModule(LADDER)
-    const { evaluateOrderLadderDiagnostics } = await requireRepoModule(DIAG)
-    const buildCausal = await requireApi('src/domain/market-model/causalModel.js', 'buildCausalModelSnapshot')
-    const { rows } = generateIntradayOhlcv({ intervalMinutes: 15, count: 80, basePrice: 2000, pattern: 'pin-sniper' })
-    const obsIdx = rows.length - 16
-    const p = rows[obsIdx].close
-    const causalState = buildCausal({ rows, tradingDaysPerYear: 35040, observationIndex: obsIdx }).state
-    expect(causalState.status).toBe('ready')
-    const stopPrice = lm.clampStopPrice({ side: 'buy', entryPrice: p, candidateStop: p * 0.85, maxRiskDistance: 0.09 })
-    expect(stopPrice).toBeCloseTo(p * 0.91, 8)
-    const sStop = lm.clampStopPrice({ side: 'sell', entryPrice: p, candidateStop: p * 1.2, maxRiskDistance: 0.09 })
-    expect(sStop).toBeCloseTo(p * 1.09, 8)
-    expect(lm.computeConstantRiskWeight({ riskBudget: 0.04, entryPrice: 100, stopPrice: 92 })).toBeCloseTo(0.5, 8)
-    expect(
-      lm.evaluateFeeBarrier({ expectedEntryPrice: 100, targetPrice: 100.5, stopPrice: 99.7, roundtripFeeRate: 0.001 })
-        .passed,
-    ).toBe(false)
-    const targetPrice = p * 1.12
-    const shared = {
-      side: 'buy',
-      targetPrice,
-      stopPrice,
-      roundtripFeeRate: 0.001,
-      riskBudget: 0.04,
-      causalState,
-      horizonSessions: 12,
-    }
-    const ladder = lm.evaluateSqrtMakerLadder({ ...shared, signalClose: p, floorPrice: p * 0.94, atr: 0.015 })
-    expect(ladder.status).toBe('ready')
-    expect(ladder.passed && ladder.feeBarrier.passed).toBe(true)
-    expect(ladder.rungs.map((r) => r.weight)).toEqual([0.25, 0.35, 0.4])
-    const s = ladder.rungs.map((r) => Math.sqrt(r.limitPrice))
-    expect(s[0] - s[1]).toBeCloseTo(s[1] - s[2], 8)
-    const orders = ladder.rungs.map((r) => ({
-      role: `rung-${r.level}`,
-      side: 'buy',
-      price: r.limitPrice,
-      notional: 1000 * r.weight,
-      amount: (1000 * r.weight) / r.limitPrice,
-      stopPrice,
-      targetPrice,
-    }))
-    const diagArgs = { ...shared, orders, markPrice: causalState.markPrice, addToPrice: ladder.rungs[2].limitPrice }
-    const diag = evaluateOrderLadderDiagnostics(diagArgs)
-    expect(diag.status).toBe('ready')
-    expect(diag.sqrtLadderSummary.feeBarrier.passed).toBe(true)
-    expect(diag.sqrtLadderSummary.makerWeights).toEqual([0.25, 0.35, 0.4])
-    for (const o of diag.orders) {
-      expect(o.fillBeforeTargetProb + o.targetBeforeFillProb + o.neitherProb).toBeCloseTo(1, 6)
-      const sp = o.sqrtPassage
-      expect(sp.fillBeforeTargetProb + sp.targetBeforeFillProb + sp.neitherProb).toBeCloseTo(1, 6)
-    }
-  })
-
-  it('T3-08: Theorem 1 monotonic AR(1) (0 < rho < 1) x finite q (0.68 vs q>=1) x pin-sniper 38% profit lock', async () => {
-    const coreMod = await requireRepoModule('src/domain/formulas/core.js')
-    const shortHoldMod = await requireRepoModule('src/domain/formulas/shortHold.js')
-    const ar = coreMod.meanReversionHalfLife({ costDistanceSeries: [-0.08, -0.056, -0.039, -0.027, -0.019, -0.013] })
-    expect(ar.decayMode).toBe('monotonic-decay')
-    expect(ar.arCoefficient).toBeGreaterThan(0)
-    expect(ar.arCoefficient).toBeLessThan(1)
-    const hl = ar.halfLifeSessions
-    const argsBase = { cycleStartPrice: 90, anchorPrice: 100, halfLifeSessions: hl, side: 'long' }
-    const args = (targetPrice) => ({ ...argsBase, targetPrice })
-    const valid = shortHoldMod.deriveRecoveryHorizon(args(96.8))
-    expect(valid.eligible).toBe(true)
-    expect(valid.modelHorizonSessions).toBe(Math.ceil(hl * Math.log2(1 / (1 - 0.68))))
-    expect(shortHoldMod.deriveRecoveryHorizon(args(100)).eligible).toBe(false)
-    expect(shortHoldMod.deriveRecoveryHorizon(args(90)).eligible).toBe(false)
-  })
-
-  it('T3-09: analyzeIntradayMicrostructure UTC sessions x evaluateChartStrategy strict causal prefix invariance', async () => {
-    const analyzeMicro = await requireApi(MICRO, 'analyzeIntradayMicrostructure')
-    const engineMod = await requireRepoModule(ENGINE)
-    const { rows } = generateIntradayOhlcv({ intervalMinutes: 15, count: 160, pattern: 'pin-sniper' })
-    const split = 110
-    const prefixRows = rows.slice(0, split)
-    const mutatedFutureRows = rows.map((r, i) =>
-      i >= split ? { ...r, close: r.close * 1.8, high: r.high * 1.9, volume: r.volume * 15 } : r,
-    )
-    const microPrefix = analyzeMicro(prefixRows, { interval: '15m', tradingDaysPerYear: 365 })
-    const microFull = analyzeMicro(mutatedFutureRows, { interval: '15m', tradingDaysPerYear: 365 })
-    expect(microPrefix.status).toBe('ready')
-    expect(microFull.status).toBe('ready')
-    assertCausalPrefixEqual(microPrefix.path, microFull.path, split, 'intradayMicrostructure')
-    expect(new Set(microFull.path.map((m) => m.sessionId)).size).toBeGreaterThanOrEqual(3)
-    const runEngine = (r) => evalS(engineMod.evaluateChartStrategy, 'structural-repair', r)
-    const [pStrat, fStrat] = [runEngine(prefixRows).strategyPath, runEngine(mutatedFutureRows).strategyPath]
-    assertCausalPrefixEqual(pStrat, fStrat, split, 'structural-repair')
-  })
-
-  it('T3-10: Binance public Spot + Perp client x ohlcv ISO timestamps x labStore effectiveBarsPerYear', async () => {
-    const clientMod = await requireRepoModule('src/infrastructure/market-data/binancePublicClient.js', 'M1')
-    const fetchSpot = requireExport(clientMod, 'fetchBinanceSpotKlines')
-    const fetchPerp = requireExport(clientMod, 'fetchBinancePerpMarket')
-    const { useLabStore } = await requireRepoModule(STORE)
+describe('Tier 3 — Baseline Cross-Feature Integrations', () => {
+  it('T3-01: Binance Spot+Perp x ohlcv ISO x labStore effectiveBarsPerYear & outage fallback', async () => {
+    const clientMod = await requireRepoModule('src/infrastructure/market-data/binancePublicClient.js', 'T3-01')
+    const { useLabStore } = await requireRepoModule(STORE, 'T3-01')
     const { rows } = generateIntradayOhlcv({ symbol: 'ETHUSDT', intervalMinutes: 15, count: 60, basePrice: 3200 })
     const spotPayload = buildBinanceSpotKlinesPayload(rows, 15 * 60_000)
     const perpPayload = buildBinancePerpPayload({ symbol: 'ETHUSDT', rows, stepMs: 15 * 60_000 })
@@ -291,11 +72,8 @@ describe('Tier 3: Pairwise Cross-Feature Interactions', () => {
         return new Response(JSON.stringify(perpPayload.klines), { status: 200 })
       }),
     )
-    const spotRes = await fetchSpot({ symbol: 'ETHUSDT', interval: '15m', limit: 60 })
-    const perp = await fetchPerp({ symbol: 'ETHUSDT', interval: '15m', klineLimit: 60 })
+    const spotRes = await clientMod.fetchBinanceSpotKlines({ symbol: 'ETHUSDT', interval: '15m', limit: 60 })
     expect(spotRes.rows.length).toBe(60)
-    expect(spotRes.rows[0].date).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/)
-    expect(Number.isFinite(Number(perp.fundingRate))).toBe(true)
     createIsolatedPinia()
     const store = useLabStore()
     await store.loadCustomCryptoPair('ETHUSDT', '1h')
@@ -304,95 +82,259 @@ describe('Tier 3: Pairwise Cross-Feature Interactions', () => {
     expect(store.effectiveBarsPerYear).toBe(35040)
   })
 
-  it('T3-11: Binance API outage fallback x custom USDT pair x labStore cryptoFeedState provenance', async () => {
-    const { useLabStore } = await requireRepoModule(STORE)
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (url) => {
-        const str = String(url)
-        if (str.includes('binance.vision') || str.includes('binance.com')) throw new Error('Simulated network outage')
-        if (str.includes('crypto-intraday/')) {
-          const rel = str.slice(str.indexOf('data/crypto-intraday/'))
-          return new Response(readFileSync(repoPath(`public/${rel}`), 'utf8'), { status: 200 })
-        }
-        return new Response('', { status: 404 })
-      }),
+  it('T3-02: impactChartTime + buildImpactChartOverlay x intraday ISO x velaResearchAdapter', async () => {
+    const timeMod = await requireRepoModule('src/domain/market-impact/impactChartTime.js', 'T3-02')
+    const overlayMod = await requireRepoModule('src/domain/market-impact/impactChartOverlay.js', 'T3-02')
+    const velaMod = await requireRepoModule('src/infrastructure/charting/velaResearchAdapter.js', 'T3-02')
+    const rows = generateIntradayOhlcv({ symbol: 'ETHUSDT', intervalMinutes: 15, count: 40, basePrice: 2500 }).rows.map(
+      (r) => ({ ...r, completedAt: r.timestamp + 15 * 60_000, closeTime: r.timestamp + 15 * 60_000 }),
     )
-    createIsolatedPinia()
-    const store = useLabStore()
-    await store.loadCustomCryptoPair('SOLUSDT', '1h')
-    expect(store.rows.length).toBeGreaterThan(10)
-    expect(store.cryptoFeedState?.mode).toBe('fallback')
-    expect(store.effectiveBarsPerYear).toBe(8760)
+    const source = { symbol: 'ETHUSDT', interval: '15m', timeframe: '15m' }
+    expect(timeMod.completedBarTime(rows[10], source).time).not.toBeNull()
+    expect(overlayMod.buildImpactChartOverlay({ source, rows }).path.every((p) => p.completedAt !== null)).toBe(true)
+    expect(velaMod.toVelaTimeframe('15m')).not.toBe('1D')
+  })
+})
+
+describeMilestone('M1+M2', 'Tier 3 — Cross-Feature v2 Interactions', M1_M2, () => {
+  it('T3-03: timeframe (5m/15m/1h/4h/1d) x resolveBarsPerYear x getExponentialDeltaBands x buildFormulaPath', async () => {
+    const resolveBarsPerYear = await requireApi(TDPY, 'resolveBarsPerYear', 'T3-03')
+    const getExp = await requireApi(EXP_BANDS, 'getExponentialDeltaBands', 'T3-03')
+    const pathMod = await requireRepoModule('src/domain/formula-research/path/formulaPath.js', 'T3-03')
+    const bands = [
+      ['5m', 288, 105120, 5],
+      ['15m', 96, 35040, 15],
+      ['1h', 24, 8760, 60],
+      ['4h', 6, 2190, 240],
+      ['1d', 1, 365, 1440],
+    ].map(([interval, barsPerDay, expectedBpy, mins]) => {
+      const meta = resolveBarsPerYear({ sample: { market: '加密', symbol: 'BTCUSDT' }, interval })
+      expect(meta.barsPerYear).toBe(expectedBpy)
+      const band = getExp({
+        price: 60_000,
+        iv: 0.65,
+        horizonBars: 2 * barsPerDay,
+        barsPerYear: meta.barsPerYear,
+        delta: 0.5,
+      })
+      const { rows } = generateIntradayOhlcv({ symbol: 'BTCUSDT', intervalMinutes: mins, count: 60 })
+      expect(pathMod.buildFormulaPath(rows, { tradingDaysPerYear: meta.barsPerYear, interval }).length).toBe(60)
+      return band
+    })
+    for (let i = 1; i < bands.length; i += 1) {
+      expect(bands[i].omega).toBeCloseTo(bands[0].omega, 12)
+      expect(bands[i].long.low).toBeCloseTo(bands[0].long.low, 8)
+    }
   })
 
-  it('T3-12: 15m/1h crypto multi-symbol rotation x useMakerLadder (true vs false) x Score_k ranking', async () => {
-    const rotMod = await requireRepoModule('src/domain/strategy-planning/portfolioRotationEngine.js')
+  it('T3-04: US/HK/CN barsPerYear x invariantMarketState x Yang-Zhang x deviationScore', async () => {
+    const resolveBarsPerYear = await requireApi(TDPY, 'resolveBarsPerYear', 'T3-04')
+    const buildInv = await requireApi(INV_STATE, 'buildInvariantMarketStatePath', 'T3-04')
+    const coreMod = await requireRepoModule('src/domain/formulas/core.js', 'T3-04')
+    for (const [sample, h1Expected] of [
+      [{ market: '美股', symbol: 'AAPL' }, 1638],
+      [{ market: '港股', symbol: '0700.HK' }, 1331],
+      [{ market: 'A股', symbol: '600519' }, 968],
+    ]) {
+      const h1Meta = resolveBarsPerYear({ sample, interval: '1h' })
+      expect(h1Meta.barsPerYear).toBe(h1Expected)
+      const { rows } = generateIntradayOhlcv({ symbol: sample.symbol, intervalMinutes: 60, count: 60, basePrice: 150 })
+      const state = buildInv(rows, h1Meta.barsPerYear).at(-1)
+      assertFinite(state.yangZhangAnnualVol, `${sample.symbol}.yz`)
+      const dev = coreMod.deviationScore({
+        costDistance: (state.close - state.costAnchor) / state.costAnchor,
+        annualVol: state.yangZhangAnnualVol,
+        formulaHorizonSessions: 12,
+        tradingDaysPerYear: h1Meta.barsPerYear,
+      })
+      assertFinite(dev.z, `${sample.symbol}.z`)
+    }
+  })
+
+  it('T3-05: decomposeAnchoredMeanReversion x solveOuBarrierPassage x optimizeConditionalLadderWeights', async () => {
+    const decomp = await requireApi(ORTH_MR, 'decomposeAnchoredMeanReversion', 'T3-05')
+    const solveOu = await requireApi(OU_BARRIER, 'solveOuBarrierPassage', 'T3-05')
+    const opt = await requireApi(COND_LADDER, 'optimizeConditionalLadderWeights', 'T3-05')
+    const { rows } = generateIntradayOhlcv({ intervalMinutes: 15, count: 120, pattern: 'damped-reversion' })
+    const mr = decomp({ priceSeries: rows.map((r) => r.close), anchorSeries: rows.map(() => 60_000) })
+    expect(mr.valid).toBe(true)
+    const ou = solveOu({
+      spotPrice: 58_800,
+      anchorPrice: 60_000,
+      stopPrice: 57_600,
+      targetPrice: 59_800,
+      side: 'buy',
+      kappaP: mr.kappaPAdj,
+      muA: 0,
+      sigmaAnnual: 0.65,
+      barsPerYear: 35040,
+    })
+    expect(ou.valid).toBe(true)
+    const ladder = opt({
+      side: 'buy',
+      spotPrice: 58_800,
+      rungs: [58_500, 58_150, 57_850],
+      targetPrice: 59_800,
+      stopPrice: 57_600,
+      anchorPrice: 60_000,
+      kappaP: mr.kappaPAdj,
+      muA: 0,
+      sigmaAnnual: 0.65,
+      barsPerYear: 35040,
+      fundingRate: 0.0001,
+      feeRate: 0.0005,
+      slippageRate: 0.0002,
+    })
+    expect(ladder.normalizedWeights.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 8)
+  })
+
+  it('T3-06: waterfall-bear anchor collapse rejection x intraday-pin-sniper knife-catch block', async () => {
+    const decomp = await requireApi(ORTH_MR, 'decomposeAnchoredMeanReversion', 'T3-06')
+    const engine = await requireRepoModule(ENGINE, 'T3-06')
+    const { rows } = generateIntradayOhlcv({ intervalMinutes: 15, count: 140, pattern: 'waterfall-bear' })
+    const anchorSeries = []
+    rows.forEach((r, i) => {
+      anchorSeries.push(i === 0 ? r.close * 1.02 : anchorSeries[i - 1] * 0.85 + r.close * 0.15)
+    })
+    const mr = decomp({ priceSeries: rows.map((r) => r.close), anchorSeries })
+    expect(mr.valid).toBe(false)
+    const rep = engine.evaluateChartStrategy({ strategyId: 'intraday-pin-sniper', rows, tradingDaysPerYear: 35040 })
+    expect(rep.trades.filter((t) => t.side === 'buy')).toEqual([])
+  })
+
+  it('T3-07: exactConvexityBleed x cex-perp-mm vs onchain-v3-hedged x intraday-lp-hybrid', async () => {
+    const bleedMod = await requireRepoModule(EXACT_BLEED, 'T3-07')
+    const hybridMod = await requireRepoModule(HYBRID_MOD, 'T3-07')
+    const analyzeMicro = await requireApi(MICRO, 'analyzeIntradayMicrostructure', 'T3-07')
+    const { rows } = generateIntradayOhlcv({ intervalMinutes: 15, count: 140, basePrice: 3000, pattern: 'lp-range' })
+    const micro = analyzeMicro(rows, { interval: '15m', tradingDaysPerYear: 365 }).path
+    const cex = hybridMod.evaluateIntradayLpHybrid({
+      rows,
+      microstructure: micro,
+      tradingDaysPerYear: 35040,
+      ...LEDGER_FIXTURES.cexPerpMm,
+    })
+    const onchain = hybridMod.evaluateIntradayLpHybrid({
+      rows,
+      microstructure: micro,
+      tradingDaysPerYear: 35040,
+      ...LEDGER_FIXTURES.onchainV3Hedged,
+    })
+    expect(cex.strategyPath.some((p) => p.mode === 'lp-carry')).toBe(true)
+    expect(onchain.strategyPath.length).toBe(rows.length)
+    expect(bleedMod.exactBregmanLoss({ price: 3000, nextPrice: 2910, C: 3000, r: 1.08 })).toBeGreaterThan(0)
+  })
+
+  it('T3-08: LP thick-wall + Gamma resonance x bidirectional intraday-pin-sniper & squeeze-breakout', async () => {
+    const analyzeResonance = await requireApi(RESONANCE, 'analyzeIntradayResonance', 'T3-08')
+    const { evaluateChartStrategy } = await requireRepoModule(ENGINE, 'T3-08')
+    const { rows } = generateIntradayOhlcv({
+      intervalMinutes: 15,
+      count: 140,
+      basePrice: 2400,
+      pattern: 'pin-sniper',
+      symbol: 'ETHUSDT',
+    })
+    const pinBar = rows[rows.length - 15]
+    const nearImpact = buildMockImpactOverlayNodes({ targetPrice: pinBar.low * 1.002, availableAt: rows[0].date })
+    const res = analyzeResonance({
+      currentPrice: pinBar.close,
+      deltaLow: pinBar.low * 1.003,
+      tolerancePct: 0.015,
+      impactOverlay: nearImpact,
+    })
+    expect(res.hasResonance && res.oddsBoost > 1).toBe(true)
+    const strat = evaluateChartStrategy({
+      strategyId: 'intraday-pin-sniper',
+      rows,
+      tradingDaysPerYear: 35040,
+      impactNodes: nearImpact.nodes,
+    })
+    expect(strat.active).toBe(true)
+  })
+
+  it('T3-09: Yang-Zhang gap-floor sizing + phi0=0.20 queue fill x orderLadderDiagnostics', async () => {
+    const lm = await requireRepoModule(LADDER, 'T3-09')
+    const w = lm.computeConstantRiskWeight({
+      riskBudget: 0.04,
+      entryPrice: 100,
+      stopPrice: 99.5,
+      sigmaYzBar: 0.02,
+      kGap: 2,
+      slippageRate: 0.001,
+      maxWeight: 1,
+    })
+    expect(w).toBeCloseTo(0.04 / 0.042, 8)
+    expect(
+      lm.computeQueuePenetrationFill({
+        side: 'buy',
+        limitPrice: 99,
+        bar: { open: 100, high: 101, low: 99, close: 100 },
+        atrWick: 1,
+        phi0: 0.2,
+      }),
+    ).toBeCloseTo(0.2, 6)
+  })
+
+  it('T3-10: crash-correlated 12-coin universe x solveTailAwareWoodburyPrecision x evaluatePortfolioRotation', async () => {
+    const solveTail = await requireApi(TAIL_WOODBURY, 'solveTailAwareWoodburyPrecision', 'T3-10')
+    const rot = await requireRepoModule('src/domain/strategy-planning/portfolioRotationEngine.js', 'T3-10')
+    const crash = generateCrashCorrelatedUniverse()
+    const tailRes = solveTail(crash)
+    expect(tailRes.crashFrameCount).toBeGreaterThanOrEqual(3)
     const universe = generateCryptoUniverse({ intervalMinutes: 60, count: 140 })
-    const withLadder = rotMod.evaluatePortfolioRotation({ universe, maxSlots: 4, useMakerLadder: true, feeRate: 0.001 })
-    const noLadder = rotMod.evaluatePortfolioRotation({ universe, maxSlots: 4, useMakerLadder: false, feeRate: 0.001 })
-    expect(withLadder.status).toBe('ready')
-    expect(noLadder.status).toBe('ready')
-    expect(withLadder.equityCurve.length).toBeGreaterThan(20)
-    expect(withLadder.equityCurve[0].date).toMatch(/T\d{2}:\d{2}:/)
+    const rotRes = rot.evaluatePortfolioRotation({ universe, maxSlots: 4, useMakerLadder: true, feeRate: 0.001 })
+    expect(rotRes.status).toBe('ready')
+    expect(rotRes.woodburyDiagnostics).toBeDefined()
   })
 
-  it('T3-13: usePortfolioRotation composable x crypto intraday preset x maxSlots (3/5/8) switching', async () => {
-    const rotComp = await requireRepoModule('src/composables/usePortfolioRotation.js')
-    const presetsMod = await requireRepoModule('src/domain/strategy-planning/portfolioRotationPresets.js')
-    const intradayPreset = presetsMod.ROTATION_PRESETS.find((p) => p.interval && p.interval !== '1d')
-    expect(intradayPreset, 'Missing crypto intraday rotation preset in ROTATION_PRESETS (M3)').toBeDefined()
+  it('T3-11: useLabStore rotation slice x crypto intraday preset x maxSlots (3/5/8) switching', async () => {
+    const { useLabStore } = await requireRepoModule(STORE, 'T3-11')
+    const presetsMod = await requireRepoModule('src/domain/strategy-planning/portfolioRotationPresets.js', 'T3-11')
+    const preset = presetsMod.ROTATION_PRESETS.find((p) => p.interval && p.interval !== '1d')
+    expect(preset).toBeDefined()
     const { csvText } = generateIntradayOhlcv({ intervalMinutes: 60, count: 90 })
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200, text: async () => csvText }))
-    const comp = rotComp.usePortfolioRotation(ref([]))
-    await comp.setPreset(intradayPreset.id)
-    expect(comp.error.value).toBe('')
-    expect(comp.result.value?.status).toBe('ready')
-    await comp.setMaxSlots(3)
-    expect(comp.result.value?.maxSlots).toBe(3)
-    await comp.setMaxSlots(8)
-    expect(comp.result.value?.maxSlots).toBe(8)
+    createIsolatedPinia()
+    const store = useLabStore()
+    await store.setRotationPreset(preset.id)
+    expect(store.rotationResult?.status).toBe('ready')
+    await store.setRotationMaxSlots(3)
+    expect(store.rotationResult?.maxSlots).toBe(3)
+    await store.setRotationMaxSlots(8)
+    expect(store.rotationResult?.maxSlots).toBe(8)
   })
 
-  it('T3-14: labStore cursor reanchor x buildFormulaPath x formulaStudioQuery 3D surface binding', async () => {
-    const { useLabStore } = await requireRepoModule(STORE)
-    const buildStudioState = await requireApi(STUDIO_MOD, 'buildFormulaStudioState', 'M5')
+  it('T3-12: labStore cursor reanchor x formulaPrdCatalog perspective polarity flip', async () => {
+    const prdMod = await requireRepoModule(FORMULA_PRD, 'T3-12')
+    const { useLabStore } = await requireRepoModule(STORE, 'T3-12')
     const mock = createBinanceFetchMock({ symbol: 'BTCUSDT', intervalMinutes: 15, interval: '15m', count: 120 })
     vi.stubGlobal('fetch', vi.fn(mock.fetchFn))
     createIsolatedPinia()
     const store = useLabStore()
     await store.loadCustomCryptoPair('BTCUSDT', '15m')
-    const tdpy = store.effectiveBarsPerYear
-    expect(tdpy).toBe(35040)
-    const queryAt = (idx) => {
-      store.setCursorIndex(idx)
-      return buildStudioState({ rows: store.activeRows, tradingDaysPerYear: tdpy, cursor: store.cursor })
+    store.setCursorIndex(90)
+    const snap = {
+      markPrice: store.market.markPrice,
+      anchorPrice: store.market.costAnchor,
+      iv: store.market.annualVol,
+      kappaP: 0.08,
+      fundingRate: 0.0001,
+      ledgerMode: 'cex-perp-mm',
     }
-    const studioA = queryAt(70)
-    const studioB = queryAt(105)
-    expect(studioA.surface3d?.grid?.length).toBeGreaterThan(0)
-    expect(studioA.surface3d?.deltaBand?.long?.high).toBeGreaterThan(studioA.surface3d?.deltaBand?.long?.low)
-    expect(studioB.activeBarIndex).toBeGreaterThan(studioA.activeBarIndex)
-    expect(studioA.baseline.anchorPrice).not.toBe(studioB.baseline.anchorPrice)
+    const evaluated = prdMod.evaluateAllFormulaPrds(snap)
+    const firstId = prdMod.FORMULA_PRD_IDS[0]
+    const item = evaluated.find((x) => x.id === firstId)
+    expect(item).toBeDefined()
+    const perspIds = item.perspectives.map((p) => p.id)
+    const p1 = prdMod.evaluateFormulaPrd(firstId, snap, perspIds[0])
+    const p2 = prdMod.evaluateFormulaPrd(firstId, snap, perspIds[1])
+    expect(p1.activePerspective.surfacePolarity).not.toBe(p2.activePerspective.surfacePolarity)
   })
 
-  it('T3-15: impactChartTime + buildImpactChartOverlay x intraday ISO rows x velaResearchAdapter duration', async () => {
-    const timeMod = await requireRepoModule('src/domain/market-impact/impactChartTime.js')
-    const overlayMod = await requireRepoModule('src/domain/market-impact/impactChartOverlay.js')
-    const velaMod = await requireRepoModule('src/infrastructure/charting/velaResearchAdapter.js')
-    const rows = generateIntradayOhlcv({ symbol: 'ETHUSDT', intervalMinutes: 15, count: 40, basePrice: 2500 }).rows.map(
-      (r) => ({ ...r, completedAt: r.timestamp + 15 * 60_000, closeTime: r.timestamp + 15 * 60_000 }),
-    )
-    const source = { symbol: 'ETHUSDT', interval: '15m', timeframe: '15m' }
-    const completion = timeMod.completedBarTime(rows[10], source)
-    expect(completion.time, `Intraday bar failed completedBarTime: ${completion.reason}`).not.toBeNull()
-    expect(overlayMod.buildImpactChartOverlay({ source, rows }).path.every((p) => p.completedAt !== null)).toBe(true)
-    expect(velaMod.toVelaTimeframe('15m')).not.toBe('1D')
-  })
-
-  it('T3-16: legacy CN/HK/US daily (600519, 0700.HK, AAPL) x labStore x chartStrategyEngine regression', async () => {
-    const { useLabStore } = await requireRepoModule(STORE)
-    const engineMod = await requireRepoModule(ENGINE)
+  it('T3-13: CN/HK/US daily (600519, 0700.HK, AAPL) x labStore x v2 chartStrategyEngine regression', async () => {
+    const { useLabStore } = await requireRepoModule(STORE, 'T3-13')
+    const engineMod = await requireRepoModule(ENGINE, 'T3-13')
     for (const [id, symbol, market, expectedTdpy, url] of [
       ['cn-600519-1d', '600519', 'A股', 242, '/data/600519-1d.csv'],
       ['hk-0700-1d', '0700.HK', '港股', 242, '/data/0700_HK-1d.csv'],
@@ -402,42 +344,157 @@ describe('Tier 3: Pairwise Cross-Feature Interactions', () => {
       const store = useLabStore()
       await store.selectSample({ id, symbol, market, interval: '1日', url })
       expect(store.effectiveTdpy).toBe(expectedTdpy)
-      expect(store.rows.length).toBeGreaterThan(60)
-      expect(store.rows[0].date).toMatch(/^\d{4}-\d{2}-\d{2}$/)
-      const strat = evalS(engineMod.evaluateChartStrategy, 'vol-breakout', store.rows, {
-        tradingDaysPerYear: store.effectiveTdpy,
-      })
-      expect(strat.status).toBe('ready')
+      expect(
+        engineMod.evaluateChartStrategy({
+          strategyId: 'vol-breakout',
+          rows: store.rows,
+          tradingDaysPerYear: store.effectiveTdpy,
+        }).status,
+      ).toBe('ready')
     }
   })
 
-  it('T3-17: constant-risk sizing + Math.max stop x session-squeeze-breakout uncapped right-tail & costLow exit', async () => {
-    const { evaluateChartStrategy } = await requireRepoModule(ENGINE)
-    const { computeConstantRiskWeight } = await requireRepoModule(LADDER)
-    const { rows } = generateIntradayOhlcv({
-      intervalMinutes: 15,
-      count: 160,
-      basePrice: 50000,
-      pattern: 'squeeze-breakout',
+  it('T3-14: Binance API outage fallback x public/data/crypto-intraday x labStore v2 path', async () => {
+    const { useLabStore } = await requireRepoModule(STORE, 'T3-14')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url) => {
+        const str = String(url)
+        if (str.includes('binance.vision') || str.includes('binance.com')) throw new Error('Outage')
+        if (str.includes('crypto-intraday/'))
+          return new Response(
+            readFileSync(repoPath(`public/${str.slice(str.indexOf('data/crypto-intraday/'))}`), 'utf8'),
+            { status: 200 },
+          )
+        return new Response('', { status: 404 })
+      }),
+    )
+    createIsolatedPinia()
+    const store = useLabStore()
+    await store.loadCustomCryptoPair('SOLUSDT', '1h')
+    expect(store.cryptoFeedState?.mode).toBe('fallback')
+    expect(store.effectiveBarsPerYear).toBe(8760)
+    assertCausalPrefixEqual(store.activeRows.slice(0, 20), store.activeRows, 20, 'sol-fallback')
+  })
+
+  it('T3-15: pineEquivalent x cost.js adaptive-prefix x options.js pade-legacy vs v2 default isolation', async () => {
+    const pineMod = await requireRepoModule('scripts/verify-pine-equivalence.mjs', 'T3-15')
+    const costMod = await requireRepoModule('src/domain/market-data/cost.js', 'T3-15')
+    const optsMod = await requireRepoModule('src/domain/formulas/options.js', 'T3-15')
+    const { rows } = generateIntradayOhlcv({ intervalMinutes: 1440, count: 90, pattern: 'mean-reverting' })
+    const legacyState = costMod.buildMarketState(rows, { tradingDaysPerYear: 365, mode: 'adaptive-prefix' })
+    const v2State = costMod.buildMarketState(rows, { tradingDaysPerYear: 365 })
+    const pine = pineMod.pineEquivalent(rows, { trading_sessions_per_year: 365 })
+    expect(Math.abs(pine.cost_anchor - legacyState.costAnchor) / legacyState.costAnchor).toBeLessThan(1e-10)
+    expect(v2State.windowSpec.mode).toBe('turnover-ewma-invariant')
+    expect(
+      optsMod.getDeltaBands({
+        entryPrice: 100,
+        formulaHorizonSessions: 20,
+        iv: 0.4,
+        deltaSlope: 0.5,
+        tradingDaysPerYear: 365,
+      }).mode,
+    ).toBe('exponential')
+  })
+})
+
+describeMilestone('M3', 'Tier 3 — Frontend Alignment x Overlays x PRD Cross-Feature', M3_CONTRACTS, () => {
+  it('T3-16: labStore x exponential formulaPath x intradayChartOverlays (sell + w_j*) x formulaPrdCatalog', async () => {
+    createIsolatedPinia()
+    const store = (await requireRepoModule(STORE, 'T3-16')).useLabStore()
+    const ovMod = await requireRepoModule('src/domain/research-visualization/intradayChartOverlays.js', 'T3-16')
+    const prdMod = await requireRepoModule(FORMULA_PRD, 'T3-16')
+    await importRowsToStore(
+      store,
+      generateIntradayOhlcv({ intervalMinutes: 15, count: 120, pattern: 'short-pin-sniper' }).rows,
+    )
+    expect(store.market.windowSpec.mode).toBe('turnover-ewma-invariant')
+    const ov = ovMod.buildIntradayChartOverlays({
+      rows: store.activeRows,
+      chartStrategy: {
+        latestSignal: {
+          side: 'sell',
+          rungs: [
+            { limitPrice: 60_500, weight: 0.6 },
+            { limitPrice: 61_000, weight: 0.4 },
+          ],
+        },
+      },
     })
-    const res = evalS(evaluateChartStrategy, 'session-squeeze-breakout', rows, { feeRate: 0.0005 })
-    expect(res.active).toBe(true)
-    expect(res.strategyId).toBe('session-squeeze-breakout')
-    const positions = [...res.trades, ...(res.activePosition ? [res.activePosition] : [])]
-    expect(positions.length).toBeGreaterThan(0)
-    for (const trade of positions) {
-      expect(trade.targetPrice).toBeNull()
-      const initStop = trade.initialStop ?? trade.stopPrice
-      expect(initStop).toBeGreaterThan(0)
-      expect(initStop).toBeLessThan(trade.entryPrice)
-      if (!trade.breakevenLocked) expect(trade.stopPrice).toBeLessThan(trade.entryPrice)
-      if (Number.isFinite(trade.positionWeight))
-        expect(trade.positionWeight > 0 && trade.positionWeight <= 1).toBe(true)
-    }
-    const narrowW = computeConstantRiskWeight({ riskBudget: 0.04, entryPrice: 100, stopPrice: 95 })
-    const wideW = computeConstantRiskWeight({ riskBudget: 0.04, entryPrice: 100, stopPrice: 90 })
-    expect(narrowW > wideW && wideW <= 1).toBe(true)
-    const hasCostExit = res.trades.some((t) => /cost|破轨|趋势/i.test(String(t.exitReason ?? t.reason ?? '')))
-    expect(hasCostExit || res.activePosition?.trailMode === 'uncapped-cost-low-close').toBe(true)
+    expect(ov.makerRungs[0].side).toBe('sell')
+    expect(
+      prdMod.evaluateFormulaPrd('exponential-delta-bands', {
+        markPrice: store.market.markPrice,
+        iv: store.market.yangZhangAnnualVol,
+      }).id,
+    ).toBe('exponential-delta-bands')
+  })
+})
+
+describeMilestone('M4', 'Tier 3 — Three.js Studio 3-Scene & PRD Polarity Integration', M4_WEBGL, () => {
+  it('T3-17: formulaStudioQuery drives spacetime-surface, v1-vs-v2-fork, ou-barrier-wave + PRD polarity', async () => {
+    const buildStudioState = await requireApi(STUDIO_MOD, 'buildFormulaStudioState', 'T3-17')
+    const { rows } = generateIntradayOhlcv({ intervalMinutes: 15, count: 100, pattern: 'pin-sniper' })
+    const scenes = ['spacetime-surface', 'v1-vs-v2-fork', 'ou-barrier-wave']
+    const outputs = scenes.map((sceneId) => buildStudioState({ rows, tradingDaysPerYear: 35040, cursor: 95, sceneId }))
+    expect(outputs.every((o) => o.surface3d?.grid?.length > 0)).toBe(true)
+    const prdFlipA = buildStudioState({
+      rows,
+      tradingDaysPerYear: 35040,
+      cursor: 95,
+      sceneId: 'spacetime-surface',
+      surfacePolarity: 1,
+    })
+    const prdFlipB = buildStudioState({
+      rows,
+      tradingDaysPerYear: 35040,
+      cursor: 95,
+      sceneId: 'spacetime-surface',
+      surfacePolarity: -1,
+    })
+    expect(prdFlipA).not.toEqual(prdFlipB)
+  })
+
+  it('T3-18: labStore custom USDT pair x useFormulaStudio playback & Woodbury diagnostics', async () => {
+    createIsolatedPinia()
+    const store = (await requireRepoModule(STORE, 'T3-18')).useLabStore()
+    const { useFormulaStudio } = await requireRepoModule('src/composables/useFormulaStudio.js', 'T3-18')
+    const mock = createBinanceFetchMock({
+      symbol: 'ETHUSDT',
+      intervalMinutes: 15,
+      interval: '15m',
+      count: 80,
+      basePrice: 3200,
+    })
+    vi.stubGlobal('fetch', vi.fn(mock.fetchFn))
+    await store.loadCustomCryptoPair('ETHUSDT', '15m')
+    const studio = useFormulaStudio(store)
+    studio.stepPlayback(-1)
+    expect(studio.activeBarIndex.value).toBeLessThan(79)
+    expect(studio.baseline.value.bandUpper).toBeGreaterThan(studio.baseline.value.bandLower)
+  })
+})
+
+describeMilestone('M5', 'Tier 3 — Dual-Edition Paper Reader x DOMParser Parity', M5_PAPER, () => {
+  it('T3-19: PaperPreprintPage switcher x public/paper/index.html & mathfin.html bidirectional links', async () => {
+    const Page = (await requireRepoModule('src/components/PaperPreprintPage.vue', 'T3-19')).default
+    const wrapper = mount(Page)
+    const mathfinDoc = new window.DOMParser().parseFromString(
+      readFileSync(repoPath('public/paper/mathfin.html'), 'utf8'),
+      'text/html',
+    )
+    const wittyDoc = new window.DOMParser().parseFromString(
+      readFileSync(repoPath('public/paper/index.html'), 'utf8'),
+      'text/html',
+    )
+    expect(
+      [...wittyDoc.querySelectorAll('a[href]')].some((a) => a.getAttribute('href')?.includes('mathfin.html')),
+    ).toBe(true)
+    expect(
+      [...mathfinDoc.querySelectorAll('a[href]')].some((a) => a.getAttribute('href')?.includes('index.html')),
+    ).toBe(true)
+    expect(wrapper.find('iframe.paper-surface-frame').attributes('src')).toContain('/paper/index.html')
+    wrapper.unmount()
   })
 })

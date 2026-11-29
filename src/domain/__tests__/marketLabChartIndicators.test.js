@@ -19,11 +19,6 @@ const rows = Array.from({ length: 20 }, (_, index) => {
 })
 
 const ALL_ON = {
-  statisticalCenter: false,
-  vwapCost: false,
-  cohortCost: false,
-  supplyDemand: false,
-  fundamental: false,
   priceBands: true,
   costBand: true,
   volBand: true,
@@ -34,8 +29,6 @@ const ALL_ON = {
   lpPane: true,
   carryPane: true,
   equityPane: true,
-  kdjPane: true,
-  rsiPane: true,
   volume: true,
 }
 
@@ -49,6 +42,8 @@ function fullFormulaPath() {
     costLower: 9 + index,
     deltaUpper: 12 + index,
     deltaLower: 8 + index,
+    deltaShortUpper: 13 + index,
+    deltaShortLower: 11 + index,
     lpLowerPrice: 7 + index,
     lpUpperPrice: 13 + index,
     lpRealPrice: 10.5 + index,
@@ -79,37 +74,21 @@ function fullQuery(overlays = ALL_ON) {
 }
 
 describe('Market Lab chart indicator catalog', () => {
-  it('覆盖独立中枢、价格滤波参考、19 条 formula 曲线及执行、权益和 Lab 技术曲线', () => {
+  it('覆盖 v2 价格层、双向指数 GetDelta、Greeks、LP、Carry 与回放权益曲线', () => {
     expect(MARKET_LAB_CHART_INDICATOR_GROUPS.map((group) => group.id)).toEqual([
       'price',
       'greeks',
       'lp',
       'carry',
       'equity',
-      'kdj',
-      'rsi',
     ])
-    expect(MARKET_LAB_CHART_INDICATOR_CATALOG).toHaveLength(35)
-    expect(new Set(MARKET_LAB_CHART_INDICATOR_CATALOG.map((item) => item.id)).size).toBe(35)
+    expect(MARKET_LAB_CHART_INDICATOR_CATALOG).toHaveLength(28)
+    expect(new Set(MARKET_LAB_CHART_INDICATOR_CATALOG.map((item) => item.id)).size).toBe(28)
     expect(
       MARKET_LAB_CHART_INDICATOR_CATALOG.filter((item) => item.source === 'formulaPath')
         .map((item) => item.field)
         .sort(),
     ).toEqual(Object.keys(FORMULA_PATH_CURVES).sort())
-    expect(MARKET_LAB_CHART_INDICATOR_CATALOG).toContainEqual({
-      id: 'rsi',
-      label: 'RSI',
-      color: '#2e2e2e',
-      unit: 'num',
-      lineWidth: 3,
-      lineStyle: 'solid',
-      render: 'line',
-      group: 'rsi',
-      pane: 'rsi',
-      source: 'computedRSI',
-      field: 'custom',
-      sourceField: 'computedRSI.custom',
-    })
   })
 })
 
@@ -118,9 +97,9 @@ describe('queryMarketLabChartSeries', () => {
     const model = fullQuery()
 
     expect(model.dates).toEqual(rows.map((row) => row.date))
-    expect(model.groups.map((group) => group.id)).toEqual(['price', 'greeks', 'lp', 'carry', 'equity', 'kdj', 'rsi'])
-    expect(model.activeSeriesCount).toBe(27)
-    expect(model.availableSeriesCount).toBe(27)
+    expect(model.groups.map((group) => group.id)).toEqual(['price', 'greeks', 'lp', 'carry', 'equity'])
+    expect(model.activeSeriesCount).toBe(26)
+    expect(model.availableSeriesCount).toBe(26)
     expect(model.availability).toBe(model.controls)
 
     const price = model.groups[0]
@@ -132,8 +111,8 @@ describe('queryMarketLabChartSeries', () => {
       active: true,
       state: 'estimated',
       reason: 'research-estimate',
-      activeSeriesCount: 12,
-      availableSeriesCount: 12,
+      activeSeriesCount: 14,
+      availableSeriesCount: 14,
     })
     expect(price.series.map((series) => series.id)).toEqual([
       'cost',
@@ -141,6 +120,8 @@ describe('queryMarketLabChartSeries', () => {
       'costLower',
       'deltaUpper',
       'deltaLower',
+      'deltaShortUpper',
+      'deltaShortLower',
       'lpLower',
       'lpUpper',
       'lpRealPrice',
@@ -150,7 +131,7 @@ describe('queryMarketLabChartSeries', () => {
       'stop',
     ])
     expect(price.series.find((series) => series.id === 'cost')).toMatchObject({
-      label: '成本锚',
+      label: '成本锚 N_eff',
       unit: 'price',
       color: '#0e7558',
       pane: 'main',
@@ -167,25 +148,20 @@ describe('queryMarketLabChartSeries', () => {
       state: 'ready',
       activeSeriesCount: 1,
     })
-    expect(model.groups.find((group) => group.id === 'kdj').series.map((series) => series.id)).toEqual(['kdjK', 'kdjJ'])
-    expect(model.groups.find((group) => group.id === 'rsi').series[0].points.length).toBeGreaterThan(0)
   })
 
   it('关闭可选 overlay 时仍保留独立现价线，其余组保持关闭', () => {
     const model = fullQuery(ALL_OFF)
 
-    expect(model.groups).toHaveLength(7)
-    expect(model.availableSeriesCount).toBe(27)
+    expect(model.groups).toHaveLength(5)
+    expect(model.availableSeriesCount).toBe(26)
     expect(model.activeSeriesCount).toBe(1)
     expect(model.groups[0]).toMatchObject({ active: true, activeSeriesCount: 1 })
     expect(model.groups[0].series.map((series) => series.id)).toEqual(['mark'])
     for (const group of model.groups.slice(1)) {
       expect(group.active).toBe(false)
       expect(group.reason).toBe('overlay-disabled')
-      if (group.id === 'price') {
-        expect(group.series.map(({ id }) => id)).toEqual(['statisticalCenter', 'vwapCost'])
-        expect(group.series.every(({ points }) => points.length === 0)).toBe(true)
-      } else expect(group.series).toEqual([])
+      expect(group.series).toEqual([])
     }
     expect(model.controls.greeksPane).toEqual({
       state: 'estimated',
@@ -376,24 +352,15 @@ describe('queryMarketLabChartSeries', () => {
     const model = queryMarketLabChartSeries({ rows: null, formulaPath: {}, costPath: 'bad' })
 
     expect(model).toMatchObject({ dates: [], activeSeriesCount: 0, availableSeriesCount: 0 })
-    expect(model.groups).toHaveLength(7)
+    expect(model.groups).toHaveLength(5)
     for (const group of model.groups) {
       expect(group.state).toBe('missing-input')
       expect(group.reason).toBe('no-finite-output')
-      if (group.id === 'price') {
-        expect(group.series.map(({ id }) => id)).toEqual(['statisticalCenter', 'vwapCost'])
-        expect(group.series.every(({ points }) => points.length === 0)).toBe(true)
-      } else expect(group.series).toEqual([])
+      expect(group.series).toEqual([])
     }
     expect(Object.keys(model.controls)).toEqual([
       'priceBands',
       'costBand',
-      'causalEquilibrium',
-      'statisticalCenter',
-      'vwapCost',
-      'cohortCost',
-      'supplyDemand',
-      'fundamental',
       'volBand',
       'lpBand',
       'entryLine',
@@ -402,8 +369,6 @@ describe('queryMarketLabChartSeries', () => {
       'lpPane',
       'carryPane',
       'equityPane',
-      'kdjPane',
-      'rsiPane',
       'volume',
     ])
     expect(model.controls.volume).toEqual({

@@ -14,9 +14,7 @@ import { useImpactChartOverlay } from './composables/useImpactChartOverlay.js'
 import { APP_SURFACES, useAppSurface } from './composables/useAppSurface.js'
 import { useTheme } from './composables/useTheme.js'
 import { usePanelResize } from './composables/usePanelResize.js'
-import { usePortfolioRotation } from './composables/usePortfolioRotation.js'
 import { useWorkbenchBoot } from './composables/useWorkbenchBoot.js'
-import { isIntradayChartStrategyId } from './domain/strategy-planning/chartStrategyCatalog.js'
 
 const RecommendedPoolPage = defineAsyncComponent(() => import('./components/RecommendedPoolPage.vue'))
 const EthDecisionReplay = defineAsyncComponent(() => import('./components/eth-replay/EthDecisionReplay.vue'))
@@ -37,7 +35,6 @@ const { rootStyle, onResizerMouseDown, onResizerDblclick } = usePanelResize(lab)
 
 const mobileLeftOpen = ref(false)
 const mobileRightOpen = ref(false)
-const nativeCenterSettings = ref(false)
 const lastSampleId = persistedRef('lab.lastSampleId.v1', '')
 
 function closeMobileDrawers() {
@@ -67,31 +64,14 @@ watch(aligned.active, (active) => {
 })
 
 const { allSamples, quickSamples } = useWorkbenchBoot({ lab, lastSampleId })
-const rotation = usePortfolioRotation(allSamples)
 
 function jumpToRotationSymbol(symbol) {
-  const presetId = rotation.presetId.value
-  const upper = String(symbol ?? '').toUpperCase()
-  const isCryptoPreset = presetId === 'crypto-intraday-15m' || presetId === 'crypto-intraday-1h'
-  if (isCryptoPreset || upper.endsWith('USDT')) {
-    const intv = isCryptoPreset ? (presetId === 'crypto-intraday-15m' ? '15m' : '1h') : lab.activeInterval
-    const promote = lab.chartStrategyId === 'off' || (intv !== '1d') !== isIntradayChartStrategyId(lab.chartStrategyId)
-    aligned.close()
-    Promise.resolve(lab.loadCustomCryptoPair(upper, intv)).then((res) => {
-      if (res === null || res?.status === 'error' || lab.source?.symbol !== upper || lab.activeInterval !== intv) return
-      lastSampleId.value = `crypto-${upper}-${intv}`
-      if (promote) lab.setChartStrategy(intv === '1d' ? 'lp-carry-hybrid' : 'intraday-lp-hybrid')
-    })
-  } else {
-    const found = allSamples.value.find((item) => item.symbol === symbol)
-    if (found) {
-      const promoteHybrid = lab.chartStrategyId === 'off' || isIntradayChartStrategyId(lab.chartStrategyId)
-      Promise.resolve(selectSample(found)).then(
-        () => lab.source?.symbol === found.symbol && promoteHybrid && lab.setChartStrategy('lp-carry-hybrid'),
-      )
-    }
-  }
-  rotation.closeRotation()
+  aligned.close()
+  lab.jumpToRotationSymbol?.(symbol, {
+    onAfterSuccess: (id) => {
+      lastSampleId.value = id
+    },
+  })
 }
 
 const effectiveLeftOpen = computed(
@@ -243,7 +223,7 @@ function showImpactOnChart() {
       @mobile-open-left="openMobileLeft"
       @mobile-open-right="openMobileRight"
       @open-market-impact="openImpactResearch"
-      @open-portfolio-rotation="rotation.openRotation"
+      @open-portfolio-rotation="lab.openPortfolioRotation?.()"
       @open-eth-replay="navigateSurface(APP_SURFACES.ETH_REPLAY)"
       @open-recommended-pool="navigateSurface(APP_SURFACES.RECOMMENDED_POOL)"
       @open-formula-studio="navigateSurface(APP_SURFACES.FORMULA_STUDIO)"
@@ -276,12 +256,12 @@ function showImpactOnChart() {
         :active-tab="lab.activeLeftTab"
         :lab="lab"
         :theme="theme"
-        :native-center-settings="nativeCenterSettings"
         @toggle="toggleLeftPanel"
         @set-tab="lab.setActiveLeftTab"
         @set-profile="onSetProfile"
         @set-auto-profile="onSetAutoProfile"
         @select-formula="lab.selectFormula"
+        @set-perspective="(id, perspectiveId) => lab.setFormulaPerspective?.(id, perspectiveId)"
         @override-tdpy="(sym, val) => lab.setTdpyOverride(sym, val)"
         @reset-tdpy="(sym) => lab.clearTdpyOverride(sym)"
         @set-theme="setTheme"
@@ -319,42 +299,10 @@ function showImpactOnChart() {
         <ChartWorkspace
           v-if="lab.activeRows.length"
           v-show="!aligned.active.value"
-          :rows="lab.activeRows"
-          :all-rows="lab.rows"
-          :source="lab.source"
-          :cost-path="lab.costPath"
-          :formula-path="lab.formulaPath"
-          :causal-path="lab.causalPath"
-          :center-path="lab.centerPath"
-          :reference-map="lab.priceReferenceMap"
-          :reference-query="lab.priceReferenceQuery"
           :impact-map="impactMap"
-          :center-config="lab.centerConfig"
-          :entry-price="lab.input.entryPrice"
-          :replay="lab.replay"
-          :market="lab.market"
-          :decision="lab.graph?.decision"
-          :position="lab.graph?.position"
-          :summary="lab.workbenchSummary"
-          :drawing-scope="lab.sourceKey"
-          :overlays="lab.chartOverlays"
-          :input="lab.input"
-          :chart-strategy="lab.chartStrategy"
-          :chart-strategy-id="lab.chartStrategyId"
-          :chart-strategy-catalog="lab.chartStrategyCatalog"
-          :intraday-overlays="lab.intradayChartOverlays"
-          :intraday-hud="lab.intradayHudTelemetry"
           :theme="theme"
-          @param-change="onParamChange"
-          @cursor-change="lab.setHoverIndex"
-          @reanchor="lab.setCursorIndex"
-          @use-latest="lab.useLatestObservation"
-          @set-overlay="lab.setChartOverlay"
-          @set-chart-strategy="lab.setChartStrategy"
-          @center-input-change="lab.setCenterInput"
-          @native-settings-change="(enabled) => (nativeCenterSettings = enabled)"
           @open-market-impact="openImpactResearch"
-          @open-portfolio-rotation="rotation.openRotation"
+          @open-portfolio-rotation="lab.openPortfolioRotation?.()"
         />
         <div v-else-if="!aligned.active.value" class="empty-state">
           <div class="empty-state-brand">
@@ -403,19 +351,19 @@ function showImpactOnChart() {
       @show-on-chart="showImpactOnChart"
     />
     <PortfolioRotationDialog
-      v-if="rotation.visited.value"
-      :open="rotation.open.value"
-      :running="rotation.running.value"
-      :error="rotation.error.value"
-      :presets="rotation.presets"
-      :preset-id="rotation.presetId.value"
-      :max-slots="rotation.maxSlots.value"
-      :use-maker-ladder="rotation.useMakerLadder.value"
-      :result="rotation.result.value"
-      @close="rotation.closeRotation"
-      @select-preset="rotation.setPreset"
-      @set-slots="rotation.setMaxSlots"
-      @toggle-ladder="rotation.toggleMakerLadder"
+      v-if="lab.rotationVisited"
+      :open="Boolean(lab.rotationOpen)"
+      :running="Boolean(lab.rotationRunning)"
+      :error="lab.rotationError || ''"
+      :presets="lab.rotationPresets || []"
+      :preset-id="lab.rotationPresetId || ''"
+      :max-slots="lab.rotationMaxSlots ?? 5"
+      :use-maker-ladder="lab.rotationUseMakerLadder !== false"
+      :result="lab.rotationResult || null"
+      @close="lab.closePortfolioRotation?.()"
+      @select-preset="(id) => lab.setRotationPreset?.(id)"
+      @set-slots="(slots) => lab.setRotationMaxSlots?.(slots)"
+      @toggle-ladder="lab.toggleRotationMakerLadder?.()"
       @jump-symbol="jumpToRotationSymbol"
     />
   </div>

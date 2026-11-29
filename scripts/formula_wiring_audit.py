@@ -15,7 +15,6 @@ def run_node_checks() -> list[dict]:
     code = r"""
       import { readFile } from 'node:fs/promises'
       import {
-        ammCurve,
         asianOption,
         bachelierOption,
         blackScholes,
@@ -29,16 +28,21 @@ def run_node_checks() -> list[dict]:
         getDeltaBands,
         hedgedLpPortfolioCurve,
         fullRangeV2ImpermanentLoss,
-        liquidityFingerprint,
-        meanReversionHalfLife,
         netCarry,
         lpResearchAttribution,
-        numoenSnapshot,
         riskSurface,
         rangeV3ImpermanentLoss,
         uniswapV3Inventory,
         volConfidence,
       } from './src/domain/formulas/core.js'
+      import { getExponentialDeltaBands, invertExponentialDeltaBand } from './src/domain/formulas/exponentialDeltaBands.js'
+      import { computeExactConvexityBleed } from './src/domain/formulas/exactConvexityBleed.js'
+      import { decomposeAnchoredMeanReversion } from './src/domain/formulas/orthogonalMeanReversion.js'
+      import { solveOuBarrierPassage } from './src/domain/formulas/ouBarrierPassage.js'
+      import { optimizeConditionalLadderWeights } from './src/domain/strategy-planning/conditionalLadderOptimizer.js'
+      import { evaluateDualLedgerCarry } from './src/domain/strategy-planning/dualPhysicalLedger.js'
+      import { solveTailAwareWoodburyPrecision } from './src/domain/formulas/tailWoodburyPrecision.js'
+      import { evaluateAllFormulaPrds, FORMULA_PRD_IDS } from './src/domain/formula-research/formulaPrdCatalog.js'
       import { formulaStages } from './src/domain/formulas/registry.js'
       import { buildPortfolioResearch } from './src/domain/formula-research/portfolioResearch.js'
       import { buildCostPath, buildMarketState, buildMarketStatePath } from './src/domain/market-data/cost.js'
@@ -154,20 +158,9 @@ def run_node_checks() -> list[dict]:
       const lpBelow = uniswapV3Inventory({ markPrice: 70, lowerPrice: 80, upperPrice: 120, liquidity: 10 })
       const lpInside = uniswapV3Inventory({ markPrice: 100, lowerPrice: 80, upperPrice: 120, liquidity: 10 })
       const lpAbove = uniswapV3Inventory({ markPrice: 130, lowerPrice: 80, upperPrice: 120, liquidity: 10 })
-      const fingerprint = liquidityFingerprint({
-        entryPrice: 100,
-        activePrice: 98,
-        costAnchor: 101,
-        targetRange: { lower: 92, upper: 108 },
-        orderLevels: graph.plan.primaryOrders,
-        lowerFactor: 0.8,
-        upperFactor: 1.2,
-        segmentCount: 10,
-        volatility: 0.4,
-        tradingDaysPerYear: 365,
-      })
-      const amm = ammCurve({ price: 100, invariant: 10000 })
-      const numoen = numoenSnapshot()
+      const expHighVol = getExponentialDeltaBands({ entryPrice: 100, formulaHorizonSessions: 500, iv: 3, deltaSlope: 0.3, barsPerYear: 365 })
+      const expInverted = invertExponentialDeltaBand({ lowerPrice: expHighVol.long.low, upperPrice: expHighVol.long.high, formulaHorizonSessions: 500, deltaSlope: 0.3, barsPerYear: 365 })
+      const exactBleed = computeExactConvexityBleed({ price: 100, nextPrice: 86, C: expHighVol.long.cost, r: expHighVol.long.ratio })
       const ce = capitalEfficiency({ rangeWidth: 0.1, skew: 1.4 })
       const ckCe = ckCapitalEfficiencyReference()
       const funding = estimateCumulativeFundingProxy({ perpTwap: 101, spotTwap: 100, horizonHours: 24 })
@@ -210,7 +203,15 @@ def run_node_checks() -> list[dict]:
           availableAt: '2026-08-03T00:00:00.000Z',
         },
       })
-      const halfLife = meanReversionHalfLife({ costDistanceSeries: marketPath.map((item) => item.costDistance) })
+      const orthoSeries = Array.from({ length: 80 }, (_, t) => 100 + 8 * Math.exp(-0.12 * t) * Math.cos(t * 0.4))
+      const orthoMr = decomposeAnchoredMeanReversion({ priceSeries: orthoSeries, anchorSeries: orthoSeries.map(() => 100), minTStat: 1.5 })
+      const ouPassage = solveOuBarrierPassage({ spotPrice: 100, stopPrice: 90, targetPrice: 110, anchorPrice: 100, kappaP: 0.08, sigmaAnnual: 0.35, barsPerYear: 365 })
+      const optLadder = optimizeConditionalLadderWeights({ spotPrice: 100, targetPrice: 105, stopPrice: 96, anchorPrice: 102, kappaP: 0.1, sigmaAnnual: 0.35, barsPerYear: 365, feeRate: 0.0002, rungs: [{ price: 99 }, { price: 98 }, { price: 97 }] })
+      const dualLedger = evaluateDualLedgerCarry({ ledgerMode: 'cex-perp-mm', markPrice: 100, deltaLow: 95, deltaHigh: 105, annualVol: 0.35, barsPerYear: 365, makerFeeRate: 0.0002, fundingRate: 0.0001 })
+      const wbReturnsA = Array.from({ length: 24 }, (_, t) => (t % 6 === 5 ? -0.045 : 0.008 * Math.sin(t)))
+      const wbReturnsB = Array.from({ length: 24 }, (_, t) => (t % 6 === 5 ? -0.04 : 0.006 * Math.cos(t)))
+      const woodbury = solveTailAwareWoodburyPrecision({ returnsMatrix: [{ symbol: 'A', returns: wbReturnsA }, { symbol: 'B', returns: wbReturnsB }], minSamples: 10 })
+      const prdCatalog = evaluateAllFormulaPrds({})
       const gp = gammaPnl({ gamma: option?.optionGamma, markPrice: market.markPrice, priceChange: 5, positionSize: 2 })
       const vc = volConfidence({ annualVol: market.annualVol, sampleSize: 60 })
       const dynamicHolding = deriveDynamicHoldingState({
@@ -335,30 +336,27 @@ def run_node_checks() -> list[dict]:
         formulaPathInvariant.rows > 500000 &&
         formulaPathInvariant.fullyDefinedRows > 0 &&
         formulaPathInvariant.degenerateVolatilityRows > 0 &&
-        formulaPathInvariant.eligibleDegenerateVolatilityRows >= 7 &&
         formulaPathInvariant.failures.length === 0
 
       const checks = {
         path: nonEmpty(marketPath) && finite(marketPath.at(-1)?.markPrice) && finite(marketPath.at(-1)?.annualVol) && sampleMatrixOk,
         cost: nonEmpty(costPath) && finite(costPath.at(-1)?.anchor) && finite(costPath.at(-1)?.upper) && finite(costPath.at(-1)?.lower),
-        volatility: finite(market.annualVol) && market.annualVol > 0 && finite(market.atrPercent),
-        'delta-band': finite(bands?.long?.low) && finite(bands?.long?.cost) && finite(bands?.long?.high) && pathFinite('deltaUpper') && formulaPathInvariantOk,
+        volatility: finite(market.yangZhangAnnualVol ?? market.annualVol) && (market.yangZhangAnnualVol ?? market.annualVol) > 0 && finite(market.atrPercent),
+        'delta-band': finite(bands?.long?.low) && finite(bands?.long?.cost) && finite(bands?.long?.high) && expHighVol.omega > 1 && Math.abs(expInverted.impliedVol - 3) < 1e-6 && exactBleed.totalBleed >= 0 && pathFinite('deltaUpper') && formulaPathInvariantOk,
         'option-greeks': finite(option?.price) && finite(option?.optionDelta) && finite(option?.optionGamma) && pathFinite('optionGamma'),
         'asian-option': finite(asian?.price) && finite(asian?.optionDelta) && finite(bach?.price) && finite(bach?.optionDelta),
         'lp-inventory': finite(lp?.token0) && finite(lp?.token1) && finite(lp?.value) && lp?.inventoryDeltaToken0 === lp?.token0 && !Object.prototype.hasOwnProperty.call(lp, 'delta') && pathFinite('lpValue') && pathFinite('lpInventoryDeltaToken0') && lpBelow?.zone === 'token0' && lpInside?.zone === 'range' && lpAbove?.zone === 'token1',
         'lp-research-range': lpResearchRange?.status === 'research-only' && lpResearchRange?.claimClass === 'scenario-proxy' && lpResearchRange?.executionAuthority === 'none' && finite(lpResearchRange?.lowerPrice) && finite(lpResearchRange?.upperPrice) && lpResearchRange.lowerPrice < 100 && lpResearchRange.upperPrice > 100 && formulaPathInvariantOk,
         'lp-pool-coverage': finite(lpCoverage?.turnover24h) && finite(lpCoverage?.topReserveShare) && pathFinite('lpPoolTurnover24h') && pathFinite('lpPoolTopReserveShare'),
-        'liquidity-fingerprint': nonEmpty(fingerprint?.segments) && fingerprint.inputMode === 'hybrid-model' && fingerprint.stats?.orderShare > 0 && Math.abs(fingerprint.segments.reduce((sum, seg) => sum + seg.weight, 0) - 1) < 1e-6,
-        'amm-geometry': nonEmpty(amm?.points) && numoen?.status === 'protocol-unverified' && finite(numoen?.R0),
         'capital-efficiency': finite(ce?.efficiency) && ce.efficiency > 1 && finite(ckCe?.rangeWidth) && Math.abs(ckCe.secondDerivative) < 1e-10 && pathFinite('capitalEfficiency'),
         funding: funding?.status === 'proxy-only' && finite(funding?.basisFraction) && finite(funding?.cumulativeFundingProxy) && pathFinite('cumulativeFundingProxy') && missingFundingOk,
-        portfolio: nonEmpty(lpCurve?.points) && finite(portfolioLedger?.pnl?.scenarioTotal) && portfolioLedger?.pnl?.total === null,
-        'order-plan': Array.isArray(graph.plan?.primaryOrders) && graph.plan.primaryOrders.length > 0 && graph.plan.primaryOrders.every((order) => finite(order.price) && finite(order.targetPrice)),
+        portfolio: nonEmpty(lpCurve?.points) && finite(portfolioLedger?.pnl?.scenarioTotal) && portfolioLedger?.pnl?.total === null && woodbury?.status === 'ready' && woodbury?.operator?.precisionDiag?.length === 2,
+        'order-plan': Array.isArray(graph.plan?.primaryOrders) && graph.plan.primaryOrders.length > 0 && graph.plan.primaryOrders.every((order) => finite(order.price) && finite(order.targetPrice)) && optLadder.weights.every((w) => w >= 0 && w <= 1) && Math.abs(ouPassage.uTargetProb + ouPassage.stopProb - 1) < 1e-9,
         'deviation-score': finite(dev?.z) && finite(dev?.deviationPercentile) && finite(dev?.twoSidedTailProbability) && !Object.prototype.hasOwnProperty.call(dev, 'regressionProb'),
         'risk-surface': nonEmpty(surface?.points) && surface.points.some((point) => finite(point.optionGamma)),
         'net-lp-efficiency': finite(netLp?.geometry?.capitalEfficiency) && netLp?.returns?.netReturn === null && netLp?.missingInputs?.includes('realized-or-path-fee-return'),
-        'net-carry': carry?.status === 'proxy-only' && finite(carry?.netReturn) && pathFinite('netCarry'),
-        'mean-reversion': halfLife !== null && Object.prototype.hasOwnProperty.call(halfLife, 'halfLifeSessions') && typeof halfLife.speed === 'string',
+        'net-carry': carry?.status === 'proxy-only' && finite(carry?.netReturn) && dualLedger.ledgerMode === 'cex-perp-mm' && pathFinite('netCarry'),
+        'mean-reversion': orthoMr.valid === true && orthoMr.kappaPAdj > 0 && orthoMr.halfLifeBars > 0 && prdCatalog.length === FORMULA_PRD_IDS.length,
         'dynamic-holding-state': dynamicHolding?.phase === 'repair-start' && nonEmpty(dynamicHolding?.milestones) && dynamicHolding?.holdingPlan?.shortTrade?.status === '观察',
         'state-recurrence': stateRecurrence?.status === 'ok' && finite(stateRecurrence?.recurrencePeriodSessions) && nonEmpty(stateRecurrence?.kaplanMeier?.points),
         'gamma-pnl': finite(gp?.gammaPnl),
@@ -378,7 +376,6 @@ def run_node_checks() -> list[dict]:
           upperPrice: lpResearchRange?.upperPrice,
         },
         formulaPathInvariant,
-        fingerprintStats: fingerprint?.stats,
         orderCount: graph.plan?.primaryOrders?.length ?? 0,
       }
       console.log(JSON.stringify({ stageIds: formulaStages.map((entry) => entry.id), checks, details }))

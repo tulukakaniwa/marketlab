@@ -40,6 +40,10 @@ export function buildFieldStates({
     deltaLower: deltaState,
     deltaCost: deltaState,
     deltaUpper: deltaState,
+    deltaShortLower: deltaState,
+    deltaShortCost: deltaState,
+    deltaShortUpper: deltaState,
+    deltaExactBleedRate: deltaState,
   }
   for (const field of ['optionDelta', 'optionGamma', 'optionThetaPerSession']) base[field] = optionState
   for (const field of ['lpLowerPrice', 'lpUpperPrice']) base[field] = lpRangeState

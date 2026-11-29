@@ -182,17 +182,23 @@ export function analyzeIntradayMicrostructure(rows, options = {}) {
   const explicitAnnualBars = resolveAnnualBarsBasis({ barsPerYear: options.barsPerYear }).barsPerYear
   const effectiveBarsPerYear = hasExplicitBarsPerYear ? explicitAnnualBars : resolvedTdpy.barsPerYear
 
+  const marketMode = options.mode ?? options.marketStates?.[0]?.windowSpec?.mode ?? 'turnover-ewma-invariant'
   const marketStates =
     Array.isArray(options.marketStates) && options.marketStates.length === rows.length
       ? options.marketStates
       : rows.length >= 2 && Number.isFinite(effectiveBarsPerYear) && effectiveBarsPerYear > 0
-        ? buildMarketStatePath(rows, effectiveBarsPerYear)
+        ? buildMarketStatePath(rows, { barsPerYear: effectiveBarsPerYear, mode: marketMode })
         : []
   const costFallbackPath =
     marketStates.length === 0 && Number.isFinite(effectiveBarsPerYear) && effectiveBarsPerYear > 0
-      ? buildCostPath(rows, null, effectiveBarsPerYear)
+      ? buildCostPath(rows, { mode: marketMode }, effectiveBarsPerYear)
       : []
-  const macroPath = buildFractalMacroAnchorPath(rows)
+  const macroPath =
+    marketMode === 'adaptive-prefix'
+      ? buildFractalMacroAnchorPath(rows)
+      : buildInvariantMacroAnchorPath(rows, {
+          halfLifeBars: (options.halfLifeBars ?? 16) * 2,
+        })
   const vwapPath = buildDualResetSessionVwapPath(rows, options)
   const normalizer = createCausalDiurnalNormalizer(slotSpec.slotsPerDay, {
     atrWindow: options.atrWindow ?? 14,
@@ -365,4 +371,50 @@ function updateSessionVwap(acc, sessionKey, typicalPrice, volume, bandMultiplier
     lower: Math.max(0, vwap - bandMultiplier * std),
     barCount: acc.barCount,
   }
+}
+
+export function buildInvariantMacroAnchorPath(rows, { halfLifeBars = 32 } = {}) {
+  const hl = Number.isFinite(halfLifeBars) && halfLifeBars > 0 ? halfLifeBars : 32
+  const beta = Math.pow(2, -1 / hl)
+  const betaSq = beta * beta
+  let sW = 0
+  let sW2 = 0
+  let sWP = 0
+  let e1 = 0
+  let e2 = 0
+  let eP = 0
+  const macroAnchors = new Float64Array(rows.length)
+
+  return rows.map((row, t) => {
+    const close = Number(row?.close) > 0 ? Number(row.close) : 0
+    const high = Number.isFinite(row?.high) ? row.high : close
+    const low = Number.isFinite(row?.low) ? row.low : close
+    const typ = (high + low + close) / 3
+    const vol = Number.isFinite(row?.volume) && row.volume > 0 ? row.volume : 0
+
+    sW = beta * sW + vol
+    sW2 = betaSq * sW2 + vol * vol
+    sWP = beta * sWP + vol * typ
+    e1 = beta * e1 + 1
+    e2 = betaSq * e2 + 1
+    eP = beta * eP + typ
+
+    const useVol = sW > 0 && sW2 > 0
+    const macroAnchor = useVol ? sWP / sW : e1 > 0 ? eP / e1 : typ
+    const nEffMacro = useVol ? (sW * sW) / sW2 : e2 > 0 ? (e1 * e1) / e2 : 1
+    macroAnchors[t] = macroAnchor
+
+    const baseHalfLife = Math.max(5, Math.round(hl / 2))
+    const lag = Math.min(t, baseHalfLife)
+    const prevAnchor = t > 0 ? macroAnchors[t - lag] : macroAnchor
+    const macroSlope = prevAnchor > 0 ? (macroAnchor - prevAnchor) / prevAnchor : 0
+
+    return {
+      index: t,
+      date: row?.date ?? null,
+      wMacro: Math.max(5, Math.round(nEffMacro)),
+      macroAnchor,
+      macroSlope,
+    }
+  })
 }

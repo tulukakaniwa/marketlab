@@ -1,5 +1,4 @@
 import { computed, onScopeDispose, ref, shallowRef } from 'vue'
-import { CHART_ENGINE_IDS } from '../domain/research-visualization/chartEngines.js'
 
 /**
  * 主行情工作台唯一绑定 Vela 研究图；异步加载并支持启动异常后的显式重试。
@@ -8,7 +7,7 @@ export function useChartWorkspace({ loadVelaComponent = () => import('../compone
   const activeComponent = shallowRef(null)
   const state = ref('idle')
   const fallbackError = ref('')
-  const engine = ref(CHART_ENGINE_IDS.VELA)
+  const engine = ref('vela')
   let generation = 0
 
   onScopeDispose(() => {

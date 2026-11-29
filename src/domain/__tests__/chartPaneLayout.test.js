@@ -17,12 +17,10 @@ const baseOverlays = {
   replayMarkerLabels: true,
   currentDecision: true,
   equityPane: true,
-  kdjPane: true,
-  rsiPane: true,
 }
 
 describe('resolveChartOverlayPlan', () => {
-  it('缺 funding 数据时隐藏 carry pane，但保留后续 KDJ/RSI', () => {
+  it('缺 funding 数据时隐藏 carry pane，但保留后续 equity pane', () => {
     const plan = resolveChartOverlayPlan({
       overlays: baseOverlays,
       formulaPath: [
@@ -35,8 +33,6 @@ describe('resolveChartOverlayPlan', () => {
     expect(plan.panes.greeks).toBe(2)
     expect(plan.panes.lp).toBe(3)
     expect(plan.panes.equity).toBe(4)
-    expect(plan.panes.kdj).toBe(5)
-    expect(plan.panes.rsi).toBe(6)
   })
 
   it('有 funding 数据时插入 carry pane，不覆盖后续指标', () => {
@@ -49,8 +45,6 @@ describe('resolveChartOverlayPlan', () => {
     expect(plan.paneOn.carry).toBe(true)
     expect(plan.panes.carry).toBe(4)
     expect(plan.panes.equity).toBe(5)
-    expect(plan.panes.kdj).toBe(6)
-    expect(plan.panes.rsi).toBe(7)
   })
 
   it('没有聚合池真实快照时不打开 LP 真实覆盖线', () => {

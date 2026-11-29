@@ -3,15 +3,18 @@ import { describe, expect, it } from 'vitest'
 import ChartDisplayTools from '../ChartDisplayTools.vue'
 
 describe('ChartDisplayTools', () => {
-  it('直接显示成交量、筹码和主图对数状态并发出切换命令', async () => {
+  it('直接显示成交量、筹码、研究价位和主图对数状态并发出切换命令', async () => {
     const wrapper = mount(ChartDisplayTools, {
-      props: { overlays: { volume: true, stockChipProfile: false } },
+      props: { overlays: { volume: true, stockChipProfile: false, impactReferenceMap: true } },
     })
 
     const buttons = wrapper.findAll('button')
     expect(wrapper.text()).toContain('成交量')
     expect(wrapper.text()).toContain('筹码')
+    expect(wrapper.text()).toContain('GetDelta 价格带')
     expect(wrapper.text()).toContain('主图 Log')
+    expect(wrapper.text()).not.toContain('滤波参考')
+    expect(wrapper.text()).not.toContain('统计中心')
     expect(buttons[0].attributes('aria-pressed')).toBe('true')
     expect(buttons[1].attributes('aria-pressed')).toBe('false')
 
@@ -21,18 +24,6 @@ describe('ChartDisplayTools', () => {
       ['volume', false],
       ['stockChipProfile', true],
     ])
-  })
-
-  it('保留价格滤波参考的独立开关且不再声称因果均衡', async () => {
-    const wrapper = mount(ChartDisplayTools, {
-      props: { overlays: { causalEquilibrium: true } },
-    })
-    const button = wrapper.findAll('button').find((item) => item.text().includes('滤波参考'))
-    expect(button.attributes('aria-pressed')).toBe('true')
-    await button.trigger('click')
-    expect(wrapper.emitted('set-overlay')).toEqual([['causalEquilibrium', false]])
-    await wrapper.setProps({ overlays: { causalEquilibrium: false } })
-    expect(button.attributes('aria-pressed')).toBe('false')
   })
 
   it('窄屏禁用筹码但保留成交量开关', async () => {
@@ -48,21 +39,31 @@ describe('ChartDisplayTools', () => {
     expect(wrapper.emitted('set-overlay')).toBeUndefined()
   })
 
-  it('量价地图独立切换且等待图表准备后才发出命令', async () => {
-    const overlays = { priceReferenceMap: true, costBand: true, stockChipProfile: true }
+  it('等待图表准备后才发出研究价位与日内工具切换命令', async () => {
+    const overlays = {
+      impactReferenceMap: true,
+      costBand: true,
+      sessionVwap: true,
+      funding8hVwap: true,
+      volBand: true,
+      makerLadder: true,
+      resonanceOverlay: true,
+    }
     const wrapper = mount(ChartDisplayTools, { props: { overlays, ready: false } })
-    const button = wrapper.findAll('button').find((item) => item.text() === '量价地图')
+    const button = wrapper.findAll('button').find((item) => item.text() === '研究价位')
     expect(button.attributes('aria-pressed')).toBe('true')
-    expect(button.attributes('title')).toContain('OHLCV 代理')
     await button.trigger('click')
     expect(wrapper.emitted('set-overlay')).toBeUndefined()
     await wrapper.setProps({ ready: true })
     await button.trigger('click')
-    expect(wrapper.emitted('set-overlay')).toEqual([['priceReferenceMap', false]])
-    expect(overlays).toEqual({ priceReferenceMap: true, costBand: true, stockChipProfile: true })
-    await wrapper.setProps({ overlays: { ...overlays, priceReferenceMap: false } })
-    expect(button.attributes('aria-pressed')).toBe('false')
-    await button.trigger('click')
-    expect(wrapper.emitted('set-overlay').at(-1)).toEqual(['priceReferenceMap', true])
+    expect(wrapper.emitted('set-overlay')).toEqual([['impactReferenceMap', false]])
+    const costBtn = wrapper.findAll('button').find((item) => item.text() === '成本锚 N_eff')
+    expect(costBtn.attributes('aria-pressed')).toBe('true')
+    await costBtn.trigger('click')
+    expect(wrapper.emitted('set-overlay').at(-1)).toEqual(['costBand', false])
+    const ladderBtn = wrapper.findAll('button').find((item) => item.text() === '√P 限价梯队')
+    expect(ladderBtn.attributes('title')).not.toContain('25%')
+    await ladderBtn.trigger('click')
+    expect(wrapper.emitted('set-overlay').at(-1)).toEqual(['makerLadder', false])
   })
 })

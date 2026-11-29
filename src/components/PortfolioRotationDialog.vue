@@ -1,5 +1,5 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, onMounted } from 'vue'
 import { X, RefreshCw, ArrowUpRight } from 'lucide-vue-next'
 
 const props = defineProps({
@@ -80,6 +80,34 @@ function formatDateLabel(date) {
   if (iso) return `${iso[1]} ${iso[2]}`
   return raw.slice(2)
 }
+
+const woodbury = computed(() => props.result?.woodburyDiagnostics ?? null)
+const tailBetaTop = computed(() => {
+  const entries = Object.entries(woodbury.value?.tailBetaMap ?? {})
+  return entries
+    .filter(([, v]) => Number.isFinite(v))
+    .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))
+    .slice(0, 5)
+})
+function tradeSideLabel(tr) {
+  const s = tr?.side
+  if (s === 'sell' || s === 'short') return '做空 SHORT'
+  return '做多 LONG'
+}
+
+function onWindowKeydown(event) {
+  if (props.open && event.key === 'Escape') {
+    emit('close')
+  }
+}
+
+onMounted(() => {
+  if (typeof window !== 'undefined') window.addEventListener('keydown', onWindowKeydown)
+})
+
+onBeforeUnmount(() => {
+  if (typeof window !== 'undefined') window.removeEventListener('keydown', onWindowKeydown)
+})
 </script>
 
 <template>
@@ -199,6 +227,38 @@ function formatDateLabel(date) {
           </svg>
         </div>
 
+        <div v-if="woodbury" class="pr-woodbury-card" data-woodbury-panel>
+          <div class="pr-woodbury-head">
+            <strong>下尾 Woodbury 非对称因子精度矩阵风控 (Σ + B·F·Bᵀ + B_tail·F_tail·B_tailᵀ)⁻¹</strong>
+            <span class="pr-badge">
+              {{
+                woodbury.status === 'ready' ? `秩 ${woodbury.rank} · 崩盘帧 ${woodbury.crashFrameCount}` : '样本预热中'
+              }}
+            </span>
+          </div>
+          <div class="pr-woodbury-metrics">
+            <span
+              >有效分散比 DR <strong>{{ num(woodbury.effectiveDiversificationRatio) }}</strong></span
+            >
+            <span
+              >下尾方差占比 <strong>{{ pct(woodbury.tailFactorVarianceShare) }}</strong></span
+            >
+            <span
+              >组合重排 <strong>{{ woodbury.rerankedCount ?? 0 }}次</strong></span
+            >
+            <span>
+              下尾降权标的
+              <strong>{{
+                woodbury.penaltyAppliedSymbols?.length ? woodbury.penaltyAppliedSymbols.join(', ') : '无'
+              }}</strong>
+            </span>
+            <span v-if="tailBetaTop.length">
+              β⁻ 头部
+              <strong>{{ tailBetaTop.map(([sym, b]) => `${sym} ${b.toFixed(2)}`).join(' · ') }}</strong>
+            </span>
+          </div>
+        </div>
+
         <div class="pr-tables">
           <section class="pr-table-card">
             <h4>标的净值贡献榜（点击切换主图）</h4>
@@ -249,6 +309,9 @@ function formatDateLabel(date) {
                   <tr v-for="(tr, idx) in result.recentTrades" :key="idx">
                     <td>
                       <code>{{ tr.symbol }}</code>
+                      <span class="pr-side-badge" :class="tr.side === 'sell' || tr.side === 'short' ? 'red' : 'green'">
+                        {{ tradeSideLabel(tr) }}
+                      </span>
                       <small class="pr-muted"
                         >{{ tr.legLabel }}<template v-if="tr.heldSessions"> · {{ tr.heldSessions }}bar</template></small
                       >

@@ -29,6 +29,7 @@ export function summarizeReplay({
   equityCurve,
   cash,
   base,
+  openValue = null,
   costBasis,
   capital,
   profile,
@@ -61,7 +62,9 @@ export function summarizeReplay({
     }
   }
 
-  const realized = events.filter((event) => event.side === 'sell')
+  const realized = events.filter((event) =>
+    event.positionSide === 'short' ? event.side === 'buy' : event.side === 'sell',
+  )
   const wins = realized.filter((event) => event.pnl > 0).length
   const totalPnl = equityCurve.at(-1)?.equity ?? 0
   const totalNotional = events.reduce((sum, event) => sum + event.notional, 0)
@@ -99,7 +102,7 @@ export function summarizeReplay({
     drawdownCurve,
     cash,
     base,
-    openValue: base * lastClose,
+    openValue: Number.isFinite(openValue) ? openValue : base * lastClose,
     openCost: costBasis,
   }
 }

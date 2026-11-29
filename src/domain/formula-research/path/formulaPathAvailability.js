@@ -19,6 +19,7 @@ export function classifyFormulaDeltaAvailability({
   barsPerYear,
   tradingDaysPerYear,
   deltaSlope,
+  deltaMode = 'exponential',
 }) {
   if (deltaBands) return available('implemented')
 
@@ -34,14 +35,18 @@ export function classifyFormulaDeltaAvailability({
     ...(volatilityAvailability?.blockedReasons ?? []),
   ])
 
+  if (volatilityAvailability?.status === 'model-gate-failed') {
+    return unavailable('model-gate-failed', [], blockedReasons)
+  }
   if (['not-applicable', 'model-gate-failed'].includes(horizonAvailability?.status)) {
     return unavailable(horizonAvailability.status, missingInputs, blockedReasons)
   }
   if (missingInputs.length) return unavailable('missing-input', missingInputs, blockedReasons)
-  if (volatilityAvailability?.status === 'model-gate-failed') {
-    return unavailable('model-gate-failed', [], blockedReasons)
-  }
-  return unavailable('model-gate-failed', [], [...blockedReasons, 'delta-band-model-domain'])
+  return unavailable(
+    'model-gate-failed',
+    [],
+    [...blockedReasons, deltaMode === 'pade-legacy' ? 'delta-band-model-domain' : 'delta-band-inputs-unavailable'],
+  )
 }
 
 function classifyLegacyHorizonReason(reason) {

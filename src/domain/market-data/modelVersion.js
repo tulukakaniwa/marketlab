@@ -1,13 +1,15 @@
-export const MARKET_MODEL_VERSION = 'adaptive-prefix-ar-cycle-recovery-v2'
+export const LEGACY_MARKET_MODEL_VERSION = 'adaptive-prefix-ar-cycle-recovery-v2'
+export const MARKET_MODEL_VERSION = 'turnover-ewma-invariant-yz-exp-v2'
 
 export const DELTA_ANCHOR_SOURCES = Object.freeze({
+  invariantCostAnchor: 'turnover-ewma-invariant-cost-anchor',
   adaptiveCostAnchor: 'adaptive-prefix-cost-anchor',
   observationCloseFallback: 'observation-close-fallback',
 })
 
 export function buildMarketModelContext({
   windowSpec,
-  deltaAnchorSource = DELTA_ANCHOR_SOURCES.adaptiveCostAnchor,
+  deltaAnchorSource = DELTA_ANCHOR_SOURCES.invariantCostAnchor,
   tradingDaysPerYear,
   observationDate,
 } = {}) {
@@ -21,11 +23,15 @@ export function buildMarketModelContext({
 
 export function buildFormulaPointModelMetadata({ costPoint, row, tradingDaysPerYear } = {}) {
   const hasCostAnchor = positive(costPoint?.anchor) !== null
+  const mode = costPoint?.windowSpec?.mode
+  const isLegacyMode = mode === 'adaptive-prefix' || mode === 'explicit-scenario'
   const deltaAnchorSource = hasCostAnchor
-    ? DELTA_ANCHOR_SOURCES.adaptiveCostAnchor
+    ? isLegacyMode
+      ? DELTA_ANCHOR_SOURCES.adaptiveCostAnchor
+      : DELTA_ANCHOR_SOURCES.invariantCostAnchor
     : DELTA_ANCHOR_SOURCES.observationCloseFallback
   return {
-    modelVersion: MARKET_MODEL_VERSION,
+    modelVersion: isLegacyMode ? LEGACY_MARKET_MODEL_VERSION : MARKET_MODEL_VERSION,
     bandAnchor: hasCostAnchor ? costPoint.anchor : row?.close,
     modelContext: buildMarketModelContext({
       windowSpec: costPoint?.windowSpec,

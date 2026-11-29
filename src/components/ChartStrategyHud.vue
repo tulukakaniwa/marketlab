@@ -9,27 +9,73 @@ const props = defineProps({
 
 const diag = computed(() => props.strategy?.diagnostics ?? {})
 const horizonBars = computed(() => diag.value?.horizonBars ?? props.intradayHud?.horizonBars ?? null)
-const netCarryBps = computed(() =>
-  Number.isFinite(diag.value?.netCarryPerBar) ? (diag.value.netCarryPerBar * 10000).toFixed(2) : null,
+const sideRaw = computed(
+  () =>
+    props.strategy?.activePosition?.side ??
+    props.strategy?.latestSignal?.side ??
+    diag.value?.side ??
+    props.intradayHud?.side ??
+    null,
 )
-const bleedBps = computed(() =>
-  Number.isFinite(diag.value?.curvatureBleedPerBar) ? (diag.value.curvatureBleedPerBar * 10000).toFixed(2) : null,
+const sideBadge = computed(() => {
+  if (sideRaw.value === 'sell' || sideRaw.value === 'short') return { text: '做空 SHORT', cls: 'is-short' }
+  if (sideRaw.value === 'buy' || sideRaw.value === 'long') return { text: '做多 LONG', cls: 'is-long' }
+  return { text: '做多 / 做空镜像', cls: 'is-neutral' }
+})
+const yzVolPct = computed(() => pct(diag.value?.yangZhangAnnualVol ?? props.intradayHud?.yangZhangAnnualVol, 1))
+const kappaLabel = computed(() => {
+  const k = diag.value?.kappaPAdj ?? props.intradayHud?.kappaPAdj
+  return Number.isFinite(k) ? k.toFixed(3) : '—'
+})
+const hlLabel = computed(() => {
+  const hl = diag.value?.halfLifeBars ?? props.intradayHud?.halfLifeBars
+  return Number.isFinite(hl) ? `${hl.toFixed(1)}b` : '—'
+})
+const ledgerMode = computed(
+  () => diag.value?.dualLedger?.ledgerMode ?? diag.value?.ledgerMode ?? props.intradayHud?.ledgerMode ?? 'cex-perp-mm',
 )
+const netCarryBps = computed(() => {
+  const v = diag.value?.netCarryPerBar ?? props.intradayHud?.netCarryPerBar
+  return Number.isFinite(v) ? (v * 10000).toFixed(2) : null
+})
+const bleedBps = computed(() => {
+  const v = diag.value?.curvatureBleedPerBar ?? props.intradayHud?.curvatureBleedPerBar
+  return Number.isFinite(v) ? (v * 10000).toFixed(2) : null
+})
 const carryRatio = computed(() =>
   Number.isFinite(diag.value?.carryToBleedRatio) ? diag.value.carryToBleedRatio.toFixed(2) : null,
 )
-const firstPassagePct = computed(() =>
-  Number.isFinite(props.intradayHud?.firstPassageProb)
-    ? `${(props.intradayHud.firstPassageProb * 100).toFixed(1)}%`
-    : '—',
-)
+const ouTargetProbPct = computed(() => {
+  const p = diag.value?.ouTargetProb ?? props.intradayHud?.ouTargetProb
+  return Number.isFinite(p) ? `${(p * 100).toFixed(1)}%` : '—'
+})
+const ouExpectedBarsLabel = computed(() => {
+  const b = diag.value?.ouExpectedBars ?? props.intradayHud?.ouExpectedBars
+  return Number.isFinite(b) ? `${b.toFixed(1)}b` : '—'
+})
+const activeRungs = computed(() => (diag.value?.rungs?.length ? diag.value.rungs : (props.intradayHud?.rungs ?? [])))
 const rungsSummary = computed(() => {
-  const rungs = diag.value?.rungs?.length ? diag.value.rungs : (props.intradayHud?.rungs ?? [])
-  if (!rungs.length) return '—'
-  return rungs
+  if (!activeRungs.value.length) return '—'
+  return activeRungs.value
     .slice(0, 3)
     .map((r) => formatPrice(r.limitPrice ?? r.price))
     .join('/')
+})
+const weightsLabel = computed(() => {
+  if (activeRungs.value.length) {
+    return activeRungs.value
+      .slice(0, 3)
+      .map((r, i) => `w_${i + 1}* ${Number.isFinite(r.weight) ? `${(r.weight * 100).toFixed(0)}%` : '0%'}`)
+      .join(' / ')
+  }
+  const weights = props.intradayHud?.weights ?? []
+  if (weights.length) {
+    return weights
+      .slice(0, 3)
+      .map((w, i) => `w_${i + 1}* ${Number.isFinite(w) ? `${(w * 100).toFixed(0)}%` : '0%'}`)
+      .join(' / ')
+  }
+  return 'w* —'
 })
 
 function pct(value, digits = 1) {
@@ -55,6 +101,7 @@ function formatPrice(value) {
 <template>
   <div class="csb-telemetry">
     <span class="csb-strat-tag">{{ strategy.shortLabel || strategy.strategyId }}</span>
+    <span class="csb-side-badge" data-side-badge :class="sideBadge.cls">{{ sideBadge.text }}</span>
     <span class="csb-stat">
       <b>笔数</b><strong>{{ strategy.summary.closedCount }}</strong>
     </span>
@@ -75,10 +122,14 @@ function formatPrice(value) {
     </span>
 
     <span v-if="horizonBars" class="csb-hud-chip">H_bars {{ horizonBars }}</span>
+    <span class="csb-hud-chip">σ_YZ {{ yzVolPct }}</span>
+    <span class="csb-hud-chip">κ_P {{ kappaLabel }} / HL_P {{ hlLabel }}</span>
+    <span class="csb-hud-chip">{{ ledgerMode }}</span>
+    <span class="csb-hud-chip">OU u(P) {{ ouTargetProbPct }} · E[τ] {{ ouExpectedBarsLabel }}</span>
 
     <template v-if="strategy.strategyId === 'intraday-pin-sniper'">
       <span class="csb-hud-chip">√P {{ rungsSummary }}</span>
-      <span class="csb-hud-chip">FirstPassage {{ firstPassagePct }}</span>
+      <span class="csb-hud-chip">{{ weightsLabel }}</span>
       <span v-if="diag.resonance?.hasResonance" class="csb-hud-chip is-accent">
         共振 ×{{ (diag.resonance.oddsBoost ?? 1).toFixed(2) }}
       </span>
@@ -98,21 +149,21 @@ function formatPrice(value) {
               : '—'
         }}
       </span>
-      <span class="csb-hud-chip">右尾跟踪 costLow</span>
+      <span class="csb-hud-chip">策略尾随 costLow/costHigh</span>
     </template>
 
     <template v-else-if="strategy.strategyId === 'intraday-lp-hybrid'">
       <span class="csb-hud-chip">状态 {{ diag.mode || 'flat' }}</span>
       <span class="csb-hud-chip">
-        netCarry {{ netCarryBps ?? '0.00' }}bp vs Curvature流血 {{ bleedBps ?? '—' }}bp
-        <template v-if="carryRatio">({{ carryRatio }}× / 1.15×)</template>
+        netCarry {{ netCarryBps ?? '0.00' }}bp vs 精确Bregman流血 {{ bleedBps ?? '—' }}bp
+        <template v-if="carryRatio">({{ carryRatio }}×)</template>
       </span>
-      <span class="csb-hud-chip">FirstPassage {{ firstPassagePct }}</span>
+      <span class="csb-hud-chip">{{ weightsLabel }}</span>
     </template>
 
     <span v-if="strategy.activePosition" class="csb-live-pill is-open">
       持仓 {{ strategy.activePosition.legLabel }} · 防守 {{ formatPrice(strategy.activePosition.stopPrice) }} → 目标
-      {{ strategy.activePosition.targetPrice ? formatPrice(strategy.activePosition.targetPrice) : '趋势跟踪' }} ({{
+      {{ strategy.activePosition.targetPrice ? formatPrice(strategy.activePosition.targetPrice) : '策略尾随' }} ({{
         signedPct(strategy.activePosition.unrealizedNetReturn)
       }})
     </span>

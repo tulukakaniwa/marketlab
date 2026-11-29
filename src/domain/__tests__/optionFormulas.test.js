@@ -64,9 +64,31 @@ describe('getDeltaBands', () => {
       getDeltaBands({ entryPrice: 100, formulaHorizonSessions: -1, iv: 1, deltaSlope: 0.3, tradingDaysPerYear: 365 }),
     ).toBeNull()
   })
-  it('波动率 e_T 接近 1 时拒绝（公式失稳）', () => {
+  it('指数 GetDelta 在 omega >= 1 高波区保持有限可逆；仅 pade-legacy 模式在 wave >= 1 时返回 null', () => {
+    const expBands = getDeltaBands({
+      entryPrice: 100,
+      formulaHorizonSessions: 365,
+      iv: 5,
+      deltaSlope: 0.3,
+      tradingDaysPerYear: 365,
+    })
+    expect(expBands).not.toBeNull()
+    expect(expBands.mode).toBe('exponential')
+    expect(expBands.omega).toBeGreaterThan(1)
+    expect(expBands.long.low).toBeLessThan(expBands.long.cost)
+    expect(expBands.long.cost).toBeLessThan(expBands.long.high)
+    expect(expBands.short.low).toBeLessThan(expBands.short.cost)
+    expect(expBands.short.cost).toBeLessThan(expBands.short.high)
+
     expect(
-      getDeltaBands({ entryPrice: 100, formulaHorizonSessions: 365, iv: 5, deltaSlope: 0.3, tradingDaysPerYear: 365 }),
+      getDeltaBands({
+        entryPrice: 100,
+        formulaHorizonSessions: 365,
+        iv: 5,
+        deltaSlope: 0.3,
+        tradingDaysPerYear: 365,
+        mode: 'pade-legacy',
+      }),
     ).toBeNull()
   })
   it('tradingDaysPerYear 影响价格带宽度', () => {

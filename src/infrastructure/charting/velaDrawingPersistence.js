@@ -1,19 +1,24 @@
-import { sanitizeDrawings } from '../../domain/workbench/legacyChartDrawings.js'
 import { toVelaTime } from './velaResearchAdapter.js'
 
 export const VELA_DRAWING_STORAGE_KEY = 'lab.velaDrawings.v1'
 export const LEGACY_DRAWING_STORAGE_KEY = 'lab.chartDrawings.v1'
 
+function sanitizeLegacyDrawings(values) {
+  if (!Array.isArray(values)) return []
+  return values.filter((item) => item && typeof item === 'object' && typeof item.id === 'string')
+}
+
 /** One-way migration. The legacy document is deliberately left untouched. */
 export function migrateLegacyDrawings(values, anchorTime) {
   return {
     version: 1,
-    drawings: sanitizeDrawings(values).flatMap((drawing, index) => {
+    drawings: sanitizeLegacyDrawings(values).flatMap((drawing, index) => {
       const horizontal = drawing.type === 'horizontal'
+      if (horizontal && !(Number.isFinite(Number(drawing.price)) && Number(drawing.price) > 0)) return []
       const anchors = horizontal
-        ? [{ time: anchorTime, price: drawing.price }]
-        : [drawing.start, drawing.end].map(({ time, price }) => ({ time: toVelaTime(time), price }))
-      if (anchors.some(({ time, price }) => !Number.isFinite(time) || !Number.isFinite(price))) return []
+        ? [{ time: anchorTime, price: Number(drawing.price) }]
+        : [drawing.start, drawing.end].map((pt) => ({ time: toVelaTime(pt?.time), price: Number(pt?.price) }))
+      if (anchors.some(({ time, price }) => !Number.isFinite(time) || !Number.isFinite(price) || price <= 0)) return []
       return [
         {
           id: drawing.id,

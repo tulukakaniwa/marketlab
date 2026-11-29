@@ -56,6 +56,18 @@ export function buildExecutableContext({ market, input }) {
       costAnchor: market.costAnchor,
       barsPerYear: annualBars,
       tradingDaysPerYear: annualBars,
+      sigmaYzBar:
+        positive(input.sigmaYzBar) ??
+        positive(market.yangZhangSigmaBar) ??
+        (iv && annualBars ? iv / Math.sqrt(annualBars) : 0),
+      slippageRate:
+        Number.isFinite(Number(input.slippageRate)) && Number(input.slippageRate) >= 0 ? Number(input.slippageRate) : 0,
+      fundingRate: Number.isFinite(Number(input.fundingRate)) ? Number(input.fundingRate) : 0,
+      feeRate:
+        Number.isFinite(Number(input.replayFeeRate)) && Number(input.replayFeeRate) >= 0
+          ? Number(input.replayFeeRate)
+          : 0.001,
+      marginMode: input.marginMode === 'spot' ? 'spot' : 'perp',
     },
     deltaBands,
   }
@@ -113,12 +125,16 @@ export function buildAccount({ account, input, markPrice }) {
   const baseNotional = Math.max(Number(input.baseNotional) || 0, 0)
   const hasBaseInput = baseNotional > 0
   const base = account?.base ?? (markPrice > 0 ? baseNotional / markPrice : 0)
+  const shortBase = Math.max(Number(account?.shortBase) || 0, 0)
+  const costBasis = account?.costBasis ?? baseNotional
   const cash = account?.cash ?? capital
-  const equity = Math.max(cash + base * markPrice, 0)
+  const fallbackEquity = cash + base * markPrice + (shortBase > 0 ? Math.max(costBasis, shortBase * markPrice) : 0)
+  const equity = Math.max(Number.isFinite(Number(account?.equity)) ? Number(account.equity) : fallbackEquity, 0)
   return {
     cash,
     base,
-    costBasis: account?.costBasis ?? baseNotional,
+    shortBase,
+    costBasis,
     capital,
     equity,
     formulaHorizonSessions: positive(input.formulaHorizonSessions),

@@ -29,13 +29,13 @@ export function buildFormulaChartGuide({
     },
     volatility: {
       title: '波动口径事实',
-      body: `年化波动 ${pctFmt(m?.annualVol)}，ATR ${pctFmt(m?.atrPercent)}。这些数值只描述样本波动，不代表未来波动或仓位建议。`,
+      body: `Yang–Zhang 年化波动 ${pctFmt(m?.yangZhangAnnualVol ?? m?.annualVol)}，ATR ${pctFmt(m?.atrPercent)}。这些数值同时捕获盘中极差与隔夜跳空，不代表未来波动或仓位建议。`,
     },
     'delta-band': {
       title: 'GetDelta 价格带',
       body: Number.isFinite(g.inputs?.formulaHorizonSessions)
-        ? `在结构目标推导的 ${g.inputs.formulaHorizonSessions} 个交易会话、${pctFmt(g.inputs?.iv)} 波动下，GetDelta 输出多头带 ${fmt(b?.long?.low)} ~ ${fmt(b?.long?.high)}。该带是公式输出，进入模拟挂单前还需要市场成本状态和账户输入共同满足。`
-        : '当前样本无法从单调 AR 半衰期与结构目标得到有限周期，因此不生成 GetDelta 带。',
+        ? `在正交回归推导的 ${g.inputs.formulaHorizonSessions} 个交易会话、${pctFmt(g.inputs?.iv)} 波动下，全域指数律 GetDelta 输出多头带 ${fmt(b?.long?.low)} ~ ${fmt(b?.long?.high)}、空头带 ${fmt(b?.short?.low)} ~ ${fmt(b?.short?.high)}。`
+        : '当前样本未能通过正交回归速率 κ_P 与结构目标得到有限周期，因此不生成 GetDelta 带。',
     },
     'option-greeks': {
       title: '怎么看期权 Greeks',
@@ -50,14 +50,6 @@ export function buildFormulaChartGuide({
     'lp-inventory': {
       title: '研究层：LP 库存',
       body: `已声明 LP 情景的 V3 模型价值 ${fmt(g.lpV3?.value)}，同情景入场库存对照的 V3 IL 为 ${pctFmt(rangeV3Il?.rangeV3Il)}。全范围 v2 IL 另列，不能冒充 v3 结果；聚合池报价不能替代仓位区间或流动性 L，结果不等于真实链上 LP 仓位。`,
-    },
-    'liquidity-fingerprint': {
-      title: '研究层：流动性指纹',
-      body: '目标分配核按底层形状、现价、成本锚、区间和模拟挂单拆成成分，再在当前展示范围归一化为 LP 区间权重。它不是价格发生概率。聚合池报价只作校准代理；只有真实 tick 深度才能进入对照和缺口机会查询。',
-    },
-    'amm-geometry': {
-      title: '研究层：AMM 几何',
-      body: '绿线是恒定乘积，蓝线是 Lambert W 研究曲线；Numoen 快照只展示逆向整理的 invariant / quoter / slippage，协议口径尚未验证，不能作为交易信号。',
     },
     'capital-efficiency': {
       title: 'CK 端点比资本效率边际拐点',
@@ -111,10 +103,10 @@ export function buildFormulaChartGuide({
         : '当前缺少共同名义、同周期 funding 结算与结构目标，持仓归因保持空白，不能用 TWAP 偏离替代真实现金流。',
     },
     'mean-reversion': {
-      title: '均值回归半衰期',
+      title: '正交均值回归与半衰期',
       body: mr
-        ? `AR 系数=${mr.arCoefficient?.toFixed(3) ?? '不可定义'}，半衰期 ${mr.halfLifeSessions !== null && mr.halfLifeSessions !== undefined ? Math.round(mr.halfLifeSessions) + ' 个交易会话' : '不可定义'}。这是穿过原点的 AR(1) 样本诊断；只有 0<arCoefficient<1 的单调衰减能进入动态持仓，负系数保持阻断。`
-        : '当前前缀不足以估计 AR(1) 衰减；没有 0<AR 系数<1 的单调证据时，不生成半衰期或持仓周期。',
+        ? `价格主动回归速率 κ_P=${mr.arDecayRatePerStep?.toFixed(4) ?? '不可定义'}（ρ_P=${mr.arCoefficient?.toFixed(3) ?? '—'}），半衰期 HL_P=${mr.halfLifeSessions !== null && mr.halfLifeSessions !== undefined ? Math.round(mr.halfLifeSessions) + ' 个交易会话' : '不可定义'}。若锚点随价格同向坍塌则自动拒绝伪回归。`
+        : '当前前缀不足以估计正交回归衰减；没有有效价格主动回归（κ_P > 0 且无锚点坍塌）时，不生成半衰期或持仓周期。',
     },
     'dynamic-holding-state': {
       title: '动态持仓状态',

@@ -1,4 +1,5 @@
 import { deriveRecoveryHorizon, meanReversionHalfLife, resolveAnnualBars } from '../../formulas/core.js'
+import { decomposeAnchoredMeanReversion } from '../../formulas/orthogonalMeanReversion.js'
 
 /**
  * Resolve a research horizon from information available at `index` only.
@@ -7,7 +8,15 @@ import { deriveRecoveryHorizon, meanReversionHalfLife, resolveAnnualBars } from 
  * particular, user-entered holding-day and formula-horizon values cannot
  * override this prefix-derived path.
  */
-export function resolveFormulaPathHorizon({ rows, index, costPath, costDistancePath, barsPerYear, tdpy } = {}) {
+export function resolveFormulaPathHorizon({
+  rows,
+  index,
+  costPath,
+  costDistancePath,
+  marketMode = 'turnover-ewma-invariant',
+  barsPerYear,
+  tdpy,
+} = {}) {
   if (!Array.isArray(rows) || !rows.length || !Array.isArray(costPath) || !Array.isArray(costDistancePath)) {
     return unavailablePrefix('missing-formula-path-prefix')
   }
@@ -21,14 +30,51 @@ export function resolveFormulaPathHorizon({ rows, index, costPath, costDistanceP
   const costPoint = costPath[pointIndex]
   const anchorPrice = positive(costPoint?.anchor)
   const close = positive(row?.close)
-  const side = close !== null && anchorPrice !== null && close > anchorPrice ? 'short' : 'long'
+  if (close === null || anchorPrice === null) {
+    return unavailablePrefix('invalid-recovery-input')
+  }
+  const side = close > anchorPrice ? 'short' : 'long'
   const targetPrice = positive(side === 'long' ? costPoint?.lower : costPoint?.upper)
   const targetSource = side === 'long' ? 'adaptive-cost-lower' : 'adaptive-cost-upper'
-  const meanReversion = meanReversionHalfLife({
-    costDistanceSeries: costDistancePath.slice(0, pointIndex + 1),
-    tradingDaysPerYear: annualBars,
-  })
-  const monotonic = isPositiveMonotonicMeanReversion(meanReversion)
+
+  let meanReversion
+  let monotonic
+  let rejectReason = 'non-monotonic-or-insufficient-ar-prefix'
+
+  if (marketMode === 'adaptive-prefix') {
+    meanReversion = meanReversionHalfLife({
+      costDistanceSeries: costDistancePath.slice(0, pointIndex + 1),
+      tradingDaysPerYear: annualBars,
+    })
+    monotonic = isPositiveMonotonicMeanReversion(meanReversion)
+  } else {
+    const lookback = Math.min(pointIndex + 1, Math.max(48, Math.round((costPoint?.nEff ?? 16) * 4)))
+    const start = pointIndex + 1 - lookback
+    const mr = decomposeAnchoredMeanReversion({
+      priceSeries: rows.slice(start, pointIndex + 1).map((item) => item?.close),
+      anchorSeries: costPath.slice(start, pointIndex + 1).map((item) => item?.anchor),
+      minTStat: 1.5,
+    })
+    meanReversion = {
+      ...mr,
+      arCoefficient: mr.rhoPAdj,
+      arDecayRatePerStep: mr.kappaPAdj > 0 ? mr.kappaPAdj : null,
+      halfLifeSessions: mr.halfLifeBars,
+      halfLifeBars: mr.halfLifeBars,
+      isMeanReverting: mr.valid,
+      isMonotonicDecay: mr.valid && mr.regime === 'monotonic-decay',
+      decayMode: mr.regime,
+      sampleSize: mr.sampleSize,
+    }
+    monotonic =
+      mr.valid === true &&
+      mr.regime === 'monotonic-decay' &&
+      !mr.anchorCollapseDetected &&
+      mr.kappaPAdj > 0 &&
+      mr.halfLifeBars > 0
+    rejectReason = mr.rejectReason ?? 'non-monotonic-or-insufficient-ar-prefix'
+  }
+
   const cycleStart = resolveCycleStart({ rows, costPath, pointIndex, costPoint, side, targetPrice, anchorPrice })
   const availableAt = `${row?.date ?? pointIndex}:close`
   const recovery = deriveRecoveryHorizon({
@@ -59,7 +105,7 @@ export function resolveFormulaPathHorizon({ rows, index, costPath, costDistanceP
     ...context,
     status: 'model-gate-failed',
     eligible: false,
-    reason: 'non-monotonic-or-insufficient-ar-prefix',
+    reason: rejectReason,
     resultClaimClass: null,
     claimClass: null,
   }

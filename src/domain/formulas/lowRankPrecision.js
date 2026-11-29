@@ -1,3 +1,5 @@
+export { computeTailAwareWoodburyAdjustment, solveTailAwareWoodburyPrecision } from './tailWoodburyPrecision.js'
+
 const isPos = (v) => Number.isFinite(v) && v > 0
 const validVec = (x, M) => Array.isArray(x) && x.length === M && x.every(Number.isFinite)
 

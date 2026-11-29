@@ -1,23 +1,35 @@
 import { computed } from 'vue'
-import { deriveStateRecurrence, gammaPnl, meanReversionHalfLife, volConfidence } from '../domain/formulas/core.js'
+import { decomposeAnchoredMeanReversion } from '../domain/formulas/orthogonalMeanReversion.js'
+import { deriveStateRecurrence, gammaPnl, volConfidence } from '../domain/formulas/core.js'
 
 export function useFormulaSecondOrderModel({ props, activeIndex, activeRows, layout }) {
   const { W = 440, H = 190, PL, PR = 24, sy, pw } = layout
 
   const mrData = computed(() => {
-    const series = (props.costPath || [])
-      .slice(0, activeIndex.value + 1)
-      .map((c, i) => {
-        const row = props.rows?.[i]
-        return c?.anchor > 0 && row ? (row.close - c.anchor) / c.anchor : null
+    const fPoint = props.formulaPath?.[activeIndex.value]
+    const fromPath = fPoint?.fieldStates?.formulaHorizonSessions?.context?.meanReversion
+    const end = activeIndex.value + 1
+    const prices = (props.rows || []).slice(0, end).map((r) => r?.close)
+    const anchors = (props.costPath || []).slice(0, end).map((c) => c?.anchor)
+    const mr =
+      fromPath ??
+      decomposeAnchoredMeanReversion({
+        priceSeries: prices,
+        anchorSeries: anchors,
+        minTStat: 1.5,
       })
-      .filter((v) => v !== null)
-    if (series.length < 5) return null
-    const result = meanReversionHalfLife({
-      costDistanceSeries: series,
-      tradingDaysPerYear: props.graph.inputs?.tradingDaysPerYear,
-    })
-    return result ? { ...result, plotHorizonSessions: decayPlotHorizon(result) } : null
+    if (!mr || mr.sampleSize < 5) return null
+    const arDecayRatePerStep = mr.kappaPAdj > 0 ? mr.kappaPAdj : null
+    const halfLifeSessions = mr.halfLifeBars ?? null
+    const result = {
+      ...mr,
+      arCoefficient: mr.rhoPAdj,
+      arDecayRatePerStep,
+      halfLifeSessions,
+      isMeanReverting: mr.valid,
+      decayMode: mr.regime,
+    }
+    return { ...result, plotHorizonSessions: decayPlotHorizon(result) }
   })
 
   const dynamicHoldingData = computed(() => props.graph?.dynamicHolding ?? null)
@@ -25,7 +37,7 @@ export function useFormulaSecondOrderModel({ props, activeIndex, activeRows, lay
   const decayCurve = computed(() => {
     try {
       const d = mrData.value
-      if (!d?.halfLifeSessions || !Number.isFinite(d.arDecayRatePerStep)) return ''
+      if (!d?.halfLifeSessions || !Number.isFinite(d.arDecayRatePerStep) || !d.plotHorizonSessions) return ''
       const maxT = d.plotHorizonSessions
       const n = 50
       const pts = []
@@ -39,10 +51,13 @@ export function useFormulaSecondOrderModel({ props, activeIndex, activeRows, lay
       return ''
     }
   })
+
   const hlMarker = computed(() => {
     try {
       const d = mrData.value
-      if (!d?.halfLifeSessions || !Number.isFinite(d.halfLifeSessions)) return { x: PL, y: sy(0) }
+      if (!d?.halfLifeSessions || !Number.isFinite(d.halfLifeSessions) || !d.plotHorizonSessions) {
+        return { x: PL, y: sy(0) }
+      }
       const maxT = d.plotHorizonSessions
       const x = PL + (d.halfLifeSessions / maxT) * pw
       if (!Number.isFinite(x)) return { x: PL, y: sy(0) }
@@ -60,6 +75,7 @@ export function useFormulaSecondOrderModel({ props, activeIndex, activeRows, lay
       markPrice: props.market?.markPrice,
     }),
   )
+
   const gammaCurve = computed(() => {
     try {
       const g = gpData.value
@@ -80,6 +96,7 @@ export function useFormulaSecondOrderModel({ props, activeIndex, activeRows, lay
       return ''
     }
   })
+
   const gpMarker = computed(() => {
     try {
       const g = gpData.value
@@ -97,7 +114,7 @@ export function useFormulaSecondOrderModel({ props, activeIndex, activeRows, lay
 
   const vcData = computed(() =>
     volConfidence({
-      annualVol: props.market?.annualVol || props.graph.inputs?.iv,
+      annualVol: props.market?.yangZhangAnnualVol ?? props.market?.annualVol ?? props.graph.inputs?.iv,
       sampleSize: activeRows.value.length,
     }),
   )

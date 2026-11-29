@@ -31,7 +31,7 @@ async function flushPromises() {
   }
 }
 
-describe('FormulaStudioPage real-data studio binding & B7 determinism', () => {
+describe('FormulaStudioPage WebGL Studio binding, 3-scene & PRD polarity determinism', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.stubGlobal(
@@ -45,7 +45,7 @@ describe('FormulaStudioPage real-data studio binding & B7 determinism', () => {
     vi.useRealTimers()
   })
 
-  it('binds to labStore real rows, steps cleanly at tail, tunes ivDelta, and resets byte-identically', async () => {
+  it('binds to labStore real rows, renders jsdom no-WebGL fallback, switches PRD perspective, tunes & resets byte-identically', async () => {
     const store = useLabStore()
     store.importText(
       [
@@ -62,9 +62,12 @@ describe('FormulaStudioPage real-data studio binding & B7 determinism', () => {
     const root = wrapper.find('[data-formula-studio]')
     expect(root.exists()).toBe(true)
     expect(wrapper.find('canvas').exists()).toBe(true)
+    expect(wrapper.find('.fs-webgl-fallback').exists()).toBe(true)
     expect(root.text()).toMatch(/GetDelta[\s\S]*\d/)
     expect(root.text()).toMatch(/V\(P\)[\s\S]*\d/)
     expect(root.text()).toMatch(/V''\(P\)[\s\S]*-\d/)
+    expect(root.text()).toMatch(/背景/)
+    expect(root.text()).toMatch(/主体|对手盘/)
 
     const beforeStep = root.text()
     const stepBtn = wrapper.findAll('button').find((b) => /单步|Step/i.test(b.text()))
@@ -74,16 +77,23 @@ describe('FormulaStudioPage real-data studio binding & B7 determinism', () => {
     const afterStep = root.text()
     expect(afterStep).not.toBe(beforeStep)
     expect(afterStep).toMatch(/0\.68/)
-    expect(afterStep).toMatch(/√P|FirstPassage|首次穿越/i)
+    expect(afterStep).toMatch(/√P|OU|吸收壁/i)
+
+    const perspBtns = wrapper.findAll('[data-perspective-toggle] button')
+    expect(perspBtns.length).toBeGreaterThanOrEqual(2)
+    expect(perspBtns[0].attributes('aria-pressed')).toBe('true')
+    await perspBtns[1].trigger('click')
+    await wrapper.vm.$nextTick()
+    expect(perspBtns[1].attributes('aria-pressed')).toBe('true')
 
     const preTuneText = root.text()
-    const firstSlider = wrapper.find('input[type="range"]')
+    const firstSlider = wrapper.find('.fs-sliders input[type="range"]')
     await firstSlider.setValue('0.9')
     await wrapper.vm.$nextTick()
     expect(root.text()).not.toBe(preTuneText)
 
-    const resetBtn = wrapper.findAll('button').find((b) => /重置/i.test(b.text()))
-    expect(resetBtn).toBeDefined()
+    const resetBtn = wrapper.find('button.fs-reset-btn')
+    expect(resetBtn.exists()).toBe(true)
     await resetBtn.trigger('click')
     await wrapper.vm.$nextTick()
     expect(root.text()).toBe(preTuneText)
@@ -91,7 +101,7 @@ describe('FormulaStudioPage real-data studio binding & B7 determinism', () => {
     wrapper.unmount()
   })
 
-  it('switches surfaceMode, loads Woodbury ready telemetry from static universe, tunes all sliders & toggles playback', async () => {
+  it('switches scenes, surfaceMode, camera presets/ortho, loads Woodbury ready telemetry & toggles playback', async () => {
     vi.useFakeTimers()
     vi.stubGlobal(
       'fetch',
@@ -125,8 +135,20 @@ describe('FormulaStudioPage real-data studio binding & B7 determinism', () => {
     await wrapper.vm.$nextTick()
 
     const text = wrapper.text()
-    expect(text).toMatch(/M=\d+\s*·\s*k=[12]/)
+    expect(text).toMatch(/M=\d+\s*·\s*k=[123]/)
     expect(text).toMatch(/有效分散度[\s\S]*\d+\.\d{2}x/)
+
+    const sceneButtons = wrapper.findAll('.fs-scene-group button')
+    expect(sceneButtons.length).toBe(3)
+    expect(sceneButtons[0].classes()).toContain('active')
+    await sceneButtons[1].trigger('click')
+    await wrapper.vm.$nextTick()
+    expect(sceneButtons[1].classes()).toContain('active')
+    await sceneButtons[2].trigger('click')
+    await wrapper.vm.$nextTick()
+    expect(sceneButtons[2].classes()).toContain('active')
+    await sceneButtons[0].trigger('click')
+    await wrapper.vm.$nextTick()
 
     const modeButtons = wrapper.findAll('.fs-mode-group button')
     expect(modeButtons.length).toBe(3)
@@ -139,6 +161,13 @@ describe('FormulaStudioPage real-data studio binding & B7 determinism', () => {
     expect(modeButtons[2].classes()).toContain('active')
     await modeButtons[0].trigger('click')
     await wrapper.vm.$nextTick()
+
+    const orthoBtn = wrapper.findAll('.fs-cam-bar button').find((b) => /正交|透视|Ortho|Persp/i.test(b.text()))
+    expect(orthoBtn).toBeDefined()
+    expect(orthoBtn.attributes('aria-pressed')).toBe('false')
+    await orthoBtn.trigger('click')
+    await wrapper.vm.$nextTick()
+    expect(orthoBtn.attributes('aria-pressed')).toBe('true')
 
     const baselineText = wrapper.text()
     const sliders = wrapper.findAll('.fs-sliders input[type="range"]')

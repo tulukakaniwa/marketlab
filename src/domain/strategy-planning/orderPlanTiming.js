@@ -123,7 +123,10 @@ export function buildEntryTiming(market, bands, profile = strategyProfiles.balan
   const insideShortBand = !bands || market.markPrice <= bands.short.high
   const costStillFalling =
     market.costSlopeRecent < -Math.max(atr * executableProfile.costSlopeAtr, executableProfile.costSlopeMin)
+  const costStillRising =
+    market.costSlopeRecent > Math.max(atr * executableProfile.costSlopeAtr, executableProfile.costSlopeMin)
   const momentumRising = market.momentumFast > executableProfile.momentumMin
+  const momentumFalling = market.momentumFast < -executableProfile.momentumMin
 
   const zLabel = zAbs < 0.5 ? '弱' : zAbs < 1.5 ? '中' : '强'
   const momThresh = Math.max(atr * 0.5, 0.005)
@@ -152,7 +155,8 @@ export function buildEntryTiming(market, bands, profile = strategyProfiles.balan
     ]
     if (belowCost && momentumRising && !costStillFalling) parts.push('动量止跌条件满足')
     if (belowCost && (costStillFalling || !momentumRising)) parts.push('止跌条件未满足')
-    if (aboveCost) parts.push('处于成本带上方')
+    if (aboveCost && momentumFalling && !costStillRising) parts.push('动量滞涨转弱条件满足')
+    if (aboveCost && (costStillRising || !momentumFalling)) parts.push('滞涨条件未满足')
     return parts.join(' · ')
   }
 
@@ -222,6 +226,19 @@ export function buildEntryTiming(market, bands, profile = strategyProfiles.balan
       }),
     })
   }
+  if (aboveCost && (costStillRising || !momentumFalling)) {
+    return waitTiming({
+      state: '高于成本带',
+      reason: `价格高于成本带 ${pctFmt(Math.abs(market.costDistance))}，但滞涨转弱条件未同时满足。`,
+      facts: withFacts(baseFacts, {
+        triggeredConditions: ['价格高于成本带'],
+        blockedReasons: [
+          costStillRising ? '成本锚仍在上升' : null,
+          !momentumFalling ? '自适应快动量未跌破策略档位阈值' : null,
+        ].filter(Boolean),
+      }),
+    })
+  }
   if (aboveCost && sellEdge >= minEdge) {
     const rawShortStop =
       positive(bands?.short?.high) && bands.short.high > market.markPrice
@@ -239,14 +256,19 @@ export function buildEntryTiming(market, bands, profile = strategyProfiles.balan
     return activeTiming({
       state: '高于成本带',
       side: 'sell',
-      action: zAbs >= 1.5 ? '条件满足' : '条件部分满足',
+      action: zAbs >= 1.5 ? '条件满足' : zAbs >= 0.5 ? '条件部分满足' : '条件观察',
       reason: buildReason(),
       signalStrength,
       edge: sellEdge,
       stop: shortStop,
       target: positive(inputs.horizonTargetPrice) ?? market.costHigh,
       ...withFacts(baseFacts, {
-        triggeredConditions: ['价格高于成本带', '溢价幅度达到策略档位阈值'],
+        triggeredConditions: [
+          '价格高于成本带',
+          '成本未继续上行',
+          '自适应快动量跌破策略档位阈值',
+          '溢价幅度达到策略档位阈值',
+        ],
       }),
     })
   }

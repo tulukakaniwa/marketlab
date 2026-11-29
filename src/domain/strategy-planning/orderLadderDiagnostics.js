@@ -1,20 +1,20 @@
-import { FIRST_PASSAGE_LIMITS, solveFirstPassage } from '../market-model/firstPassage.js'
+import { FIRST_PASSAGE_LIMITS } from '../market-model/firstPassage.js'
+import { optimizeConditionalLadderWeights } from './conditionalLadderOptimizer.js'
 import {
   MAKER_FEE_DISCOUNT_FACTOR,
-  MAKER_LADDER_WEIGHTS,
   computeConstantRiskWeight,
   evaluateFeeBarrier,
   interpolateSqrtRungs,
 } from './makerLadderExecution.js'
+import { evaluateMarkBarrierPassage, evaluateRungPassage, unavailableRungPassage } from './orderLadderPassage.js'
 
 /**
  * Pure research/diagnostic query over simulated OrderPlan ladders:
- * 1. Computes log-uniform (`geometricPrice`) and sqrt(P)-geometric (`sqrtPrice`) rung prices
- *    alongside OrderPlan's deterministic arithmetic rungs.
- * 2. Evaluates absorbing Markov-switching first-passage probabilities (fill-before-target vs target-before-fill)
- *    for each limit rung and stop-vs-target barrier passage from current markPrice.
+ * 1. Computes log-uniform (`geometricPrice`) and sqrt(P)-geometric (`sqrtPrice`) rung prices.
+ * 2. Evaluates OU absorbing double-barrier passage (with Markov fallback) and conditional
+ *    ladder weights from `optimizeConditionalLadderWeights`.
  *
- * Strictly read-only diagnostic: executionAuthority = 'none', never mutates OrderPlan prices or notionals.
+ * Strictly read-only diagnostic: executionAuthority = 'none'.
  */
 export function evaluateOrderLadderDiagnostics({
   orders = [],
@@ -23,11 +23,19 @@ export function evaluateOrderLadderDiagnostics({
   addToPrice = null,
   stopPrice = null,
   targetPrice = null,
+  anchorPrice = null,
   horizonSessions = null,
   causalState = null,
   roundtripFeeRate = 0,
   riskBudget = null,
   makerFeeFactor = MAKER_FEE_DISCOUNT_FACTOR,
+  sigmaAnnual = null,
+  sigmaYzBar = 0,
+  barsPerYear = 365,
+  kappaP = null,
+  muA = 0,
+  fundingRate = 0,
+  slippageRate = 0,
 } = {}) {
   const safeOrders = Array.isArray(orders) ? orders.filter((item) => item && positive(item.price)) : []
   const resolvedSide = side ?? safeOrders[0]?.side ?? null
@@ -43,36 +51,96 @@ export function evaluateOrderLadderDiagnostics({
   const hasFeeRate = Number.isFinite(roundtripFeeRate) && roundtripFeeRate >= 0
   const makerFeeDrag = hasFeeRate ? roundtripFeeRate * makerFeeFactor : null
 
-  const rungWeights =
-    safeOrders.length === MAKER_LADDER_WEIGHTS.length
-      ? MAKER_LADDER_WEIGHTS
-      : safeOrders.map(() => 1 / Math.max(safeOrders.length, 1))
-  const sqrtRungs =
-    startPrice !== null && endPrice !== null ? interpolateSqrtRungs({ startPrice, endPrice, weights: rungWeights }) : []
+  const rawSqrtRungs =
+    startPrice !== null && endPrice !== null
+      ? interpolateSqrtRungs({ startPrice, endPrice, count: Math.max(1, safeOrders.length) })
+      : []
+
+  const totalNotional = safeOrders.reduce((s, o) => s + positiveOrZero(o.notional), 0)
+  const comp = causalState?.dynamics?.components?.[0]
+  const resolvedBars = positive(barsPerYear) ?? 365
+  const effAnnualVol =
+    positive(sigmaAnnual) ??
+    (positive(comp?.variancePerSession) ? Math.sqrt(comp.variancePerSession * resolvedBars) : null) ??
+    (positive(sigmaYzBar) ? sigmaYzBar * Math.sqrt(resolvedBars) : null)
+  const effKappaP =
+    Number.isFinite(kappaP) && kappaP >= 0
+      ? kappaP
+      : Number.isFinite(comp?.reversionRate)
+        ? comp.reversionRate
+        : rawHorizon
+          ? Math.LN2 / rawHorizon
+          : 0.05
+  const effAnchor =
+    positive(anchorPrice) ??
+    (positive(causalState?.equilibrium?.logPrice) ? Math.exp(causalState.equilibrium.logPrice) : null) ??
+    resolvedTarget
+
+  const ouCtx =
+    effAnnualVol && resolvedStop && resolvedTarget && startPrice
+      ? {
+          spotPrice: startPrice,
+          anchorPrice: effAnchor ?? resolvedTarget,
+          kappaP: effKappaP,
+          muA: Number.isFinite(muA) ? muA : 0,
+          sigmaAnnual: effAnnualVol,
+          barsPerYear: resolvedBars,
+        }
+      : null
+
+  const orderWeightsExist = safeOrders.some((o) => positive(o.weight))
+  let rungWeights
+  if (orderWeightsExist && totalNotional > 0) {
+    rungWeights = safeOrders.map((o) => positive(o.weight) ?? positiveOrZero(o.notional) / totalNotional)
+  } else if (ouCtx && rawSqrtRungs.length > 0) {
+    const opt = optimizeConditionalLadderWeights({
+      side: resolvedSide === 'sell' ? 'sell' : 'buy',
+      spotPrice: startPrice,
+      rungs: rawSqrtRungs,
+      targetPrice: resolvedTarget,
+      stopPrice: resolvedStop,
+      anchorPrice: ouCtx.anchorPrice,
+      kappaP: ouCtx.kappaP,
+      muA: ouCtx.muA,
+      sigmaAnnual: ouCtx.sigmaAnnual,
+      barsPerYear: ouCtx.barsPerYear,
+      fundingRate,
+      feeRate: hasFeeRate ? roundtripFeeRate : 0.001,
+      slippageRate,
+    })
+    rungWeights = opt.allBlocked ? safeOrders.map(() => 0) : opt.weights
+  } else if (totalNotional > 0) {
+    rungWeights = safeOrders.map((o) => positiveOrZero(o.notional) / totalNotional)
+  } else {
+    rungWeights = safeOrders.map(() => 1 / Math.max(safeOrders.length, 1))
+  }
+
+  const sqrtRungs = rawSqrtRungs.map((r, i) => ({ ...r, weight: rungWeights[i] ?? r.weight }))
+  const canEvalPassage = (causalReady && discreteHorizon !== null) || ouCtx !== null
 
   const rungDiagnostics = safeOrders.map((order, index) => {
     const count = safeOrders.length
-    const weight = count > 1 ? index / (count - 1) : 0
+    const t = count > 1 ? index / (count - 1) : 0
     const geometricPrice =
-      startPrice !== null && endPrice !== null ? Math.pow(startPrice, 1 - weight) * Math.pow(endPrice, weight) : null
+      startPrice !== null && endPrice !== null ? Math.pow(startPrice, 1 - t) * Math.pow(endPrice, t) : null
     const geometricDeltaBps =
       geometricPrice !== null && order.price > 0 ? ((geometricPrice - order.price) / order.price) * 10000 : null
     const sqrtPrice = sqrtRungs[index]?.limitPrice ?? null
     const sqrtPriceDeltaBps =
       sqrtPrice !== null && order.price > 0 ? ((sqrtPrice - order.price) / order.price) * 10000 : null
     const makerWeight = rungWeights[index] ?? 1 / count
-    const passage =
-      causalReady && discreteHorizon !== null
-        ? evaluateRungPassage({ order, causalState, horizonSessions: discreteHorizon })
-        : unavailableRungPassage(causalReady ? 'missing-horizon' : 'causal-model-not-ready')
+    const passage = canEvalPassage
+      ? evaluateRungPassage({ order, causalState, horizonSessions: discreteHorizon, ouCtx })
+      : unavailableRungPassage(causalReady ? 'missing-horizon' : 'causal-model-not-ready')
     const sqrtPassage =
       sqrtPrice !== null && Math.abs(sqrtPrice - order.price) <= 1e-12
         ? passage
-        : causalReady && discreteHorizon !== null && sqrtPrice !== null
+        : canEvalPassage && sqrtPrice !== null
           ? evaluateRungPassage({
               order: { ...order, price: sqrtPrice, side: order.side ?? resolvedSide },
               causalState,
               horizonSessions: discreteHorizon,
+              ouCtx,
             })
           : unavailableRungPassage(causalReady ? 'missing-horizon' : 'causal-model-not-ready')
     const rungTarget = positive(order.targetPrice) ?? resolvedTarget
@@ -109,16 +177,16 @@ export function evaluateOrderLadderDiagnostics({
     }
   })
 
-  const markBarrierPassage =
-    causalReady && discreteHorizon !== null
-      ? evaluateMarkBarrierPassage({
-          side: resolvedSide,
-          stopPrice: resolvedStop,
-          targetPrice: resolvedTarget,
-          causalState,
-          horizonSessions: discreteHorizon,
-        })
-      : null
+  const markBarrierPassage = canEvalPassage
+    ? evaluateMarkBarrierPassage({
+        side: resolvedSide,
+        stopPrice: resolvedStop,
+        targetPrice: resolvedTarget,
+        causalState,
+        horizonSessions: discreteHorizon,
+        ouCtx,
+      })
+    : null
 
   const summary = summarizeLadder(rungDiagnostics)
   const sqrtLadderSummary = summarizeSqrtLadder({
@@ -130,6 +198,8 @@ export function evaluateOrderLadderDiagnostics({
     roundtripFeeRate,
     makerFeeFactor,
     riskBudget,
+    sigmaYzBar: positive(sigmaYzBar) ?? (effAnnualVol && resolvedBars ? effAnnualVol / Math.sqrt(resolvedBars) : 0),
+    slippageRate,
   })
   const hasPassage = rungDiagnostics.some((item) => Number.isFinite(item.fillBeforeTargetProb))
 
@@ -148,103 +218,6 @@ export function evaluateOrderLadderDiagnostics({
     passageClaimClass: hasPassage ? 'conditional-model-probability' : 'missing-input',
     executionAuthority: 'none',
   }
-}
-
-function evaluateRungPassage({ order, causalState, horizonSessions }) {
-  const spot = causalState.markPrice
-  const limit = order.price
-  const target = positive(order.targetPrice)
-  const tol = Math.max(spot, 1) * 1e-9
-
-  if (order.side === 'buy') {
-    if (limit >= spot - tol) {
-      return immediateFillPassage()
-    }
-    if (target === null || !(limit < spot && spot < target)) {
-      return unavailableRungPassage('invalid-buy-corridor')
-    }
-    const fp = solveFirstPassage({
-      state: causalState,
-      lowerPrice: limit,
-      upperPrice: target,
-      horizonSessions,
-    })
-    if (fp.status !== 'ready') return unavailableRungPassage(fp.reason ?? fp.status)
-    return {
-      passageStatus: 'ready',
-      passageMode: 'absorbing-corridor',
-      fillBeforeTargetProb: fp.lowerProbability,
-      targetBeforeFillProb: fp.upperProbability,
-      neitherProb: fp.survivalProbability,
-      medianSessionsToFill: fp.conditionalMedianSessions.lower,
-    }
-  }
-
-  if (order.side === 'sell') {
-    if (limit <= spot + tol) {
-      return immediateFillPassage()
-    }
-    if (target === null || !(target < spot && spot < limit)) {
-      return unavailableRungPassage('invalid-sell-corridor')
-    }
-    const fp = solveFirstPassage({
-      state: causalState,
-      lowerPrice: target,
-      upperPrice: limit,
-      horizonSessions,
-    })
-    if (fp.status !== 'ready') return unavailableRungPassage(fp.reason ?? fp.status)
-    return {
-      passageStatus: 'ready',
-      passageMode: 'absorbing-corridor',
-      fillBeforeTargetProb: fp.upperProbability,
-      targetBeforeFillProb: fp.lowerProbability,
-      neitherProb: fp.survivalProbability,
-      medianSessionsToFill: fp.conditionalMedianSessions.upper,
-    }
-  }
-
-  return unavailableRungPassage('unknown-order-side')
-}
-
-function evaluateMarkBarrierPassage({ side, stopPrice, targetPrice, causalState, horizonSessions }) {
-  const spot = causalState.markPrice
-  if (stopPrice === null || targetPrice === null) return null
-  if (side === 'buy' && stopPrice < spot && spot < targetPrice) {
-    const fp = solveFirstPassage({
-      state: causalState,
-      lowerPrice: stopPrice,
-      upperPrice: targetPrice,
-      horizonSessions,
-    })
-    if (fp.status !== 'ready') return null
-    return {
-      status: 'ready',
-      stopBeforeTargetProb: fp.lowerProbability,
-      targetBeforeStopProb: fp.upperProbability,
-      survivalProb: fp.survivalProbability,
-      medianSessionsToTarget: fp.conditionalMedianSessions.upper,
-      medianSessionsToStop: fp.conditionalMedianSessions.lower,
-    }
-  }
-  if (side === 'sell' && targetPrice < spot && spot < stopPrice) {
-    const fp = solveFirstPassage({
-      state: causalState,
-      lowerPrice: targetPrice,
-      upperPrice: stopPrice,
-      horizonSessions,
-    })
-    if (fp.status !== 'ready') return null
-    return {
-      status: 'ready',
-      stopBeforeTargetProb: fp.upperProbability,
-      targetBeforeStopProb: fp.lowerProbability,
-      survivalProb: fp.survivalProbability,
-      medianSessionsToTarget: fp.conditionalMedianSessions.lower,
-      medianSessionsToStop: fp.conditionalMedianSessions.upper,
-    }
-  }
-  return null
 }
 
 function summarizeLadder(rungs) {
@@ -272,28 +245,6 @@ function summarizeLadder(rungs) {
   }
 }
 
-function immediateFillPassage() {
-  return {
-    passageStatus: 'ready',
-    passageMode: 'at-or-through-mark',
-    fillBeforeTargetProb: 1,
-    targetBeforeFillProb: 0,
-    neitherProb: 0,
-    medianSessionsToFill: 0,
-  }
-}
-
-function unavailableRungPassage(reason) {
-  return {
-    passageStatus: 'unavailable',
-    passageMode: reason,
-    fillBeforeTargetProb: null,
-    targetBeforeFillProb: null,
-    neitherProb: null,
-    medianSessionsToFill: null,
-  }
-}
-
 function summarizeSqrtLadder({
   rungs,
   startPrice,
@@ -303,6 +254,8 @@ function summarizeSqrtLadder({
   roundtripFeeRate,
   makerFeeFactor,
   riskBudget,
+  sigmaYzBar,
+  slippageRate,
 }) {
   const ready = rungs.filter((item) => Number.isFinite(item.sqrtPassage?.fillBeforeTargetProb))
   const expectedSqrtFillShare = ready.length
@@ -316,12 +269,14 @@ function summarizeSqrtLadder({
           0,
         ) / probWeightSum
       : null
-  const weightedSqrtPrice = rungs.every((item) => Number.isFinite(item.sqrtPrice))
-    ? rungs.reduce((sum, item) => sum + item.makerWeight * item.sqrtPrice, 0)
-    : startPrice
+  const weightSum = rungs.reduce((s, r) => s + r.makerWeight, 0)
+  const weightedSqrtPrice =
+    rungs.every((item) => Number.isFinite(item.sqrtPrice)) && weightSum > 0
+      ? rungs.reduce((sum, item) => sum + item.makerWeight * item.sqrtPrice, 0) / weightSum
+      : startPrice
   const constantRiskWeight =
     positive(riskBudget) && weightedSqrtPrice && stopPrice
-      ? computeConstantRiskWeight({ riskBudget, entryPrice: weightedSqrtPrice, stopPrice })
+      ? computeConstantRiskWeight({ riskBudget, entryPrice: weightedSqrtPrice, stopPrice, sigmaYzBar, slippageRate })
       : null
   const feeBarrier =
     weightedSqrtPrice && targetPrice && stopPrice && Number.isFinite(roundtripFeeRate) && roundtripFeeRate > 0
@@ -336,8 +291,7 @@ function summarizeSqrtLadder({
   const makerFeeDiscountBps =
     Number.isFinite(roundtripFeeRate) && roundtripFeeRate > 0 ? roundtripFeeRate * (1 - makerFeeFactor) * 10000 : null
   return {
-    makerWeights:
-      rungs.length === MAKER_LADDER_WEIGHTS.length ? [...MAKER_LADDER_WEIGHTS] : rungs.map((r) => r.makerWeight),
+    makerWeights: rungs.map((r) => r.makerWeight),
     weightedSqrtPrice,
     expectedSqrtFillShare,
     probabilityWeightedSqrtEntryPrice,

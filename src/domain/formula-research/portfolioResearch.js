@@ -14,12 +14,9 @@ export function buildPortfolioResearch({
   optionPortfolio,
   hedgePnl,
   feeIncomeQuote,
-  feePnl: legacyFeePnl,
   fundingCashflowQuote,
   fundingCashflowSource,
-  fundingPnl: legacyFundingPnl,
   feeModelCalibrated = false,
-  fundingSettlementKnown: legacyFundingSettlementKnown = false,
   lpPositionKnown = true,
 } = {}) {
   const optionMissingInputs = Array.isArray(optionPortfolio?.missingInputs)
@@ -30,20 +27,11 @@ export function buildPortfolioResearch({
     ? null
     : finiteOrNull(optionPortfolio?.entryCost)
   const optionPnl = finiteOrNull(optionPortfolio?.pnl)
-  const resolvedFeeIncomeQuote = Number.isFinite(feeIncomeQuote) ? feeIncomeQuote : finiteOrNull(legacyFeePnl)
-  const canonicalFundingSource = ['observed-settlement', 'explicit-scenario'].includes(fundingCashflowSource)
+  const resolvedFeeIncomeQuote = finiteOrNull(feeIncomeQuote)
+  const resolvedFundingSource = ['observed-settlement', 'explicit-scenario'].includes(fundingCashflowSource)
     ? fundingCashflowSource
     : null
-  const canonicalFundingCashflow = canonicalFundingSource ? finiteOrNull(fundingCashflowQuote) : null
-  const resolvedFundingCashflowQuote =
-    canonicalFundingCashflow !== null ? canonicalFundingCashflow : finiteOrNull(legacyFundingPnl)
-  const resolvedFundingSource = canonicalFundingSource
-    ? canonicalFundingSource
-    : resolvedFundingCashflowQuote !== null
-      ? legacyFundingSettlementKnown
-        ? 'observed-settlement'
-        : 'legacy-source-unspecified'
-      : null
+  const resolvedFundingCashflowQuote = resolvedFundingSource ? finiteOrNull(fundingCashflowQuote) : null
   const pnlComponents = {
     lp: finiteOrNull(lpPnl),
     option: optionPnl,
@@ -95,18 +83,12 @@ export function buildPortfolioResearch({
       missingInputs,
     },
     missingInputs,
-    feeInputSemantics: Number.isFinite(feeIncomeQuote)
-      ? 'canonical-fee-income-quote'
-      : Number.isFinite(legacyFeePnl)
-        ? 'canonical-fee-income-quote'
-        : 'missing-fee-income-quote',
+    feeInputSemantics: resolvedFeeIncomeQuote !== null ? 'canonical-fee-income-quote' : 'missing-fee-income-quote',
     fundingCashflowSource: resolvedFundingSource,
     fundingInputSemantics:
-      canonicalFundingCashflow !== null
+      resolvedFundingCashflowQuote !== null
         ? 'canonical-signed-funding-cashflow-quote'
-        : Number.isFinite(legacyFundingPnl)
-          ? 'canonical-signed-funding-cashflow-quote'
-          : 'missing-signed-funding-cashflow-quote',
+        : 'missing-signed-funding-cashflow-quote',
     accountingIdentity: 'mark-minus-entry-cashflow-plus-period-cashflows-equals-pnl',
   }
 }

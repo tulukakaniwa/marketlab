@@ -6,12 +6,6 @@ export const CHART_OVERLAY_TOGGLES = [
   { key: 'executionMarkers', label: '执行标记' },
   { key: 'researchMarkers', label: '研究标记' },
   { key: 'costBand', label: '成本锚带' },
-  { key: 'causalEquilibrium', label: '价格滤波参考' },
-  { key: 'statisticalCenter', label: '统计回归中心' },
-  { key: 'vwapCost', label: '成交量加权重心' },
-  { key: 'cohortCost', label: '随机换手存续成本代理' },
-  { key: 'supplyDemand', label: '供需均衡参数场景' },
-  { key: 'fundamental', label: '基本面估值参数场景' },
   { key: 'entryLine', label: '入场价线' },
   { key: 'volBand', label: '动态周期 GetDelta 带' },
   { key: 'lpBand', label: 'LP 动态公式研究区间' },
@@ -25,8 +19,6 @@ export const CHART_OVERLAY_TOGGLES = [
   { key: 'replayMarkerLabels', label: '回放文字' },
   { key: 'currentDecision', label: '当前状态点' },
   { key: 'equityPane', label: '权益子图' },
-  { key: 'kdjPane', label: 'KDJ随机指标子图' },
-  { key: 'rsiPane', label: 'RSI相对强弱子图' },
 ]
 
 export const CHART_OVERLAY_KEYS = CHART_OVERLAY_TOGGLES.map((toggle) => toggle.key)

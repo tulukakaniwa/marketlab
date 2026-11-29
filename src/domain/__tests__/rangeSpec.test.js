@@ -2,13 +2,15 @@ import { describe, expect, it } from 'vitest'
 import { buildResearchSnapshot } from '../formula-research/researchSnapshot.js'
 import { buildFormulaPath } from '../formula-research/path/formulaPath.js'
 
-const rows = Array.from({ length: 40 }, (_, index) => {
-  const close = 100 + Math.sin(index / 5)
+let ouX = 0
+const rows = Array.from({ length: 120 }, (_, index) => {
+  ouX = 0.88 * ouX + 4.5 * Math.sin(index * 0.55) + 2.2 * Math.cos(index * 1.07)
+  const close = 100 + ouX
   return {
-    date: `2026-01-${String(index + 1).padStart(2, '0')}`,
-    open: close,
-    high: close + 1,
-    low: close - 1,
+    date: new Date(Date.UTC(2026, 0, 1 + index)).toISOString().slice(0, 10),
+    open: close - 0.3,
+    high: close + 1.2,
+    low: close - 1.2,
     close,
     volume: 1000,
   }
@@ -18,6 +20,7 @@ const input = {
   entryPrice: 100,
   formulaHorizonSessions: 30,
   optionTenorSessions: 30,
+  pathUsesScenarioInputs: true,
   iv: 0.3,
   deltaSlope: 0.2,
   strikePrice: 100,

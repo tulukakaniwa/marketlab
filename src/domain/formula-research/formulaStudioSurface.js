@@ -1,94 +1,152 @@
 import {
-  getDeltaBandCurvature,
-  getDeltaBandCurvatureBleed,
-  getDeltaBandSlope,
-  getDeltaBandValue,
-  getDeltaBands,
-  invertDeltaBand,
-  rangeV3ImpermanentLoss,
-} from '../formulas/core.js'
-import { fundingCrowdingLadderSkew } from '../formulas/frontierMicrostructure.js'
-import { clampStopPrice, deriveSqrtPriceLadderRungs } from '../strategy-planning/makerLadderRules.js'
+  computeExactConvexityBleed,
+  concentratedLpCurvature,
+  concentratedLpDerivative,
+  concentratedLpValue,
+} from '../formulas/exactConvexityBleed.js'
+import { getExponentialDeltaBands, invertExponentialDeltaBand } from '../formulas/exponentialDeltaBands.js'
+import { rangeV3ImpermanentLoss } from '../formulas/lp.js'
+import { optimizeConditionalLadderWeights } from '../strategy-planning/conditionalLadderOptimizer.js'
+import {
+  clampStopPrice,
+  deriveSqrtPriceLadderRungs,
+  resolveCrowdingSkewedRungs,
+} from '../strategy-planning/makerLadderRules.js'
+import { buildForkSurface } from './formulaStudioForkScene.js'
+import { buildOuWaveSurface } from './formulaStudioOuWaveScene.js'
 
 export const DEFAULT_DELTA_SLOPE = 0.5
-export const MAX_WAVE = 0.95
 const HORIZON_STEPS = 13
 const PRICE_STEPS = 25
 
-function clampVal(v, lo, hi) {
-  return Math.min(hi, Math.max(lo, v))
-}
-
-function safeNum(v, fallback = 0) {
-  const n = Number(v)
-  return Number.isFinite(n) ? n : fallback
-}
+const clampVal = (v, lo, hi) => Math.min(hi, Math.max(lo, v))
+const safeNum = (v, fallback = 0) => (Number.isFinite(Number(v)) ? Number(v) : fallback)
+const pos = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : null)
 
 export function buildFormulaStudioSurface({
   frame,
+  rows = null,
+  activeBarIndex = 0,
   annualBars,
+  sceneId = 'spacetime-surface',
+  surfacePolarity = 1,
+  sideMode = 'auto',
   ivDelta = 0,
   slopeDelta = 0,
   horizonDelta = 0,
   arbFriction = 0,
   rebalanceCost = 0,
   fundingCrowding = 0,
+  feeRate = 0.001,
+  slippageRate = 0.0002,
 } = {}) {
   if (!frame || !(frame.anchorPrice > 0) || !(frame.markPrice > 0) || !(annualBars > 0)) {
     return null
   }
 
-  const baseIv = Math.max(1e-4, safeNum(frame.annualVol, 0.35))
-  const rawIv = Math.max(1e-4, baseIv + safeNum(ivDelta))
+  const resolvedSide =
+    sideMode === 'buy' || sideMode === 'sell'
+      ? sideMode
+      : (frame.side ?? (frame.markPrice <= frame.anchorPrice ? 'buy' : 'sell'))
+  const baseIv = Math.max(1e-4, safeNum(frame.yangZhangAnnualVol ?? frame.annualVol, 0.35))
+  const effectiveIv = Math.max(1e-4, baseIv + safeNum(ivDelta))
   const effectiveSlope = clampVal(DEFAULT_DELTA_SLOPE + safeNum(slopeDelta), 0, 1)
   const effectiveHorizon = Math.max(1, Math.round(safeNum(frame.horizonBars, 6) + safeNum(horizonDelta)))
   const safeArb = Math.max(0, safeNum(arbFriction))
   const safeRebal = Math.max(0, safeNum(rebalanceCost))
   const safeCrowding = safeNum(fundingCrowding)
+  const safeFee = Math.max(0, safeNum(feeRate, 0.001))
+  const safeSlip = Math.max(0, safeNum(slippageRate, 0.0002))
 
-  const tau = effectiveHorizon / (annualBars * 2 * Math.PI)
-  const timeScale = Math.sqrt(tau)
-  const rawWave = rawIv * timeScale
-  const waveClamped = rawWave > MAX_WAVE
-  const effectiveIv = waveClamped && timeScale > 0 ? MAX_WAVE / timeScale : rawIv
-
-  const deltaBand = getDeltaBands({
+  // Singularity-free exponential GetDelta (never clamped at omega >= 1)
+  const deltaBand = getExponentialDeltaBands({
     entryPrice: frame.anchorPrice,
     horizonBars: effectiveHorizon,
     iv: effectiveIv,
     deltaSlope: effectiveSlope,
     barsPerYear: annualBars,
+    feeRate: safeArb,
   })
   if (!deltaBand) return null
 
-  const inversion = invertDeltaBand({
+  const sqrtLinearization = buildConditionalSqrtLinearization({
+    markPrice: frame.markPrice,
+    anchorPrice: frame.anchorPrice,
+    side: resolvedSide,
+    deltaBand,
+    effectiveIv,
+    annualBars,
+    kappaP: Math.max(0, safeNum(frame.kappaPAdj, 0.05)),
+    muA: safeNum(frame.muA, 0),
+    safeCrowding,
+    feeRate: safeFee,
+    slippageRate: safeSlip,
+  })
+
+  if (sceneId === 'v1-vs-v2-fork') {
+    return buildForkSurface({
+      frame,
+      rows,
+      activeBarIndex,
+      annualBars,
+      effectiveIv,
+      effectiveSlope,
+      effectiveHorizon,
+      safeArb,
+      surfacePolarity,
+      side: resolvedSide,
+      sqrtLinearization,
+    })
+  }
+
+  if (sceneId === 'ou-barrier-wave') {
+    return buildOuWaveSurface({
+      frame,
+      annualBars,
+      effectiveIv,
+      effectiveSlope,
+      effectiveHorizon,
+      safeArb,
+      surfacePolarity,
+      side: resolvedSide,
+      sqrtLinearization,
+    })
+  }
+
+  const inversion = invertExponentialDeltaBand({
     lowerPrice: deltaBand.long.low,
     upperPrice: deltaBand.long.high,
     entryPrice: frame.anchorPrice,
     horizonBars: effectiveHorizon,
     barsPerYear: annualBars,
     realizedVol: baseIv,
+    feeRate: safeArb,
   })
 
-  const valueAtMark = getDeltaBandValue({
+  const valueAtMark = concentratedLpValue(frame.markPrice, deltaBand.long.cost, deltaBand.longRatio)
+  const slopeAtMark = concentratedLpDerivative(frame.markPrice, deltaBand.long.cost, deltaBand.longRatio)
+  const curvAtMark = concentratedLpCurvature(frame.markPrice, deltaBand.long.cost, deltaBand.longRatio) ?? 0
+  const sigmaDiffBar = effectiveIv / Math.sqrt(annualBars)
+  const rawBleedMark = 0.5 * Math.abs(curvAtMark) * frame.markPrice * frame.markPrice * sigmaDiffBar * sigmaDiffBar
+  const exactMark = computeExactConvexityBleed({
     price: frame.markPrice,
-    cost: deltaBand.long.cost,
-    ratio: deltaBand.longRatio,
+    nextPrice: null,
+    sigmaDiffBar,
+    sigmaJumpBar: 0,
+    feeRate: safeArb + safeRebal * 0.5,
+    C: deltaBand.long.cost,
+    r: deltaBand.longRatio,
   })
-  const slopeAtMark = getDeltaBandSlope({
-    price: frame.markPrice,
-    cost: deltaBand.long.cost,
-    ratio: deltaBand.longRatio,
-  })
-  const curvatureAtMark = getDeltaBandCurvatureBleed({
-    price: frame.markPrice,
-    cost: deltaBand.long.cost,
-    ratio: deltaBand.longRatio,
-    annualVol: effectiveIv,
-    barsPerYear: annualBars,
-    arbFriction: safeArb,
-    rebalanceCost: safeRebal,
-  })
+  const effectiveBleedQuote = exactMark?.totalBleed ?? rawBleedMark
+  const curvatureAtMark = {
+    curvature: curvAtMark,
+    bleedPerBar: rawBleedMark,
+    bleedRatePerBar: rawBleedMark / frame.markPrice,
+    effectiveBleedPerBar: effectiveBleedQuote,
+    effectiveBleedRatePerBar: effectiveBleedQuote / frame.markPrice,
+    hysteresisBuffer: sigmaDiffBar > 0 ? (safeArb + safeRebal) / sigmaDiffBar : 0,
+    exactBleed: exactMark,
+  }
 
   const minHorizon = Math.max(1, Math.round(effectiveHorizon * 0.25))
   const maxHorizon = Math.max(minHorizon + HORIZON_STEPS - 1, Math.round(effectiveHorizon * 2))
@@ -99,24 +157,23 @@ export function buildFormulaStudioSurface({
   const sqrtSpan = Math.max(1e-12, sqrtHigh - sqrtLow)
 
   const horizonAxis = []
-  const priceAxis = []
-  for (let pIdx = 0; pIdx < PRICE_STEPS; pIdx += 1) {
-    priceAxis.push(minPrice + ((maxPrice - minPrice) * pIdx) / (PRICE_STEPS - 1))
-  }
-
+  const priceAxis = Array.from(
+    { length: PRICE_STEPS },
+    (_, pIdx) => minPrice + ((maxPrice - minPrice) * pIdx) / (PRICE_STEPS - 1),
+  )
+  const polaritySign = surfacePolarity < 0 ? -1 : surfacePolarity === 0 ? 0 : 1
   const grid = []
+
   for (let hIdx = 0; hIdx < HORIZON_STEPS; hIdx += 1) {
     const hBars = Math.max(1, Math.round(minHorizon + ((maxHorizon - minHorizon) * hIdx) / (HORIZON_STEPS - 1)))
     horizonAxis.push(hBars)
-    const rowTau = hBars / (annualBars * 2 * Math.PI)
-    const rowScale = Math.sqrt(rowTau)
-    const rowIv = rowScale > 0 && effectiveIv * rowScale > MAX_WAVE ? MAX_WAVE / rowScale : effectiveIv
-    const rowBand = getDeltaBands({
+    const rowBand = getExponentialDeltaBands({
       entryPrice: frame.anchorPrice,
       horizonBars: hBars,
-      iv: rowIv,
+      iv: effectiveIv,
       deltaSlope: effectiveSlope,
       barsPerYear: annualBars,
+      feeRate: safeArb,
     })
     const bandCost = rowBand.long.cost
     const bandLow = rowBand.long.low
@@ -128,17 +185,19 @@ export function buildFormulaStudioSurface({
       const price = priceAxis[pIdx]
       const sqrtPrice = Math.sqrt(price)
       const sqrtCoord = (sqrtPrice - sqrtLow) / sqrtSpan
-      const value = getDeltaBandValue({ price, cost: bandCost, ratio })
-      const slope = getDeltaBandSlope({ price, cost: bandCost, ratio })
-      const curvature = getDeltaBandCurvature({ price, cost: bandCost, ratio })
-      const bleed = getDeltaBandCurvatureBleed({
+      const rawValue = concentratedLpValue(price, bandCost, ratio) ?? price
+      const value = resolvedSide === 'sell' ? bandCost + price - rawValue : rawValue
+      const slope = concentratedLpDerivative(price, bandCost, ratio) ?? 0
+      const curvature = concentratedLpCurvature(price, bandCost, ratio) ?? 0
+      const rawBleed = 0.5 * Math.abs(curvature) * price * price * sigmaDiffBar * sigmaDiffBar
+      const exactCell = computeExactConvexityBleed({
         price,
-        cost: bandCost,
-        ratio,
-        annualVol: rowIv,
-        barsPerYear: annualBars,
-        arbFriction: safeArb,
-        rebalanceCost: safeRebal,
+        nextPrice: frame.markPrice,
+        sigmaDiffBar,
+        sigmaJumpBar: 0,
+        feeRate: safeArb + safeRebal * 0.5,
+        C: bandCost,
+        r: ratio,
       })
       const il = rangeV3ImpermanentLoss({
         markPrice: price,
@@ -149,6 +208,12 @@ export function buildFormulaStudioSurface({
       })
       const inRange = price > bandLow && price < bandHigh
       const zone = price <= bandLow ? 'lower-cliff' : price >= bandHigh ? 'upper-cliff' : 'lp-carry-well'
+      const polarityScore =
+        polaritySign > 0
+          ? (rawValue - price) / frame.markPrice
+          : polaritySign < 0
+            ? (exactCell?.bregmanLoss ?? 0) / frame.markPrice
+            : Math.abs(curvature) * price * price
 
       rowCells.push({
         hIndex: hIdx,
@@ -162,12 +227,15 @@ export function buildFormulaStudioSurface({
         bandHigh,
         ratio,
         value,
+        rawLpValue: rawValue,
         slope,
         curvature,
-        bleedPerBar: bleed?.bleedPerBar ?? 0,
-        effectiveBleedPerBar: bleed?.effectiveBleedPerBar ?? 0,
-        hysteresisBuffer: bleed?.hysteresisBuffer ?? 0,
+        bleedPerBar: rawBleed,
+        effectiveBleedPerBar: exactCell?.diffusionBleed ?? rawBleed,
+        exactBregmanLoss: exactCell?.bregmanLoss ?? 0,
+        hysteresisBuffer: curvatureAtMark.hysteresisBuffer,
         v3Il: il?.rangeV3Il ?? 0,
+        polarityScore,
         inRange,
         zone,
       })
@@ -175,17 +243,14 @@ export function buildFormulaStudioSurface({
     grid.push(rowCells)
   }
 
-  const sqrtLinearization = buildSqrtLinearization({
-    markPrice: frame.markPrice,
-    deltaBand,
-    safeCrowding,
-  })
-
   return {
+    sceneId: 'spacetime-surface',
+    surfacePolarity,
+    side: resolvedSide,
     effectiveIv,
     effectiveSlope,
     effectiveHorizon,
-    waveClamped,
+    waveClamped: false,
     deltaBand,
     inversion,
     valueAtMark,
@@ -198,52 +263,113 @@ export function buildFormulaStudioSurface({
   }
 }
 
-function buildSqrtLinearization({ markPrice, deltaBand, safeCrowding }) {
+function buildConditionalSqrtLinearization({
+  markPrice,
+  anchorPrice,
+  side,
+  deltaBand,
+  effectiveIv,
+  annualBars,
+  kappaP,
+  muA,
+  safeCrowding,
+  feeRate,
+  slippageRate,
+}) {
   const low = deltaBand.long.low
   const high = deltaBand.long.high
   const sqrtLow = Math.sqrt(low)
   const sqrtHigh = Math.sqrt(high)
-  const upperStart = markPrice
-  const candidateFloor = low < upperStart ? low : upperStart * 0.96
-  const stopPrice = clampStopPrice({
-    side: 'buy',
-    entryPrice: upperStart,
-    candidateStop: candidateFloor * 0.99,
-    maxRiskDistance: 0.12,
-    minStopBuffer: 0.002,
-  })
-  const minFloorAboveStop =
-    stopPrice * 1.005 < upperStart * 0.996 ? stopPrice * 1.005 : stopPrice + (upperStart - stopPrice) * 0.05
-  const effectiveFloor = Math.min(upperStart * 0.999, Math.max(candidateFloor, minFloorAboveStop))
-  const baseRungs = deriveSqrtPriceLadderRungs({
-    signalClose: upperStart,
-    floorPrice: effectiveFloor,
-    side: 'buy',
-  })
-  const skewed =
-    baseRungs.length && stopPrice < baseRungs.at(-1).limitPrice
-      ? fundingCrowdingLadderSkew({
-          markPrice: upperStart,
-          stopPrice,
-          rungs: baseRungs,
-          fundingCrowding: safeCrowding,
-        })
-      : null
+  const isSell = side === 'sell'
 
-  const rungs = skewed?.rungs ?? baseRungs
+  let stopPrice
+  let effectiveFloor = null
+  let effectiveCeiling = null
+  let baseRungs
+  let targetPrice
+
+  if (!isSell) {
+    const candidateFloor = low < markPrice ? low : markPrice * 0.96
+    stopPrice = clampStopPrice({
+      side: 'buy',
+      entryPrice: markPrice,
+      candidateStop: candidateFloor * 0.99,
+      maxRiskDistance: 0.12,
+      minStopBuffer: 0.002,
+    })
+    const minFloorAboveStop =
+      stopPrice * 1.005 < markPrice * 0.996 ? stopPrice * 1.005 : stopPrice + (markPrice - stopPrice) * 0.05
+    effectiveFloor = Math.min(markPrice * 0.999, Math.max(candidateFloor, minFloorAboveStop))
+    baseRungs = deriveSqrtPriceLadderRungs({ signalClose: markPrice, floorPrice: effectiveFloor, side: 'buy' })
+    targetPrice = Math.max(anchorPrice, high)
+  } else {
+    const shortHigh = deltaBand.short.high
+    const shortLow = deltaBand.short.low
+    const candidateCeiling = shortHigh > markPrice ? shortHigh : markPrice * 1.04
+    stopPrice = clampStopPrice({
+      side: 'sell',
+      entryPrice: markPrice,
+      candidateStop: candidateCeiling * 1.01,
+      maxRiskDistance: 0.12,
+      minStopBuffer: 0.002,
+    })
+    const maxCeilBelowStop =
+      stopPrice * 0.995 > markPrice * 1.004 ? stopPrice * 0.995 : stopPrice - (stopPrice - markPrice) * 0.05
+    effectiveCeiling = Math.max(markPrice * 1.001, Math.min(candidateCeiling, maxCeilBelowStop))
+    baseRungs = deriveSqrtPriceLadderRungs({ signalClose: markPrice, ceilingPrice: effectiveCeiling, side: 'sell' })
+    targetPrice = Math.min(anchorPrice, shortLow)
+  }
+
+  const skewed =
+    baseRungs.length && (isSell ? stopPrice > baseRungs.at(-1).limitPrice : stopPrice < baseRungs.at(-1).limitPrice)
+      ? resolveCrowdingSkewedRungs({ markPrice, stopPrice, rungs: baseRungs, side, fundingCrowding: safeCrowding })
+      : null
+  const skewedRungs = skewed?.rungs ?? baseRungs
+
+  const opt = optimizeConditionalLadderWeights({
+    side,
+    spotPrice: markPrice,
+    rungs: skewedRungs,
+    targetPrice,
+    stopPrice,
+    anchorPrice,
+    kappaP,
+    muA,
+    sigmaAnnual: effectiveIv,
+    barsPerYear: annualBars,
+    fundingRate: safeCrowding,
+    feeRate,
+    slippageRate,
+  })
+
+  const rungs = skewedRungs.map((r, idx) => ({
+    ...r,
+    side,
+    weight: opt.weights[idx] ?? 0,
+    fillProb: opt.rungMetrics[idx]?.fillProb ?? 0,
+    conditionalWinProb: opt.rungMetrics[idx]?.conditionalWinProb ?? 0,
+    netMarginalExpectation: opt.rungMetrics[idx]?.netMarginalExpectation ?? 0,
+    blocked: Boolean(opt.rungMetrics[idx]?.blocked),
+  }))
+
   const sqrtSteps = []
   for (let i = 1; i < rungs.length; i += 1) {
     sqrtSteps.push(Math.abs(Math.sqrt(rungs[i - 1].limitPrice) - Math.sqrt(rungs[i].limitPrice)))
   }
 
   return {
+    side,
     sqrtLow,
     sqrtHigh,
     sqrtSpan: Math.max(1e-12, sqrtHigh - sqrtLow),
     stopPrice,
+    targetPrice: pos(targetPrice) ?? markPrice,
     effectiveFloor,
+    effectiveCeiling,
     deltaSqrtSteps: sqrtSteps,
     skewFraction: skewed?.skewFraction ?? 0,
+    allBlocked: opt.allBlocked,
+    fallbackMode: opt.fallbackMode,
     rungs,
   }
 }

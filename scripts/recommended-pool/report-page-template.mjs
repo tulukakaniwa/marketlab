@@ -168,7 +168,7 @@ function renderQueryResults(report) {
       <div><p class="eyebrow">固定证据上的纯查询</p><h2>函数查询结果</h2></div>
       <p id="query-digest" class="query-digest">当前配置摘要计算中…</p>
     </header>
-    <p class="query-boundary">函数分层是确定性研究结果，不是 LLM 结论，也不会解除任何执行阻断。文字判断需由 Codex、Claude Code 等 Agent 读取当前配置任务后生成。</p>
+    <p class="query-boundary">函数分层是确定性研究结果，不是 LLM 结论，也不会解除任何执行阻断。文字判断需由外部 LLM Agent 读取当前配置任务后生成。</p>
     <div class="query-grid">${groups}</div>
   </section>`
 }

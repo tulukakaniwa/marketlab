@@ -12,11 +12,6 @@ import {
 } from '../../infrastructure/charting/hqChartResearchAdapter.js'
 
 const ALL_ON = {
-  statisticalCenter: true,
-  vwapCost: true,
-  cohortCost: true,
-  supplyDemand: true,
-  fundamental: true,
   priceBands: true,
   costBand: true,
   volBand: true,
@@ -31,8 +26,6 @@ const ALL_ON = {
   lpPane: true,
   carryPane: true,
   equityPane: true,
-  kdjPane: true,
-  rsiPane: true,
   volume: true,
 }
 
@@ -55,6 +48,8 @@ const formulaPath = rows.map((row, index) => ({
   costLower: 9 + index,
   deltaUpper: 12 + index,
   deltaLower: 8 + index,
+  deltaShortUpper: 12.2 + index,
+  deltaShortLower: 7.8 + index,
   lpLowerPrice: 7 + index,
   lpUpperPrice: 13 + index,
   lpRealPrice: 10.5 + index,
@@ -75,23 +70,10 @@ const fixture = {
   rows,
   formulaPath,
   costPath: [],
-  causalPath: rows.map((row, index) => ({ date: row.date, equilibriumPrice: index > 7 ? 10 + index / 20 : null })),
   strategyPath: rows.map((row, index) => ({
     date: row.date,
     strategyStop: index > 5 ? 9.4 + index / 25 : null,
     strategyTarget: index > 5 ? 11.6 + index / 25 : null,
-  })),
-  centerPath: rows.map((row, index) => ({
-    date: row.date,
-    statisticalCenterPrice: index > 7 ? 10 + index / 30 : null,
-    vwapCostPrice: 10 + index / 50,
-    cohortCostPrice: 10 + index / 40,
-    supplyDemandPrice: 11,
-    fundamentalPrice: 12,
-    centerStates: {
-      statisticalCenter: { status: index > 7 ? 'ready' : 'warming-up' },
-      vwapCost: { status: 'ready', source: { kind: 'hlc3-volume' } },
-    },
   })),
   overlays: ALL_ON,
   entryPrice: 10.2,
@@ -123,8 +105,6 @@ describe('Market Lab Vela main-chart & HQ option-series contracts', () => {
         })),
       )
     }
-    const causal = rendered.find((series) => series.id === 'test:causalEquilibrium')
-    expect(causal.points.slice(0, 8).every((point) => point.value === null)).toBe(true)
     const latest = rendered.find((series) => series.id === 'test:lpPoolTurnover')
     expect(latest.kind).toBe('circles')
     expect(latest.points.filter((point) => point.value !== null)).toHaveLength(1)
@@ -132,16 +112,17 @@ describe('Market Lab Vela main-chart & HQ option-series contracts', () => {
     expect(output.filter((group) => group.groupId === 'lp')).toHaveLength(3)
   })
 
-  it('现价、入场、成本、GetDelta 与 LP 区间始终共用 Vela 主 K 线价格轴', () => {
+  it('现价、入场、成本、GetDelta 多空带与 LP 区间始终共用 Vela 主 K 线价格轴', () => {
     const model = queryMarketLabChartSeries(fixture)
     const required = [
       'entry',
       'cost',
-      'causalEquilibrium',
       'costUpper',
       'costLower',
       'deltaUpper',
       'deltaLower',
+      'deltaShortUpper',
+      'deltaShortLower',
       'lpUpper',
       'lpLower',
     ]

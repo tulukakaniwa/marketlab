@@ -4,7 +4,7 @@ Assessment and migration date: 2026-10-08. The official PineTS skill is installe
 
 ## Installed Skill
 
-The unmodified [LuxAlgo Codex skill](https://github.com/LuxAlgo/pinets-cli/blob/main/SKILL.md/openai-codex/SKILL.md) is installed at `.agents/skills/pinets/SKILL.md`. This directory is local and ignored under the repository's existing policy. The skill is available to Codex on the next turn; its contents were also read during this assessment.
+The unmodified [LuxAlgo PineTS skill](https://github.com/LuxAlgo/pinets-cli/blob/main/SKILL.md) is installed at `.agents/skills/pinets/SKILL.md`. This directory is local and read during Pine runtime validation.
 
 The skill teaches command-line indicator execution, OHLCV JSON input, plot output, and warmup. It does not teach Vue chart integration. Its command examples use `pinets-cli`, which bundles its own runtime independently of the `pinets` package.
 

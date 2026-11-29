@@ -16,14 +16,12 @@ import {
   fullRangeV2ImpermanentLoss,
   gammaPnl,
   getDeltaBands,
-  liquidityFingerprint,
   lpResearchAttribution,
   meanReversionHalfLife,
   riskSurface,
   vixFix,
   volConfidence,
 } from '../../../../src/domain/formulas/core.js'
-import { ammCurve } from '../../../../src/domain/formulas/amm.js'
 import { buildDecisionGraph } from '../../../../src/domain/strategy-planning/orderPlan.js'
 import {
   ALCOHOL_SYMBOLS,
@@ -382,16 +380,6 @@ function buildFormula(entry, rows, sampleContext) {
     ? round(ckGeometryValues.filter((value) => value <= syntheticCkGeometry.normalizedValue).length / ckGeometryValues.length * 100, 1)
     : null
 
-  const fingerprint = liquidityFingerprint({
-    entryPrice: market?.costAnchor ?? latest.close,
-    priceGrid: 40,
-    lowerFactor: 1 - Math.min(synRW * 2, 0.5),
-    upperFactor: 1 + Math.min(synRW * 2, 0.5),
-    segmentCount: 6,
-    volatility: market?.annualVol,
-    tradingDaysPerYear: tdpy.value,
-  })
-  const synAmm = ammCurve({ price: latest.close, invariant: latest.close * latest.close, n: 2, c: 0.003 })
   const ce = capitalEfficiency({ rangeWidth: synRW, skew: 1 })
   const fullRangeV2IlProxy = fullRangeV2ImpermanentLoss({
     markPrice: latest.close,
@@ -569,33 +557,6 @@ function buildFormula(entry, rows, sampleContext) {
         relation: 'separate-geometry-and-full-range-v2-proxy-no-aggregation',
       } : null,
     },
-    fingerprint: fingerprint
-      ? {
-          status: fingerprint.status,
-          segments: fingerprint.segments.length,
-          entropy: fingerprint.stats?.entropy ?? null,
-          inputMode: 'synthetic-model-density',
-          missingInputs: fingerprint.missingInputs,
-          interpretation: 'normalized model allocation mass; not a price probability or real order book',
-        }
-      : {
-          status: 'blocked',
-          segments: 0,
-          entropy: null,
-          inputMode: 'missing-input',
-          missingInputs: [
-            Number.isFinite(market?.annualVol) && market.annualVol > 0 ? null : 'realized-volatility',
-            Number.isFinite(tdpy.value) && tdpy.value > 0 ? null : 'tradingDaysPerYear',
-          ].filter(Boolean),
-          interpretation: 'fingerprint unavailable until volatility and trading-session basis are known',
-        },
-    amm: synAmm ? {
-      reserveX: round(synAmm.currentX, 3),
-      reserveY: round(synAmm.currentY, 3),
-      k: round(synAmm.invariant, 3),
-      status: synAmm.status,
-      inputMode: 'synthetic-geometry',
-    } : null,
     funding: { hasFunding: false, basisEstimate: null, cumulativeFunding: null },
     netCarry: null,
     volConfidence: vci ? {

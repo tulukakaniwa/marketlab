@@ -56,6 +56,8 @@ export function buildIntradayChartOverlays({
         ? chartStrategy.diagnostics.rungs
         : []
 
+  const activeSide =
+    chartStrategy?.latestSignal?.side ?? chartStrategy?.diagnostics?.side ?? orderLadderDiagnostics?.side ?? 'buy'
   let makerRungs = []
   if (showMakerLadder) {
     if (strategyRungs.length) {
@@ -68,14 +70,21 @@ export function buildIntradayChartOverlays({
             finiteOrNull(rung.fillBeforeTargetProb) ??
             finiteOrNull(diagMatch?.sqrtPassage?.fillBeforeTargetProb) ??
             finiteOrNull(diagMatch?.fillBeforeTargetProb)
-          const weight = finiteOrNull(rung.weight) ?? finiteOrNull(rung.makerWeight) ?? 1 / strategyRungs.length
+          const rawWeight = finiteOrNull(rung.weight) ?? finiteOrNull(rung.makerWeight)
+          const weight = rawWeight !== null ? rawWeight : 1 / strategyRungs.length
+          const side = rung.side ?? activeSide
+          const blocked = Boolean(rung.blocked) || weight <= 0
           return {
             index: idx,
+            side,
             price,
             weight,
+            blocked,
             fillBeforeTargetProb: prob,
+            conditionalWinProb: finiteOrNull(rung.conditionalWinProb),
+            netMarginalExpectation: finiteOrNull(rung.netMarginalExpectation),
             role: rung.role ?? `√P-${idx + 1}`,
-            label: `L${idx + 1} ${(weight * 100).toFixed(0)}%`,
+            label: blocked ? `L${idx + 1} 0%` : `L${idx + 1} ${(weight * 100).toFixed(0)}%`,
           }
         })
         .filter(Boolean)
@@ -84,20 +93,36 @@ export function buildIntradayChartOverlays({
         .map((order, idx) => {
           const price = positive(order.sqrtPrice) ?? positive(order.arithmeticPrice)
           if (!price) return null
-          const weight = finiteOrNull(order.makerWeight) ?? 1 / diagOrders.length
+          const rawWeight = finiteOrNull(order.weight) ?? finiteOrNull(order.makerWeight)
+          const weight = rawWeight !== null ? rawWeight : 1 / diagOrders.length
           const prob = finiteOrNull(order.sqrtPassage?.fillBeforeTargetProb) ?? finiteOrNull(order.fillBeforeTargetProb)
+          const side = order.side ?? activeSide
+          const blocked = Boolean(order.blocked) || weight <= 0
           return {
             index: idx,
+            side,
             price,
             weight,
+            blocked,
             fillBeforeTargetProb: prob,
+            conditionalWinProb: finiteOrNull(order.conditionalWinProb),
+            netMarginalExpectation: finiteOrNull(order.netMarginalExpectation),
             role: order.role ?? `√P-${idx + 1}`,
-            label: `L${idx + 1} ${(weight * 100).toFixed(0)}%`,
+            label: blocked ? `L${idx + 1} 0%` : `L${idx + 1} ${(weight * 100).toFixed(0)}%`,
           }
         })
         .filter(Boolean)
     }
   }
+  const stopPrice = positive(chartStrategy?.latestSignal?.stopPrice) ?? positive(chartStrategy?.diagnostics?.stopPrice)
+  const targetPrice =
+    positive(chartStrategy?.latestSignal?.targetPrice) ?? positive(chartStrategy?.diagnostics?.targetPrice)
+  const stopLine = stopPrice
+    ? { price: stopPrice, side: activeSide, label: activeSide === 'sell' ? '空头止损' : '多头止损' }
+    : null
+  const targetLine = targetPrice
+    ? { price: targetPrice, side: activeSide, label: activeSide === 'sell' ? '空头止盈' : '多头止盈' }
+    : null
 
   const rawResonance = chartStrategy?.resonance ?? chartStrategy?.diagnostics?.resonance ?? intradayResonance ?? null
   const resonanceZone =
@@ -124,6 +149,9 @@ export function buildIntradayChartOverlays({
     utc24hLower,
     funding8hVwap,
     makerRungs,
+    stopLine,
+    targetLine,
+    activeSide,
     resonanceZone,
     provenance: {
       dataMode,
@@ -137,7 +165,7 @@ export function buildIntradayChartOverlays({
       hasMakerRungs: makerRungs.length > 0,
       hasResonance: Boolean(resonanceZone?.hasResonance),
       ladderSource: strategyRungs.length ? 'intraday-signal-sqrt-ladder' : 'order-ladder-diagnostics',
-      resonanceSource: resonanceZone?.sourcesUsed?.join('+') || 'delta-low-corridor-watch',
+      resonanceSource: resonanceZone?.sourcesUsed?.join('+') || 'exp-delta-corridor-watch',
     },
   }
 }

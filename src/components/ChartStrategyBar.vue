@@ -41,7 +41,7 @@ const visibleCatalog = computed(() =>
       <button
         type="button"
         class="csb-rotation-btn"
-        title="打开跨市场多标的闲置资金轮动引擎（18标的旗舰池 + √P 限价梯队）"
+        title="打开跨市场多标的闲置资金轮动引擎（下尾 Woodbury 降权 + 条件期望 √P 限价梯队）"
         @click="emit('open-rotation')"
       >
         多标的轮动

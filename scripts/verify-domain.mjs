@@ -1,15 +1,20 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import {
-  lambertW,
   estimateCumulativeFundingProxy,
   getDeltaBands,
-  liquidityFingerprint,
-  numoenSnapshot,
   portfolioValue,
   uniswapV2Inventory,
   uniswapV3Inventory,
 } from '../src/domain/formulas/core.js'
+import { getExponentialDeltaBands, invertExponentialDeltaBand } from '../src/domain/formulas/exponentialDeltaBands.js'
+import { computeExactConvexityBleed } from '../src/domain/formulas/exactConvexityBleed.js'
+import { decomposeAnchoredMeanReversion } from '../src/domain/formulas/orthogonalMeanReversion.js'
+import { solveOuBarrierPassage } from '../src/domain/formulas/ouBarrierPassage.js'
+import { optimizeConditionalLadderWeights } from '../src/domain/strategy-planning/conditionalLadderOptimizer.js'
+import { evaluateDualLedgerCarry } from '../src/domain/strategy-planning/dualPhysicalLedger.js'
+import { solveTailAwareWoodburyPrecision } from '../src/domain/formulas/tailWoodburyPrecision.js'
+import { evaluateAllFormulaPrds, FORMULA_PRD_IDS } from '../src/domain/formula-research/formulaPrdCatalog.js'
 import { formulaStages } from '../src/domain/formulas/registry.js'
 import { buildMarketState, buildMarketStatePath } from '../src/domain/market-data/cost.js'
 import { buildFormulaPath } from '../src/domain/formula-research/path/formulaPath.js'
@@ -28,26 +33,92 @@ assert.ok(bands.long.cost < bands.long.high)
 assert.ok(bands.short.low < bands.short.cost)
 assert.ok(bands.short.cost < bands.short.high)
 assert.ok(formulaStages.length >= 12)
-assert.ok(formulaStages.some((stage) => stage.id === 'liquidity-fingerprint' && stage.status === 'research-only'))
-assert.ok(formulaStages.some((stage) => stage.id === 'amm-geometry' && stage.status === 'protocol-unverified'))
 assert.deepEqual(
   strategyProfileList.map((profile) => profile.id),
   ['conservative', 'balanced', 'aggressive', 'custom'],
 )
 
-const fp = liquidityFingerprint({
+const highVolBands = getExponentialDeltaBands({
   entryPrice: 100,
-  lowerFactor: 0.8,
-  upperFactor: 1.2,
-  segmentCount: 10,
-  volatility: 0.35,
-  tradingDaysPerYear: 365,
+  formulaHorizonSessions: 500,
+  iv: 3,
+  deltaSlope: 0.3,
+  barsPerYear: 365,
 })
-assert.ok(Math.abs(fp.segments.reduce((sum, seg) => sum + seg.weight, 0) - 1) < 1e-6)
-assert.equal(liquidityFingerprint({ entryPrice: 100, volatility: 0.35 }), null)
-const w = lambertW(1)
-assert.ok(Math.abs(w * Math.exp(w) - 1) < 1e-8)
-assert.equal(numoenSnapshot().status, 'protocol-unverified')
+assert.ok(highVolBands.omega > 1 && Number.isFinite(highVolBands.long.high))
+const inverted = invertExponentialDeltaBand({
+  lowerPrice: highVolBands.long.low,
+  upperPrice: highVolBands.long.high,
+  formulaHorizonSessions: 500,
+  deltaSlope: 0.3,
+  barsPerYear: 365,
+})
+assert.ok(Math.abs(inverted.impliedVol - 3) < 1e-6)
+const bleed = computeExactConvexityBleed({
+  price: 100,
+  nextPrice: 85,
+  C: highVolBands.long.cost,
+  r: highVolBands.long.ratio,
+})
+assert.ok(bleed.totalBleed >= 0)
+
+const ouSeries = Array.from({ length: 80 }, (_, t) => 100 + 8 * Math.exp(-0.12 * t) * Math.cos(t * 0.4))
+const ortho = decomposeAnchoredMeanReversion({
+  priceSeries: ouSeries,
+  anchorSeries: ouSeries.map(() => 100),
+  minTStat: 1.5,
+})
+assert.equal(ortho.valid, true)
+assert.ok(ortho.kappaPAdj > 0 && ortho.halfLifeBars > 0)
+
+const barrier = solveOuBarrierPassage({
+  spotPrice: 100,
+  stopPrice: 90,
+  targetPrice: 110,
+  anchorPrice: 100,
+  kappaP: 0.08,
+  sigmaAnnual: 0.35,
+  barsPerYear: 365,
+})
+assert.ok(barrier.uTargetProb > 0 && barrier.uTargetProb < 1)
+assert.ok(Math.abs(barrier.uTargetProb + barrier.stopProb - 1) < 1e-9)
+
+const optLadder = optimizeConditionalLadderWeights({
+  spotPrice: 100,
+  targetPrice: 105,
+  stopPrice: 96,
+  anchorPrice: 102,
+  kappaP: 0.1,
+  sigmaAnnual: 0.35,
+  barsPerYear: 365,
+  feeRate: 0.0002,
+  rungs: [{ price: 99 }, { price: 98 }, { price: 97 }],
+})
+assert.ok(optLadder.weights.every((w) => w >= 0 && w <= 1))
+
+const dual = evaluateDualLedgerCarry({
+  ledgerMode: 'cex-perp-mm',
+  markPrice: 100,
+  deltaLow: 95,
+  deltaHigh: 105,
+  annualVol: 0.35,
+  barsPerYear: 365,
+  makerFeeRate: 0.0002,
+  fundingRate: 0.0001,
+})
+assert.equal(dual.ledgerMode, 'cex-perp-mm')
+const wbReturnsA = Array.from({ length: 24 }, (_, t) => (t % 6 === 5 ? -0.045 : 0.008 * Math.sin(t)))
+const wbReturnsB = Array.from({ length: 24 }, (_, t) => (t % 6 === 5 ? -0.04 : 0.006 * Math.cos(t)))
+const woodbury = solveTailAwareWoodburyPrecision({
+  returnsMatrix: [
+    { symbol: 'A', returns: wbReturnsA },
+    { symbol: 'B', returns: wbReturnsB },
+  ],
+  minSamples: 10,
+})
+assert.equal(woodbury?.status, 'ready')
+assert.equal(woodbury?.operator?.precisionDiag?.length, 2)
+assert.equal(evaluateAllFormulaPrds({}).length, FORMULA_PRD_IDS.length)
 
 const lpV3 = uniswapV3Inventory({ markPrice: 100, lowerPrice: 80, upperPrice: 120, liquidity: 10 })
 assert.ok(lpV3.token0 > 0)
@@ -144,7 +215,13 @@ assert.equal(
   graph.plan.primaryOrders.every((order) => Number.isFinite(order.expectedProfit)),
   true,
 )
-if (graph.decision.timing.side === 'sell') assert.equal(graph.plan.primaryOrders.length, 0)
+if (graph.decision.timing.side === 'sell') {
+  assert.ok(graph.plan.sellOrders.length === graph.plan.primaryOrders.length)
+  assert.equal(graph.plan.buyOrders.length, 0)
+} else if (graph.decision.timing.side === 'buy') {
+  assert.ok(graph.plan.buyOrders.length === graph.plan.primaryOrders.length)
+  assert.equal(graph.plan.sellOrders.length, 0)
+}
 
 const formulaPathInput = {
   entryPrice: market.markPrice,
@@ -186,7 +263,7 @@ assert.equal(
   false,
 )
 assert.equal(formulaPath.at(-1).fieldStates.cumulativeFundingProxy.missingInputs.includes('perpTwap'), true)
-const fundingFormulaPath = buildFormulaPath(rows.slice(-120), {
+const fundingFormulaPath = buildFormulaPath(rows.slice(-220), {
   entryPrice: market.markPrice,
   formulaHorizonSessions: 1,
   optionTenorSessions: 1,

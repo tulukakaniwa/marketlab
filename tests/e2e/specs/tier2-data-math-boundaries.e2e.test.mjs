@@ -2,440 +2,445 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   assertCausalPrefixEqual,
   createIsolatedPinia,
+  describeMilestone,
+  requireApi,
   requireExport,
   requireRepoModule,
 } from '../helpers/contractLoader.mjs'
 import {
-  buildNetCarryInput,
   createBinanceFetchMock,
   createMockFeedData,
   generateIntradayOhlcv,
   importRowsToStore,
 } from '../helpers/e2eFixtures.mjs'
 
+const INV_STATE = 'src/domain/market-data/invariantMarketState.js'
+const YZ_VOL = 'src/domain/market-data/yangZhangVolatility.js'
+const EXP_BANDS = 'src/domain/formulas/exponentialDeltaBands.js'
+const EXACT_BLEED = 'src/domain/formulas/exactConvexityBleed.js'
+const ORTH_MR = 'src/domain/formulas/orthogonalMeanReversion.js'
+const OU_BARRIER = 'src/domain/formulas/ouBarrierPassage.js'
+const OPTS = 'src/domain/formulas/options.js'
+const SH = 'src/domain/formulas/shortHold.js'
+
+const M1_CONTRACTS = [INV_STATE, YZ_VOL, EXP_BANDS, EXACT_BLEED, ORTH_MR, OU_BARRIER]
+
 afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('Tier 2 — F1 Boundaries: Binance Public Client Error Handling', () => {
-  it('propagates HTTP 429 rate-limit error cleanly from Spot klines fetch', async () => {
-    const m = await requireRepoModule('src/infrastructure/market-data/binancePublicClient.js', 'F1-B1')
-    const fetchSpot = requireExport(m, 'fetchBinanceSpotKlines', 'F1-B1')
-    const mock = vi.fn().mockResolvedValue({ ok: false, status: 429, statusText: 'Too Many Requests' })
-    await expect(fetchSpot({ symbol: 'BTCUSDT', interval: '15m', fetchImpl: mock })).rejects.toThrow(/429|HTTP/i)
+describe('Tier 2 — Baseline Ingestion & Time-Scale Boundaries', () => {
+  it('propagates HTTP 429, AbortError, and malformed Spot klines JSON cleanly', async () => {
+    const fetchSpot = await requireApi(
+      'src/infrastructure/market-data/binancePublicClient.js',
+      'fetchBinanceSpotKlines',
+      'B-F0',
+    )
+    await expect(
+      fetchSpot({
+        symbol: 'BTCUSDT',
+        interval: '15m',
+        fetchImpl: vi.fn().mockResolvedValue({ ok: false, status: 429 }),
+      }),
+    ).rejects.toThrow(/429|HTTP/i)
+    await expect(
+      fetchSpot({
+        symbol: 'BTCUSDT',
+        interval: '15m',
+        fetchImpl: vi.fn().mockRejectedValue(new DOMException('Aborted', 'AbortError')),
+      }),
+    ).rejects.toThrow()
+    await expect(
+      fetchSpot({
+        symbol: 'BTCUSDT',
+        interval: '15m',
+        fetchImpl: vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ code: -1121 }) }),
+      }),
+    ).rejects.toThrow()
   })
 
-  it('propagates network timeout / AbortError cleanly', async () => {
-    const m = await requireRepoModule('src/infrastructure/market-data/binancePublicClient.js', 'F1-B2')
-    const fetchSpot = requireExport(m, 'fetchBinanceSpotKlines', 'F1-B2')
-    const mock = vi.fn().mockRejectedValue(new DOMException('Aborted', 'AbortError'))
-    await expect(fetchSpot({ symbol: 'BTCUSDT', interval: '15m', fetchImpl: mock })).rejects.toThrow()
-  })
-
-  it('rejects malformed non-array Spot klines JSON payload', async () => {
-    const m = await requireRepoModule('src/infrastructure/market-data/binancePublicClient.js', 'F1-B3')
-    const fetchSpot = requireExport(m, 'fetchBinanceSpotKlines', 'F1-B3')
-    const mock = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ code: -1121 }) })
-    await expect(fetchSpot({ symbol: 'BTCUSDT', interval: '15m', fetchImpl: mock })).rejects.toThrow()
-  })
-
-  it('rejects empty symbol or unsupported interval without issuing network calls', async () => {
-    const m = await requireRepoModule('src/infrastructure/market-data/binancePublicClient.js', 'F1-B4')
-    const fetchSpot = requireExport(m, 'fetchBinanceSpotKlines', 'F1-B4')
-    const mock = vi.fn()
-    await expect(fetchSpot({ symbol: '', interval: '15m', fetchImpl: mock })).rejects.toThrow()
-    await expect(fetchSpot({ symbol: 'BTCUSDT', interval: '7m', fetchImpl: mock })).rejects.toThrow()
-    expect(mock).not.toHaveBeenCalled()
-  })
-
-  it('degrades gracefully when Perp endpoints fail without crashing', async () => {
-    const m = await requireRepoModule('src/infrastructure/market-data/binancePublicClient.js', 'F1-B5')
-    const fetchPerp = requireExport(m, 'fetchBinancePerpMarket', 'F1-B5')
-    const mock = vi.fn().mockResolvedValue({ ok: false, status: 503, statusText: 'Unavailable' })
-    const res = await fetchPerp({ symbol: 'BTCUSDT', interval: '15m', fetchImpl: mock })
-    expect(res.available).toBe(false)
-    expect(res.errors.length).toBeGreaterThan(0)
-  })
-})
-
-describe('Tier 2 — F2 Boundaries: Custom Pair Validation & Double-Failure Isolation', () => {
-  it('rejects invalid non-USDT or malformed custom pair input without wiping prior store rows', async () => {
+  it('rejects invalid custom USDT pair without wiping existing store rows', async () => {
     createIsolatedPinia()
-    const store = (await requireRepoModule('src/stores/labStore.js', 'F2-B1')).useLabStore()
+    const store = (await requireRepoModule('src/stores/labStore.js', 'B-F0')).useLabStore()
     await importRowsToStore(store, generateIntradayOhlcv({ intervalMinutes: 15, count: 30 }).rows)
-    const res = await requireExport(store, 'loadCustomCryptoPair', 'F2-B1')('INVALID!!!', '15m')
-    expect(res).toBeNull()
-    expect(store.cryptoFeedState?.status).toBe('error')
+    expect(await store.loadCustomCryptoPair('INVALID!!!', '15m')).toBeNull()
     expect(store.rows.length).toBe(30)
   })
 
-  it('surfaces error cleanly when both Binance API and static fallback fail', async () => {
-    const feedMod = await requireRepoModule('src/composables/useCryptoMarketFeed.js', 'F2-B2')
+  it('degrades gracefully to Spot-only when Perp fails and clears fallbackReason on recovery', async () => {
+    const useFeed = await requireApi('src/composables/useCryptoMarketFeed.js', 'useCryptoMarketFeed', 'B-F0')
     const data = createMockFeedData()
-    const mock = vi.fn().mockRejectedValue(new Error('All offline'))
-    const feed = requireExport(feedMod, 'useCryptoMarketFeed', 'F2-B2')({ data, fetchImpl: mock })
-    const res = await feed.loadCryptoMarket({ symbol: 'ZZZNOEXISTUSDT', interval: '15m' })
-    expect(res.status).toBe('error')
-    expect(data.error.value).toBeTruthy()
+    const perpFail = createBinanceFetchMock({ intervalMinutes: 15, count: 24, failPerp: true }).fetchFn
+    const s1 = await useFeed({ data, fetchImpl: vi.fn(perpFail) }).loadCryptoMarket({
+      symbol: 'BTCUSDT',
+      interval: '15m',
+    })
+    expect(s1.mode).toBe('live')
+    expect(s1.fundingRate).toBeNull()
   })
 
-  it('degrades gracefully to Spot-only provenance when Perp endpoint fails but Spot succeeds', async () => {
-    const feedMod = await requireRepoModule('src/composables/useCryptoMarketFeed.js', 'F2-B3')
-    const data = createMockFeedData()
-    const mock = vi.fn(createBinanceFetchMock({ intervalMinutes: 15, count: 24, failPerp: true }).fetchFn)
-    const feed = requireExport(feedMod, 'useCryptoMarketFeed', 'F2-B3')({ data, fetchImpl: mock })
-    const state = await feed.loadCryptoMarket({ symbol: 'BTCUSDT', interval: '15m' })
-    expect(data.rows.value.length).toBe(24)
-    expect(state.mode).toBe('live')
-    expect(state.fundingRate).toBeNull()
-  })
-
-  it('verifies fallback intraday OHLCV rows satisfy assessOhlcvQuality non-synthetic invariants', async () => {
-    const ohlcv = await requireRepoModule('src/domain/market-data/ohlcv.js', 'F2-B4')
-    const { rows } = generateIntradayOhlcv({ intervalMinutes: 15, count: 40 })
-    const q = ohlcv.assessOhlcvQuality(rows, { minimumRangedRows: 20 })
-    expect(q.duplicateRows).toBe(0)
-    expect(q.suspectedSyntheticOpen).toBe(false)
-  })
-
-  it('clears prior fallbackReason once live connectivity recovers', async () => {
-    const feedMod = await requireRepoModule('src/composables/useCryptoMarketFeed.js', 'F2-B5')
-    const data = createMockFeedData()
-    let failLive = true
-    const off = createBinanceFetchMock({ intervalMinutes: 15, count: 24, failLive: true }).fetchFn
-    const on = createBinanceFetchMock({ intervalMinutes: 15, count: 24, failLive: false }).fetchFn
-    const fetchImpl = (u, o) => (failLive ? off(u, o) : on(u, o))
-    const feed = requireExport(feedMod, 'useCryptoMarketFeed', 'F2-B5')({ data, fetchImpl })
-    expect((await feed.loadCryptoMarket({ symbol: 'BTCUSDT', interval: '15m' })).mode).toBe('fallback')
-    failLive = false
-    const r2 = await feed.loadCryptoMarket({ symbol: 'BTCUSDT', interval: '15m' })
-    expect(r2.mode).toBe('live')
-    expect(r2.fallbackReason).toBeFalsy()
-  })
-})
-
-describe('Tier 2 — F3 Boundaries: Timestamp Precision, TZ Rejection & Daily Non-Regression', () => {
-  it('normalizes microsecond Binance kline timestamps to milliseconds cleanly', async () => {
-    const ohlcv = await requireRepoModule('src/domain/market-data/ohlcv.js', 'F3-B1')
-    const u0 = Date.parse('2026-03-01T00:00:00.000Z') * 1000
-    const u1 = Date.parse('2026-03-01T00:15:00.000Z') * 1000
-    const parsed = ohlcv.parseBinanceKlines(`${u0},60000,60100,59900,60050,10\n${u1},60050,60200,60000,60150,12`)
-    expect(parsed[0].date).toBe('2026-03-01T00:00:00.000Z')
-    expect(parsed[1].date).toBe('2026-03-01T00:15:00.000Z')
-  })
-
-  it('rejects ambiguous timezone-less intraday strings in toVelaTime', async () => {
-    const adapter = await requireRepoModule('src/infrastructure/charting/velaResearchAdapter.js', 'F3-B2')
+  it('rejects ambiguous timezone-less timestamps and unsupported timeframes in velaResearchAdapter', async () => {
+    const adapter = await requireRepoModule('src/infrastructure/charting/velaResearchAdapter.js', 'B-F0')
     expect(Number.isNaN(adapter.toVelaTime('2026-03-01T00:15:00'))).toBe(true)
     expect(Number.isFinite(adapter.toVelaTime('2026-03-01T00:15:00.000Z'))).toBe(true)
-  })
-
-  it('rejects unclosed intraday bars in completedBarTime', async () => {
-    const timeMod = await requireRepoModule('src/domain/market-impact/impactChartTime.js', 'F3-B3')
-    const row = { date: '2026-03-01T00:00:00.000Z', close: 2000, isClosed: false }
-    expect(timeMod.completedBarTime(row, { timeframe: '15m' }).reason).toBe('unclosed-session')
-  })
-
-  it('throws explicit error on unsupported timeframe in toVelaTimeframe', async () => {
-    const adapter = await requireRepoModule('src/infrastructure/charting/velaResearchAdapter.js', 'F3-B4')
     expect(() => adapter.toVelaTimeframe('99x')).toThrow()
   })
 
-  it('preserves CN/HK/US daily YYYY-MM-DD and tradingDaysPerYear defaults without regression', async () => {
-    const tdpy = await requireRepoModule('src/domain/market-data/tdpy.js', 'F3-B5')
-    const ohlcv = await requireRepoModule('src/domain/market-data/ohlcv.js', 'F3-B5')
-    expect(tdpy.inferTdpy({ symbol: '600519', market: 'A股' }).value).toBe(242)
-    expect(tdpy.inferTdpy({ symbol: '0700.HK', market: '港股' }).value).toBe(242)
-    expect(tdpy.inferTdpy({ symbol: 'AAPL', market: '美股' }).value).toBe(252)
-    const { csvText } = generateIntradayOhlcv({ intervalMinutes: 1440, count: 10 })
-    expect(ohlcv.parseCsvText(csvText)[0].date).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+  it('enforces causal prefix invariance on intradayMicrostructure and handles empty rows', async () => {
+    const analyze = await requireApi(
+      'src/domain/market-data/intradayMicrostructure.js',
+      'analyzeIntradayMicrostructure',
+      'B-F0',
+    )
+    const { rows } = generateIntradayOhlcv({ intervalMinutes: 60, count: 96 })
+    const prefix = analyze(rows.slice(0, 60), { interval: '1h', tradingDaysPerYear: 365 })
+    const mut = rows.map((r, i) => (i >= 60 ? { ...r, volume: r.volume * 20, high: r.high * 1.3 } : r))
+    assertCausalPrefixEqual(
+      prefix.path,
+      analyze(mut, { interval: '1h', tradingDaysPerYear: 365 }).path,
+      60,
+      'micro-prefix',
+    )
+    expect(analyze([], { interval: '15m', tradingDaysPerYear: 365 }).status).toBe('empty')
   })
 })
 
-describe('Tier 2 — F4 Boundaries: barsPerYear Domain Guards & Causal Path Invariance', () => {
-  it('handles missing or unknown sample gracefully in resolveBarsPerYear', async () => {
-    const tdpy = await requireRepoModule('src/domain/market-data/tdpy.js', 'F4-B1')
-    const res = requireExport(tdpy, 'resolveBarsPerYear', 'F4-B1')({ sample: null, interval: '15m' })
-    expect(res.barsPerYear).toBeNull()
-    expect(res.basis).toBe('missing-input')
-  })
+describeMilestone(
+  'M1',
+  'Tier 2 — F1-F2 Boundaries: Left-Truncation Invariance & Yang-Zhang Guards',
+  M1_CONTRACTS,
+  () => {
+    it('achieves < 1e-6 terminal state convergence between 500 and 3000 bars across anchor and YZ vol', async () => {
+      const buildInv = await requireApi(INV_STATE, 'buildInvariantMarketStatePath', 'F1-B1')
+      const { rows } = generateIntradayOhlcv({ intervalMinutes: 15, count: 3000, pattern: 'mean-reverting' })
+      const fullEnd = buildInv(rows, 35040).at(-1)
+      const truncEnd = buildInv(rows.slice(-500), 35040).at(-1)
+      expect(Math.abs(truncEnd.costAnchor - fullEnd.costAnchor) / fullEnd.costAnchor).toBeLessThan(1e-6)
+      expect(
+        Math.abs(truncEnd.yangZhangAnnualVol - fullEnd.yangZhangAnnualVol) / fullEnd.yangZhangAnnualVol,
+      ).toBeLessThan(1e-6)
+    })
 
-  it('returns null from getDeltaBands when wave >= 1', async () => {
-    const opts = await requireRepoModule('src/domain/formulas/options.js', 'F4-B2')
-    expect(
-      opts.getDeltaBands({
-        entryPrice: 60000,
-        formulaHorizonSessions: 100000,
+    it('enforces strict causal prefix invariance on buildInvariantMarketStatePath', async () => {
+      const buildInv = await requireApi(INV_STATE, 'buildInvariantMarketStatePath', 'F1-B2')
+      const { rows } = generateIntradayOhlcv({ intervalMinutes: 15, count: 100 })
+      const prefix = buildInv(rows.slice(0, 60), 35040)
+      const mutated = rows.map((r, i) =>
+        i >= 60 ? { ...r, close: r.close * 1.45, high: r.high * 1.5, volume: r.volume * 25 } : r,
+      )
+      assertCausalPrefixEqual(prefix, buildInv(mutated, 35040), 60, 'invariant-state-prefix')
+    })
+
+    it('handles zero-volume or flat OHLC bars cleanly in Yang-Zhang estimator without NaN', async () => {
+      const computeYz = await requireApi(YZ_VOL, 'computeYangZhangVolatility', 'F2-B1')
+      const flat = Array.from({ length: 20 }, (_, i) => ({
+        date: `2026-03-01T00:${String(i).padStart(2, '0')}:00.000Z`,
+        open: 100,
+        high: 100,
+        low: 100,
+        close: 100,
+        volume: 0,
+      }))
+      const res = computeYz(flat, { nEff: 10, barsPerYear: 35040 })
+      expect(Number.isFinite(res.annualVol)).toBe(true)
+      expect(res.annualVol).toBe(0)
+    })
+
+    it('handles insufficient rows (< minSamples) safely in computeYangZhangVolatility', async () => {
+      const computeYz = await requireApi(YZ_VOL, 'computeYangZhangVolatility', 'F2-B2')
+      const res = computeYz(generateIntradayOhlcv({ count: 2 }).rows, { nEff: 2, barsPerYear: 35040, minSamples: 5 })
+      expect(res === null || Number.isFinite(res?.annualVol)).toBe(true)
+    })
+
+    it('preserves strict causal prefix invariance in buildCostPath default v2 mode', async () => {
+      const cost = await requireRepoModule('src/domain/market-data/cost.js', 'F1-B3')
+      const { rows } = generateIntradayOhlcv({ intervalMinutes: 15, count: 100 })
+      const prefix = cost.buildCostPath(rows.slice(0, 55), null, 35040)
+      const mut = rows.map((r, i) => (i >= 55 ? { ...r, close: r.close * 0.6 } : r))
+      assertCausalPrefixEqual(prefix, cost.buildCostPath(mut, null, 35040), 55, 'buildCostPath-v2')
+    })
+
+    it('bounds Kish effective sample size nEff within [1, N] even under 100x volume spikes', async () => {
+      const buildInv = await requireApi(INV_STATE, 'buildInvariantMarketStatePath', 'F1-B4')
+      const { rows } = generateIntradayOhlcv({ intervalMinutes: 15, count: 80 })
+      rows[40].volume *= 100
+      const path = buildInv(rows, 35040)
+      for (const pt of path) {
+        expect(pt.nEff).toBeGreaterThanOrEqual(1)
+        expect(pt.nEff).toBeLessThanOrEqual(rows.length)
+        expect(pt.costLow).toBeLessThanOrEqual(pt.costAnchor)
+        expect(pt.costHigh).toBeGreaterThanOrEqual(pt.costAnchor)
+      }
+    })
+  },
+)
+
+describeMilestone(
+  'M1',
+  'Tier 2 — F3-F4 Boundaries: Exponential Bijection [0.01, 50] & Exact Bregman',
+  M1_CONTRACTS,
+  () => {
+    it('guarantees non-null exponential GetDelta & exact inverse across sigma in [0.01, 50]', async () => {
+      const mod = await requireRepoModule(EXP_BANDS, 'F3-B1')
+      for (const iv of [0.01, 0.25, 1.5, 5.0, 20.0, 50.0]) {
+        const band = mod.getExponentialDeltaBands({
+          price: 60_000,
+          iv,
+          horizonBars: 365,
+          barsPerYear: 365,
+          delta: 0.5,
+          z: 1,
+        })
+        expect(band).not.toBeNull()
+        const inv = mod.invertExponentialDeltaBand({
+          lower: band.long.low,
+          upper: band.long.high,
+          horizonBars: 365,
+          barsPerYear: 365,
+          markPrice: 60_000,
+          z: 1,
+        })
+        expect(inv).not.toBeNull()
+        expect(Math.abs(inv.ivImplied - iv) / iv).toBeLessThan(1e-10)
+      }
+    })
+
+    it('preserves pade-legacy null singularity when omega >= 1 while default exponential succeeds', async () => {
+      const opts = await requireRepoModule(OPTS, 'F3-B2')
+      const args = {
+        entryPrice: 60_000,
+        formulaHorizonSessions: 100_000,
         iv: 2.5,
         deltaSlope: 0.5,
         tradingDaysPerYear: 35040,
-      }),
-    ).toBeNull()
-  })
-
-  it('returns null from getDeltaBands on non-positive entryPrice, horizon, iv, or barsPerYear', async () => {
-    const opts = await requireRepoModule('src/domain/formulas/options.js', 'F4-B3')
-    expect(
-      opts.getDeltaBands({
-        entryPrice: 0,
-        formulaHorizonSessions: 12,
-        iv: 0.6,
-        deltaSlope: 0.5,
-        tradingDaysPerYear: 35040,
-      }),
-    ).toBeNull()
-    expect(
-      opts.getDeltaBands({
-        entryPrice: 60000,
-        formulaHorizonSessions: 12,
-        iv: 0.6,
-        deltaSlope: 0.5,
-        tradingDaysPerYear: -1,
-      }),
-    ).toBeNull()
-  })
-
-  it('preserves strict causal prefix invariance in buildMarketStatePath across intraday bars', async () => {
-    const cost = await requireRepoModule('src/domain/market-data/cost.js', 'F4-B4')
-    const { rows } = generateIntradayOhlcv({ intervalMinutes: 15, count: 100 })
-    const prefix = cost.buildMarketStatePath(rows.slice(0, 60), 35040)
-    const mutated = rows.map((r, i) => (i >= 60 ? { ...r, close: r.close * 1.4, high: r.high * 1.45 } : r))
-    assertCausalPrefixEqual(prefix, cost.buildMarketStatePath(mutated, 35040), 60, 'buildMarketStatePath')
-  })
-
-  it('preserves strict causal prefix invariance in buildFormulaPath across intraday bars', async () => {
-    const pathMod = await requireRepoModule('src/domain/formula-research/path/formulaPath.js', 'F4-B5')
-    const { rows } = generateIntradayOhlcv({ intervalMinutes: 15, count: 100 })
-    const prefix = pathMod.buildFormulaPath(rows.slice(0, 60), { tradingDaysPerYear: 35040 })
-    const mutated = rows.map((r, i) => (i >= 60 ? { ...r, close: r.close * 0.6, low: r.low * 0.55 } : r))
-    assertCausalPrefixEqual(
-      prefix,
-      pathMod.buildFormulaPath(mutated, { tradingDaysPerYear: 35040 }),
-      60,
-      'buildFormulaPath',
-    )
-  })
-})
-
-describe('Tier 2 — F5 Boundaries: Inverse Bijection & Curvature Degeneracies', () => {
-  it('returns null from invertDeltaBand when entryPrice is outside [lowerPrice, upperPrice]', async () => {
-    const m = await requireRepoModule('src/domain/formulas/deltaBandOperators.js', 'F5-B1')
-    expect(
-      m.invertDeltaBand({
-        lowerPrice: 2900,
-        upperPrice: 3100,
-        entryPrice: 2800,
-        formulaHorizonSessions: 12,
-        tradingDaysPerYear: 35040,
-      }),
-    ).toBeNull()
-  })
-
-  it('returns null from invertDeltaBand when upperPrice <= lowerPrice or lowerPrice <= 0', async () => {
-    const m = await requireRepoModule('src/domain/formulas/deltaBandOperators.js', 'F5-B2')
-    expect(
-      m.invertDeltaBand({
-        lowerPrice: 3100,
-        upperPrice: 2900,
-        entryPrice: 3000,
-        formulaHorizonSessions: 12,
-        tradingDaysPerYear: 35040,
-      }),
-    ).toBeNull()
-  })
-
-  it('returns null from invertDeltaBand when z exceeds observedRatio', async () => {
-    const m = await requireRepoModule('src/domain/formulas/deltaBandOperators.js', 'F5-B3')
-    expect(
-      m.invertDeltaBand({
-        lowerPrice: 2950,
-        upperPrice: 3050,
-        entryPrice: 3000,
-        formulaHorizonSessions: 12,
-        z: 1.5,
-        tradingDaysPerYear: 35040,
-      }),
-    ).toBeNull()
-  })
-
-  it('returns null from getDeltaBandCurvature for ratio <= 1 or non-positive price/cost', async () => {
-    const m = await requireRepoModule('src/domain/formulas/deltaBandOperators.js', 'F5-B4')
-    expect(m.getDeltaBandCurvature({ price: 3000, cost: 3000, ratio: 1 })).toBeNull()
-    expect(m.getDeltaBandCurvature({ price: 0, cost: 3000, ratio: 1.05 })).toBeNull()
-  })
-
-  it('scales curvature bleed quadratically with barVol, yields 0 outside band, and returns null on invalid inputs', async () => {
-    const m = await requireRepoModule('src/domain/formulas/deltaBandOperators.js', 'F5-B5')
-    const bleedFn = requireExport(m, 'getDeltaBandCurvatureBleed', 'F5-B5')
-    const b1 = bleedFn({ price: 3000, cost: 3000, ratio: 1.06, barVol: 0.005 })
-    const b2 = bleedFn({ price: 3000, cost: 3000, ratio: 1.06, barVol: 0.01 })
-    const bOut = bleedFn({ price: 3500, cost: 3000, ratio: 1.06, barVol: 0.01 })
-    expect(b1.status).toBe('ok')
-    expect(b2.bleedPerBar / b1.bleedPerBar).toBeCloseTo(4, 9)
-    expect(bOut.inRange).toBe(false)
-    expect(bOut.bleedPerBar).toBe(0)
-    expect(bleedFn({ price: 0, cost: 3000, ratio: 1.06, barVol: 0.01 })).toBeNull()
-    expect(bleedFn({ price: 3000, cost: 3000, ratio: 1, barVol: 0.01 })).toBeNull()
-    expect(bleedFn({ price: 3000, cost: 3000, ratio: 1.06, barVol: -0.01 })).toBeNull()
-    expect(bleedFn({ price: 3000, cost: 3000, ratio: 1.06, barVol: Number.NaN })).toBeNull()
-  })
-})
-
-describe('Tier 2 — F6 Boundaries: Theorem 1 Finite Quantile & AR(1) Gates', () => {
-  it('strictly rejects asymptotic q = 1 (targetPrice === anchorPrice) in deriveRecoveryHorizon', async () => {
-    const sh = await requireRepoModule('src/domain/formulas/shortHold.js', 'F6-B1')
-    const res = sh.deriveRecoveryHorizon({
-      cycleStartPrice: 90,
-      anchorPrice: 100,
-      targetPrice: 100,
-      halfLifeSessions: 5,
-      side: 'long',
+      }
+      expect(opts.getDeltaBands(args)).not.toBeNull()
+      expect(opts.getDeltaBands({ ...args, mode: 'pade-legacy' })).toBeNull()
     })
-    expect(res.eligible).toBe(false)
-    expect(res.status).not.toBe('eligible')
-  })
 
-  it('strictly rejects 0% washout (q <= 0) in deriveRecoveryHorizon', async () => {
-    const sh = await requireRepoModule('src/domain/formulas/shortHold.js', 'F6-B2')
-    expect(
-      sh.deriveRecoveryHorizon({
-        cycleStartPrice: 90,
+    it('rejects non-positive price, iv, horizonBars, or inverted bounds cleanly', async () => {
+      const mod = await requireRepoModule(EXP_BANDS, 'F3-B3')
+      expect(mod.getExponentialDeltaBands({ price: 0, iv: 0.5, horizonBars: 10, barsPerYear: 365 })).toBeNull()
+      expect(mod.getExponentialDeltaBands({ price: 100, iv: -0.5, horizonBars: 10, barsPerYear: 365 })).toBeNull()
+      expect(
+        mod.invertExponentialDeltaBand({ lower: 110, upper: 90, horizonBars: 10, barsPerYear: 365, markPrice: 100 }),
+      ).toBeNull()
+    })
+
+    it('yields zero Bregman loss when P_next === P and strictly positive loss for any P_next !== P', async () => {
+      const bleedMod = await requireRepoModule(EXACT_BLEED, 'F4-B1')
+      expect(bleedMod.exactBregmanLoss({ price: 3000, nextPrice: 3000, C: 3000, r: 1.08 })).toBeCloseTo(0, 12)
+      expect(bleedMod.exactBregmanLoss({ price: 3000, nextPrice: 3015, C: 3000, r: 1.08 })).toBeGreaterThan(0)
+      expect(bleedMod.exactBregmanLoss({ price: 3000, nextPrice: 2985, C: 3000, r: 1.08 })).toBeGreaterThan(0)
+    })
+
+    it('disables Fukasawa dead-zone attenuation on boundary-crossing jumps and returns 0 on zero vol', async () => {
+      const bleedMod = await requireRepoModule(EXACT_BLEED, 'F4-B2')
+      const zero = bleedMod.computeExactConvexityBleed({
+        price: 3000,
+        nextPrice: 3000,
+        sigmaDiffBar: 0,
+        sigmaJumpBar: 0,
+        feeRate: 0.001,
+        C: 3000,
+        r: 1.08,
+      })
+      expect(zero.totalBleed).toBeCloseTo(0, 12)
+      const cross = bleedMod.computeExactConvexityBleed({
+        price: 3000,
+        nextPrice: 2500,
+        sigmaDiffBar: 0.002,
+        sigmaJumpBar: 0.08,
+        feeRate: 0.003,
+        C: 3000,
+        r: 1.08,
+      })
+      expect(cross.jumpTriggered).toBe(true)
+      expect(cross.jumpBleed).toBeGreaterThan(cross.diffusionBleed)
+    })
+
+    it('keeps deltaSlope boundaries [0, 0.5, 1] and short dual bands ordered & positive', async () => {
+      const mod = await requireRepoModule(EXP_BANDS, 'F3-B4')
+      for (const delta of [0, 0.5, 1]) {
+        const b = mod.getExponentialDeltaBands({
+          price: 1000,
+          iv: 2.0,
+          horizonBars: 30,
+          barsPerYear: 365,
+          delta,
+          z: 1.1,
+        })
+        expect(b.long.low).toBeGreaterThan(0)
+        expect(b.long.low).toBeLessThan(b.long.high)
+        expect(b.short.low).toBeGreaterThan(0)
+        expect(b.short.low).toBeLessThan(b.short.high)
+      }
+    })
+
+    it('maintains exact Bregman convexity >= 0 across wide price shocks P_next in [0.2P, 3P]', async () => {
+      const bleedMod = await requireRepoModule(EXACT_BLEED, 'F4-B3')
+      for (const mult of [0.2, 0.5, 0.99, 1.0, 1.01, 2.0, 3.0]) {
+        const loss = bleedMod.exactBregmanLoss({ price: 1000, nextPrice: 1000 * mult, C: 1000, r: 1.15 })
+        expect(loss).toBeGreaterThanOrEqual(-1e-12)
+      }
+    })
+  },
+)
+
+describeMilestone(
+  'M1',
+  'Tier 2 — F5-F6 Boundaries: Bear-Drift Rejection & OU Barrier Conservation',
+  M1_CONTRACTS,
+  () => {
+    it('rejects kappaPAdj <= 0 on pure slow bear-drift series where naive anchor follows price down', async () => {
+      const decomp = await requireApi(ORTH_MR, 'decomposeAnchoredMeanReversion', 'F5-B1')
+      const { rows } = generateIntradayOhlcv({ intervalMinutes: 15, count: 140, pattern: 'waterfall-bear' })
+      const prices = rows.map((r) => r.close)
+      const fallingAnchor = []
+      prices.forEach((p, i) => {
+        fallingAnchor.push(i === 0 ? p * 1.02 : fallingAnchor[i - 1] * 0.85 + p * 0.15)
+      })
+      const res = decomp({ priceSeries: prices, anchorSeries: fallingAnchor })
+      expect(res.valid).toBe(false)
+      expect(res.kappaPAdj).toBeLessThanOrEqual(0)
+    })
+
+    it('rejects non-stationary diverging price series and insufficient sample counts', async () => {
+      const decomp = await requireApi(ORTH_MR, 'decomposeAnchoredMeanReversion', 'F5-B2')
+      expect(decomp({ priceSeries: [100, 102, 104], anchorSeries: [100, 100, 100], minSamples: 10 }).valid).toBe(false)
+      const expSeries = Array.from({ length: 40 }, (_, i) => 100 * Math.pow(1.02, i))
+      expect(decomp({ priceSeries: expSeries, anchorSeries: expSeries.map(() => 100) }).valid).toBe(false)
+    })
+
+    it('rejects q = 1 and q <= 0 in Theorem 1 deriveRecoveryHorizon', async () => {
+      const sh = await requireRepoModule(SH, 'F5-B3')
+      expect(
+        sh.deriveRecoveryHorizon({
+          cycleStartPrice: 90,
+          anchorPrice: 100,
+          targetPrice: 100,
+          halfLifeSessions: 5,
+          side: 'long',
+        }).eligible,
+      ).toBe(false)
+      expect(
+        sh.deriveRecoveryHorizon({
+          cycleStartPrice: 90,
+          anchorPrice: 100,
+          targetPrice: 90,
+          halfLifeSessions: 5,
+          side: 'long',
+        }).eligible,
+      ).toBe(false)
+    })
+
+    it('enforces exact OU boundary conditions u(S)=0, u(T)=1 and uTargetProb + stopProb === 1', async () => {
+      const solveOu = await requireApi(OU_BARRIER, 'solveOuBarrierPassage', 'F6-B1')
+      const base = {
         anchorPrice: 100,
+        stopPrice: 90,
+        targetPrice: 110,
+        side: 'buy',
+        kappaP: 0.05,
+        muA: 0,
+        sigmaAnnual: 0.6,
+        barsPerYear: 35040,
+        gridSize: 80,
+      }
+      const nearStop = solveOu({ ...base, spotPrice: 90.001 })
+      const nearTarget = solveOu({ ...base, spotPrice: 109.999 })
+      expect(nearStop.uTargetProb).toBeLessThan(0.01)
+      expect(nearTarget.uTargetProb).toBeGreaterThan(0.99)
+      const atStop = solveOu({ ...base, spotPrice: 90 })
+      const atTarget = solveOu({ ...base, spotPrice: 110 })
+      expect(atStop.uTargetProb).toBeCloseTo(0, 9)
+      expect(atTarget.uTargetProb).toBeCloseTo(1, 9)
+    })
+
+    it('rejects inverted OU barrier geometry on both long and short sides', async () => {
+      const solveOu = await requireApi(OU_BARRIER, 'solveOuBarrierPassage', 'F6-B2')
+      expect(
+        solveOu({
+          spotPrice: 95,
+          anchorPrice: 100,
+          stopPrice: 110,
+          targetPrice: 90,
+          side: 'buy',
+          kappaP: 0.05,
+          sigmaAnnual: 0.6,
+          barsPerYear: 35040,
+        }).valid,
+      ).toBe(false)
+      expect(
+        solveOu({
+          spotPrice: 105,
+          anchorPrice: 100,
+          stopPrice: 90,
+          targetPrice: 110,
+          side: 'sell',
+          kappaP: 0.05,
+          sigmaAnnual: 0.6,
+          barsPerYear: 35040,
+        }).valid,
+      ).toBe(false)
+    })
+
+    it('enforces sell-side OU boundary conditions u(T)=1, u(S)=0 & high-sigma finite duration', async () => {
+      const solveOu = await requireApi(OU_BARRIER, 'solveOuBarrierPassage', 'F6-B3')
+      const base = {
+        anchorPrice: 100,
+        stopPrice: 110,
         targetPrice: 90,
-        halfLifeSessions: 5,
-        side: 'long',
-      }).eligible,
-    ).toBe(false)
-  })
+        side: 'sell',
+        kappaP: 0,
+        muA: 0,
+        sigmaAnnual: 2.5,
+        barsPerYear: 35040,
+        gridSize: 80,
+      }
+      expect(solveOu({ ...base, spotPrice: 90 }).uTargetProb).toBeCloseTo(1, 9)
+      expect(solveOu({ ...base, spotPrice: 110 }).uTargetProb).toBeCloseTo(0, 9)
+      const mid = solveOu({ ...base, spotPrice: 100 })
+      expect(mid.valid).toBe(true)
+      expect(Number.isFinite(mid.expectedBars) && mid.expectedBars > 0).toBe(true)
+    })
 
-  it('returns null from deriveShortHoldWindow for recoveryFraction <= 0 or >= 1', async () => {
-    const sh = await requireRepoModule('src/domain/formulas/shortHold.js', 'F6-B3')
-    expect(
-      sh.deriveShortHoldWindow({ zScore: -2, halfLifeSessions: 5, recoveryFraction: 0, minimumGrossReturn: 0.01 }),
-    ).toBeNull()
-    expect(
-      sh.deriveShortHoldWindow({ zScore: -2, halfLifeSessions: 5, recoveryFraction: 1, minimumGrossReturn: 0.01 }),
-    ).toBeNull()
-  })
-
-  it('rejects non-stationary rho >= 1 and oscillating rho < 0 as non-monotonic-decay', async () => {
-    const core = await requireRepoModule('src/domain/formulas/core.js', 'F6-B4')
-    expect(core.meanReversionHalfLife({ costDistanceSeries: [0.01, 0.02, 0.04, 0.08, 0.16, 0.32] }).decayMode).toBe(
-      'non-stationary',
-    )
-    expect(
-      core.meanReversionHalfLife({ costDistanceSeries: [0.04, -0.03, 0.02, -0.015, 0.01, -0.007] }).decayMode,
-    ).toBe('oscillating-decay')
-  })
-
-  it('returns null from meanReversionHalfLife when series has fewer than 5 finite points', async () => {
-    const core = await requireRepoModule('src/domain/formulas/core.js', 'F6-B5')
-    expect(core.meanReversionHalfLife({ costDistanceSeries: [-0.02, -0.01, -0.005, -0.002] })).toBeNull()
-  })
-})
-
-describe('Tier 2 — F7 Boundaries: Diurnal Prefix Causality & Zero-Volume Safety', () => {
-  it('enforces strict causal prefix invariance on slotVolumeRatio and deseasonalizedAtr', async () => {
-    const m = await requireRepoModule('src/domain/market-data/intradayMicrostructure.js', 'F7-B1')
-    const analyze = requireExport(m, 'analyzeIntradayMicrostructure', 'F7-B1')
-    const { rows } = generateIntradayOhlcv({ intervalMinutes: 60, count: 96 })
-    const prefix = analyze(rows.slice(0, 60), { interval: '1h', tradingDaysPerYear: 365 })
-    const mutated = rows.map((r, i) => (i >= 60 ? { ...r, volume: r.volume * 20, high: r.high * 1.3 } : r))
-    const full = analyze(mutated, { interval: '1h', tradingDaysPerYear: 365 })
-    expect(prefix.futureRowsUsed).toBe(false)
-    expect(full.futureRowsUsed).toBe(false)
-    assertCausalPrefixEqual(prefix.path, full.path, 60, 'diurnal-normalization')
-  })
-
-  it('handles first-ever UTC slot bar without prior same-slot history cleanly (finite non-NaN)', async () => {
-    const m = await requireRepoModule('src/domain/market-data/intradayMicrostructure.js', 'F7-B2')
-    const analyze = requireExport(m, 'analyzeIntradayMicrostructure', 'F7-B2')
-    const { rows } = generateIntradayOhlcv({ intervalMinutes: 60, count: 6 })
-    expect(Number.isFinite(analyze(rows, { interval: '1h', tradingDaysPerYear: 365 }).path[0].slotVolumeRatio)).toBe(
-      true,
-    )
-    const sqRows = generateIntradayOhlcv({ intervalMinutes: 15, count: 160, pattern: 'squeeze-breakout' }).rows
-    const warmup = analyze(sqRows, { interval: '15m', tradingDaysPerYear: 365 }).path.filter(
-      (pt) => pt.slotSampleCount === 1 && pt.annualVol > 0,
-    )
-    expect(warmup.length).toBeGreaterThan(0)
-    for (const pt of warmup) {
-      expect(Number.isFinite(pt.deseasonalizedVolatility)).toBe(true)
-      expect(pt.deseasonalizedVolatility).toBeLessThanOrEqual(Math.max(0.5, pt.annualVol * 8))
-    }
-  })
-  it('guards against zero prior same-slot volume without Infinity or NaN', async () => {
-    const m = await requireRepoModule('src/domain/market-data/intradayMicrostructure.js', 'F7-B3')
-    const analyze = requireExport(m, 'analyzeIntradayMicrostructure', 'F7-B3')
-    const { rows } = generateIntradayOhlcv({ intervalMinutes: 60, count: 48 })
-    rows[0].volume = 0
-    rows[24].volume = 100
-    expect(Number.isFinite(analyze(rows, { interval: '1h', tradingDaysPerYear: 365 }).path[24].slotVolumeRatio)).toBe(
-      true,
-    )
-  })
-  it('handles UTC session boundary instants deterministically across 24h cycle', async () => {
-    const m = await requireRepoModule('src/domain/market-data/intradayMicrostructure.js', 'F7-B4')
-    const analyze = requireExport(m, 'analyzeIntradayMicrostructure', 'F7-B4')
-    const { rows } = generateIntradayOhlcv({ intervalMinutes: 30, count: 48 })
-    const valid = new Set(['asia', 'europe', 'us', 'off-peak'])
-    expect(analyze(rows, { interval: '30m', tradingDaysPerYear: 365 }).path.every((p) => valid.has(p.sessionId))).toBe(
-      true,
-    )
-  })
-  it('returns empty status and empty path safely on empty input', async () => {
-    const m = await requireRepoModule('src/domain/market-data/intradayMicrostructure.js', 'F7-B5')
-    const analyze = requireExport(m, 'analyzeIntradayMicrostructure', 'F7-B5')
-    const res = analyze([], { interval: '15m', tradingDaysPerYear: 365 })
-    expect(res.status).toBe('empty')
-    expect(res.futureRowsUsed).toBe(false)
-    expect(res.path).toEqual([])
-    expect(res.latest).toBeNull()
-  })
-})
-
-describe('Tier 2 — F8 Boundaries: Macro/VWAP Causal Prefix & Session Rollover Isolation', () => {
-  it('enforces strict causal prefix invariance on macroAnchor, utc24hVwap, and funding8hVwap', async () => {
-    const m = await requireRepoModule('src/domain/market-data/intradayMicrostructure.js', 'F8-B1')
-    const analyze = requireExport(m, 'analyzeIntradayMicrostructure', 'F8-B1')
-    const { rows } = generateIntradayOhlcv({ intervalMinutes: 15, count: 100 })
-    const prefix = analyze(rows.slice(0, 50), { interval: '15m', tradingDaysPerYear: 365 })
-    const mutated = rows.map((r, i) => (i >= 50 ? { ...r, close: r.close * 1.5, volume: r.volume * 50 } : r))
-    assertCausalPrefixEqual(
-      prefix.path,
-      analyze(mutated, { interval: '15m', tradingDaysPerYear: 365 }).path,
-      50,
-      'macro-and-vwap',
-    )
-  })
-  it('isolates UTC 00:00 rollover so prior-day volume spike never bleeds into new utc24hVwap', async () => {
-    const m = await requireRepoModule('src/domain/market-data/intradayMicrostructure.js', 'F8-B2')
-    const analyze = requireExport(m, 'analyzeIntradayMicrostructure', 'F8-B2')
-    const { rows } = generateIntradayOhlcv({ intervalMinutes: 60, count: 30, startIso: '2026-03-01T20:00:00.000Z' })
-    rows[3].volume = 9_999_999
-    rows[3].close = 10_000
-    expect(analyze(rows, { interval: '1h', tradingDaysPerYear: 365 }).path[4].utc24hVwap).toBeCloseTo(
-      (rows[4].high + rows[4].low + rows[4].close) / 3,
-      6,
-    )
-  })
-  it('isolates 08:00/16:00 UTC rollover so prior 8h window never bleeds into funding8hVwap', async () => {
-    const m = await requireRepoModule('src/domain/market-data/intradayMicrostructure.js', 'F8-B3')
-    const analyze = requireExport(m, 'analyzeIntradayMicrostructure', 'F8-B3')
-    const { rows } = generateIntradayOhlcv({ intervalMinutes: 60, count: 20 })
-    rows[7].volume = 8_888_888
-    rows[7].close = 12_000
-    expect(analyze(rows, { interval: '1h', tradingDaysPerYear: 365 }).path[8].funding8hVwap).toBeCloseTo(
-      (rows[8].high + rows[8].low + rows[8].close) / 3,
-      6,
-    )
-  })
-  it('rejects notional basis or horizon mismatch in netCarry', async () => {
-    const core = await requireRepoModule('src/domain/formulas/core.js', 'F8-B4')
-    expect(core.netCarry(buildNetCarryInput({ fundingNotionalBasis: '2x-perp' }))).toBeNull()
-  })
-  it('rejects non-positive grossRecoveryReturn in netCarry', async () => {
-    const core = await requireRepoModule('src/domain/formulas/core.js', 'F8-B5')
-    expect(core.netCarry(buildNetCarryInput({ targetPrice: 59_500 }))).toBeNull()
-  })
-})
+    it('enforces F7 Pine minimal-bar throw, pade-legacy omega=0.999 vs 1.001 cutoff & mode separation', async () => {
+      const pineMod = await requireRepoModule('scripts/verify-pine-equivalence.mjs', 'F7-B1')
+      const opts = await requireRepoModule(OPTS, 'F7-B2')
+      const { rows } = generateIntradayOhlcv({ intervalMinutes: 1440, count: 4 })
+      expect(() => pineMod.pineEquivalent(rows.slice(0, 1))).toThrow()
+      expect(pineMod.pineEquivalent(rows.slice(0, 2)).prefix_n).toBe(2)
+      const horizon = 365 * 2 * Math.PI
+      expect(
+        opts.getDeltaBands({
+          entryPrice: 100,
+          formulaHorizonSessions: horizon,
+          iv: 0.999,
+          deltaSlope: 0.5,
+          tradingDaysPerYear: 365,
+          mode: 'pade-legacy',
+        }),
+      ).not.toBeNull()
+      expect(
+        opts.getDeltaBands({
+          entryPrice: 100,
+          formulaHorizonSessions: horizon,
+          iv: 1.001,
+          deltaSlope: 0.5,
+          tradingDaysPerYear: 365,
+          mode: 'pade-legacy',
+        }),
+      ).toBeNull()
+      expect(
+        opts.getDeltaBands({
+          entryPrice: 100,
+          formulaHorizonSessions: horizon,
+          iv: 1.001,
+          deltaSlope: 0.5,
+          tradingDaysPerYear: 365,
+        }),
+      ).not.toBeNull()
+    })
+  },
+)

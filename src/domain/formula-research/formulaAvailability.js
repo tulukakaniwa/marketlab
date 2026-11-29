@@ -1,4 +1,4 @@
-import { meanReversionHalfLife } from '../formulas/core.js'
+import { decomposeAnchoredMeanReversion } from '../formulas/orthogonalMeanReversion.js'
 import { formulaStages } from '../formulas/registry.js'
 import { formatFormulaInputList, formatFormulaInputToken, formatFormulaReasonList } from './formulaInputLabels.js'
 
@@ -84,7 +84,7 @@ const AVAILABILITY_RULES = Object.freeze({
     ]),
   volatility: (ctx) =>
     compact([
-      positive(ctx.market?.annualVol) ? null : 'realized-volatility',
+      positive(ctx.market?.yangZhangAnnualVol ?? ctx.market?.annualVol) ? null : 'realized-volatility',
       finite(ctx.market?.atrPercent) ? null : 'atr-percent',
       positive(ctx.graph?.inputs?.tradingDaysPerYear) ? null : 'trading-days-per-year',
     ]),
@@ -92,17 +92,7 @@ const AVAILABILITY_RULES = Object.freeze({
   'option-greeks': optionMissing,
   'asian-option': asianMissing,
   'lp-inventory': lpInventoryMissing,
-  'liquidity-fingerprint': (ctx) =>
-    ctx.graph?.liquidityFingerprint?.prices?.length
-      ? []
-      : compact([
-          positive(ctx.market?.markPrice ?? ctx.graph?.inputs?.entryPrice) ? null : 'mark-price',
-          positive(ctx.market?.annualVol ?? ctx.graph?.inputs?.iv) ? null : 'realized-volatility',
-          positive(ctx.graph?.inputs?.tradingDaysPerYear) ? null : 'trading-days-per-year',
-          'liquidity-fingerprint-output',
-        ]),
   'lp-pool-coverage': lpPoolCoverageMissing,
-  'amm-geometry': (ctx) => (positive(ctx.market?.markPrice ?? ctx.graph?.inputs?.entryPrice) ? [] : ['mark-price']),
   'capital-efficiency': lpCapitalEfficiencyMissing,
   funding: fundingMissing,
   portfolio: portfolioMissing,
@@ -111,12 +101,20 @@ const AVAILABILITY_RULES = Object.freeze({
   'risk-surface': riskSurfaceMissing,
   'net-lp-efficiency': netLpMissing,
   'net-carry': netCarryMissing,
-  'mean-reversion': (ctx) => (ctx.meanReversion ? [] : ['cost-distance-series']),
+  'mean-reversion': (ctx) => {
+    if (ctx.meanReversion?.valid) return []
+    if (ctx.meanReversion?.rejectReason) {
+      return { state: 'model-gate-failed', missingInputs: [], blockedReasons: [ctx.meanReversion.rejectReason] }
+    }
+    return ['cost-distance-series']
+  },
   'dynamic-holding-state': dynamicHoldingMissing,
   'gamma-pnl': gammaMissing,
   'vol-confidence': (ctx) =>
     compact([
-      positive(ctx.market?.annualVol ?? ctx.graph?.inputs?.iv) ? null : 'realized-volatility',
+      positive(ctx.market?.yangZhangAnnualVol ?? ctx.market?.annualVol ?? ctx.graph?.inputs?.iv)
+        ? null
+        : 'realized-volatility',
       ctx.activeRows.length >= 5 ? null : 'volatility-sample-size',
     ]),
   'state-recurrence': (ctx) => {
@@ -192,13 +190,23 @@ function normalizeContext(context) {
   const activeLength = costPath.length ? Math.min(rows.length, costPath.length) : rows.length
   const activeRows = rows.slice(0, activeLength)
   const activeCosts = costPath.slice(0, activeLength)
-  const costDistanceSeries = activeCosts
-    .map((cost, index) =>
-      positive(cost?.anchor) && positive(activeRows[index]?.close)
-        ? (activeRows[index].close - cost.anchor) / cost.anchor
-        : null,
-    )
-    .filter(finite)
+  const latestFormulaRow = formulaPath.at(-1) ?? null
+  const pathMr = latestFormulaRow?.fieldStates?.formulaHorizonSessions?.context?.meanReversion ?? null
+  const mr =
+    pathMr ??
+    decomposeAnchoredMeanReversion({
+      priceSeries: activeRows.map((row) => row?.close),
+      anchorSeries: activeCosts.map((cost) => cost?.anchor),
+      minTStat: 1.5,
+    })
+  const meanReversion = mr
+    ? {
+        ...mr,
+        arCoefficient: mr.rhoPAdj ?? mr.arCoefficient ?? null,
+        halfLifeSessions: mr.halfLifeBars ?? mr.halfLifeSessions ?? null,
+        decayMode: mr.regime ?? mr.decayMode ?? 'non-stationary',
+      }
+    : null
   return {
     graph: context.graph ?? {},
     market: context.market ?? null,
@@ -206,8 +214,8 @@ function normalizeContext(context) {
     activeRows,
     costPath: activeCosts,
     formulaPath,
-    latestFormulaRow: formulaPath.at(-1) ?? null,
-    meanReversion: meanReversionHalfLife({ costDistanceSeries }),
+    latestFormulaRow,
+    meanReversion,
   }
 }
 
@@ -228,12 +236,17 @@ function deltaBandMissing(ctx) {
     }
   }
   const long = ctx.graph?.deltaBands?.long
-  if (long && [long.low, long.cost, long.high].every(finite)) return []
+  const short = ctx.graph?.deltaBands?.short
+  const longReady = long && [long.low, long.cost, long.high].every(finite)
+  const shortReady = short && [short.low, short.cost, short.high].every(finite)
+  if (longReady || shortReady) return []
   return unique(
     compact([
       positive(ctx.graph?.inputs?.entryPrice ?? ctx.market?.markPrice) ? null : 'entry-price',
       positive(ctx.graph?.inputs?.formulaHorizonSessions) ? null : 'formula-derived-horizon',
-      positive(ctx.graph?.inputs?.iv ?? ctx.market?.annualVol) ? null : 'realized-volatility',
+      positive(ctx.graph?.inputs?.iv ?? ctx.market?.yangZhangAnnualVol ?? ctx.market?.annualVol)
+        ? null
+        : 'realized-volatility',
       positive(ctx.graph?.inputs?.tradingDaysPerYear) ? null : 'trading-days-per-year',
       ...fieldMissing(ctx, 'deltaUpper'),
     ]),
@@ -373,7 +386,11 @@ function dynamicHoldingMissing(ctx) {
   }
   return unique(
     compact([
-      ctx.meanReversion?.decayMode === 'monotonic-decay' ? null : 'monotonic-mean-reversion',
+      ctx.meanReversion?.isMeanReverting ||
+      ctx.meanReversion?.kappaPAdj > 0 ||
+      ctx.meanReversion?.decayMode === 'monotonic-decay'
+        ? null
+        : 'monotonic-mean-reversion',
       positive(horizon) ? null : 'formula-derived-horizon',
       ...fieldMissing(ctx, 'formulaHorizonSessions'),
     ]),
@@ -396,11 +413,7 @@ function fieldMissing(ctx, field) {
 function dependentHorizonGate(ctx) {
   const state = ctx.latestFormulaRow?.fieldStates?.formulaHorizonSessions
   if (!['not-applicable', 'model-gate-failed'].includes(state?.status)) return null
-  return {
-    state: state.status,
-    missingInputs: state.missingInputs ?? [],
-    blockedReasons: state.blockedReasons ?? [],
-  }
+  return { state: state.status, missingInputs: state.missingInputs ?? [], blockedReasons: state.blockedReasons ?? [] }
 }
 
 function normalizeRuleResult(result) {
@@ -413,29 +426,17 @@ function normalizeRuleResult(result) {
 }
 
 function nextStep(stageId, state, missingInputs) {
-  if (state === 'missing-input') {
+  if (state === 'missing-input')
     return STAGE_ACTIONS[stageId] ?? `先补充${formatFormulaInputList(missingInputs)}，再重新计算。`
-  }
   if (state === 'not-applicable') return '等待价格、成本锚或前向结构目标变化后自动重算；不手工填固定周期。'
-  if (state === 'model-gate-failed') return '继续积累样本并等待 AR 单调衰减门禁成立；不引入未来参数。'
+  if (state === 'model-gate-failed') return '继续积累样本并等待正交均值回归门禁成立；不引入未来参数。'
   if (state === 'research-only') return '保持研究层标记；如需升级，必须补齐真实市场输入、统计校准和执行门禁。'
   if (state === 'proxy-only') return '核对真实路径与结算制度；未校准前不升级为收益或执行结论。'
   if (state === 'protocol-unverified') return '先完成协议原文、合约实现和数值交叉验证。'
   return '继续检查样本、单位和门禁；当前可查看不代表可执行。'
 }
 
-function finite(value) {
-  return Number.isFinite(value)
-}
-
-function positive(value) {
-  return Number.isFinite(value) && value > 0
-}
-
-function compact(values) {
-  return values.filter(Boolean)
-}
-
-function unique(values) {
-  return [...new Set(values.filter((value) => typeof value === 'string' && value.length))]
-}
+const finite = (value) => Number.isFinite(value)
+const positive = (value) => Number.isFinite(value) && value > 0
+const compact = (values) => values.filter(Boolean)
+const unique = (values) => [...new Set(values.filter((value) => typeof value === 'string' && value.length))]
