@@ -21,6 +21,7 @@ import { isIntradayChartStrategyId } from './domain/strategy-planning/chartStrat
 const RecommendedPoolPage = defineAsyncComponent(() => import('./components/RecommendedPoolPage.vue'))
 const EthDecisionReplay = defineAsyncComponent(() => import('./components/eth-replay/EthDecisionReplay.vue'))
 const FormulaStudioPage = defineAsyncComponent(() => import('./components/formula-studio/FormulaStudioPage.vue'))
+const PaperPreprintPage = defineAsyncComponent(() => import('./components/PaperPreprintPage.vue'))
 const AlignedImpactChart = defineAsyncComponent(() => import('./components/market-impact/AlignedImpactChart.vue'))
 const MarketImpactResearchDialog = defineAsyncComponent(
   () => import('./components/market-impact/MarketImpactResearchDialog.vue'),
@@ -205,6 +206,7 @@ function showImpactOnChart() {
     v-else-if="surface === APP_SURFACES.FORMULA_STUDIO"
     @back="navigateSurface(APP_SURFACES.WORKBENCH)"
   />
+  <PaperPreprintPage v-else-if="surface === APP_SURFACES.PAPER" @back="navigateSurface(APP_SURFACES.WORKBENCH)" />
   <div
     v-else
     class="app-root"
@@ -245,6 +247,7 @@ function showImpactOnChart() {
       @open-eth-replay="navigateSurface(APP_SURFACES.ETH_REPLAY)"
       @open-recommended-pool="navigateSurface(APP_SURFACES.RECOMMENDED_POOL)"
       @open-formula-studio="navigateSurface(APP_SURFACES.FORMULA_STUDIO)"
+      @open-paper="navigateSurface(APP_SURFACES.PAPER)"
       @set-interval="lab.setIntradayInterval"
       @load-crypto-pair="onLoadCryptoPair"
       @refresh-crypto="lab.refreshCryptoFeed"
