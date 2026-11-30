@@ -16,7 +16,13 @@ import {
 } from './chartStrategySummary.js'
 import { evaluateIntradayLpHybrid } from './intradayLpHybridEngine.js'
 import { evaluateIntradaySpotStrategy } from './intradaySpotEngine.js'
-import { checkSpotExit, finalizeSpotTrade, openTrendAtOpen } from './makerLadderExecution.js'
+import {
+  checkSpotExit,
+  finalizeSpotTrade,
+  openTrendAtOpen,
+  resolveLiveTrailingStop,
+  resolveMakerLadderEntry,
+} from './makerLadderExecution.js'
 
 export { CHART_STRATEGY_CATALOG, normalizeChartStrategyId }
 
@@ -27,15 +33,7 @@ function positive(value) {
   return Number.isFinite(n) && n > 0 ? n : null
 }
 
-function liveTrailingStop(trade, market) {
-  if (trade.trailMode === 'uncapped-cost-low-close' && positive(market?.costLow)) {
-    return Math.max(trade.stopPrice, market.costLow)
-  }
-  if (trade.trailMode === 'uncapped-cost-high-close' && positive(market?.costHigh)) {
-    return Math.min(trade.stopPrice, market.costHigh)
-  }
-  return trade.stopPrice
-}
+const liveTrailingStop = resolveLiveTrailingStop
 
 function markUnrealizedReturn(trade, closePrice, drag) {
   if (!positive(closePrice)) return 0
@@ -193,20 +191,36 @@ export function evaluateChartStrategy({
 
     if (!openTrade && pendingSignal && pendingSignal.signalIndex === index - 1) {
       const sigmaYzBar = positive(market?.yangZhangSigmaBar) ?? positive(pendingSignal.sigmaYzBar) ?? 0
-      const candidate = openTrendAtOpen(pendingSignal, row, index, drag, {
-        riskBudget: RISK_BUDGET_PER_TRADE,
-        maxGapRatio: Math.max((pendingSignal.atr ?? 0.015) * 2.5, 0.045),
-        sigmaYzBar,
-      })
-      if (candidate) {
-        const validRr =
-          !positive(candidate.targetPrice) ||
-          (candidate.side === 'buy'
-            ? candidate.entryPrice < candidate.targetPrice &&
-              (candidate.targetPrice - candidate.entryPrice) / (candidate.entryPrice - candidate.stopPrice) >= 1.35
-            : candidate.entryPrice > candidate.targetPrice &&
-              (candidate.entryPrice - candidate.targetPrice) / (candidate.stopPrice - candidate.entryPrice) >= 1.35)
-        if (validRr) openTrade = candidate
+      const isMakerMeanRev =
+        pendingSignal.leg === 'structural-repair' ||
+        pendingSignal.leg === 'overextension-fade' ||
+        (Array.isArray(pendingSignal.rungs) && pendingSignal.rungs.length > 0)
+      if (isMakerMeanRev) {
+        openTrade = resolveMakerLadderEntry({
+          signal: pendingSignal,
+          row,
+          index,
+          feeRate: drag,
+          riskBudget: RISK_BUDGET_PER_TRADE,
+          sigmaYzBar,
+          atrWick: positive(market?.atr),
+        })
+      } else {
+        const candidate = openTrendAtOpen(pendingSignal, row, index, drag, {
+          riskBudget: RISK_BUDGET_PER_TRADE,
+          maxGapRatio: Math.max((pendingSignal.atr ?? 0.015) * 2.5, 0.045),
+          sigmaYzBar,
+        })
+        if (candidate) {
+          const validRr =
+            !positive(candidate.targetPrice) ||
+            (candidate.side === 'buy'
+              ? candidate.entryPrice < candidate.targetPrice &&
+                (candidate.targetPrice - candidate.entryPrice) / (candidate.entryPrice - candidate.stopPrice) >= 1.35
+              : candidate.entryPrice > candidate.targetPrice &&
+                (candidate.entryPrice - candidate.targetPrice) / (candidate.stopPrice - candidate.entryPrice) >= 1.35)
+          if (validRr) openTrade = candidate
+        }
       }
       pendingSignal = null
     } else if (pendingSignal && pendingSignal.signalIndex < index - 1) {
@@ -310,6 +324,8 @@ function assembleStrategyResult({
     activePosition,
     pendingSignal: signal,
     feeRate: drag,
+    strategyPath,
+    rows,
   })
   const diagnostics = buildStrategyDiagnostics({
     strategyPath,

@@ -254,6 +254,17 @@ export function summarizePortfolioRotation({
   const losses = closedTrades.filter((t) => t.rawNetReturn <= 0)
   const winSum = wins.reduce((s, t) => s + t.portfolioContribution, 0)
   const lossAbs = Math.abs(losses.reduce((s, t) => s + t.portfolioContribution, 0))
+  const splitIdx = equityCurve.length >= 10 ? Math.floor(equityCurve.length * 0.5) : null
+  const splitDate = splitIdx !== null ? equityCurve[splitIdx]?.date : null
+  const oosBaseEq = splitIdx !== null ? (equityCurve[splitIdx - 1]?.equity ?? 1) : 1
+  const oosBenchBase = splitIdx !== null ? (equityCurve[splitIdx - 1]?.benchmarkEquity ?? 1) : 1
+  const oosNetReturn = splitIdx !== null && oosBaseEq > 0 ? finalEquity / oosBaseEq - 1 : null
+  const oosBenchmarkReturn =
+    splitIdx !== null && oosBenchBase > 0 ? (equityCurve.at(-1)?.benchmarkEquity ?? 1) / oosBenchBase - 1 : null
+  const oosTrades = splitDate ? closedTrades.filter((t) => String(t.entryDate) >= String(splitDate)) : []
+  const expectancyBps = closedTrades.length
+    ? (closedTrades.reduce((s, t) => s + t.rawNetReturn, 0) / closedTrades.length) * 10000
+    : null
 
   const bySymbol = new Map(
     prepared.map((a) => [
@@ -320,11 +331,16 @@ export function summarizePortfolioRotation({
       closedCount: closedTrades.length,
       winRate: closedTrades.length ? wins.length / closedTrades.length : null,
       profitFactor: lossAbs > 0 ? winSum / lossAbs : wins.length > 0 ? Infinity : null,
+      expectancyBps,
+      oosNetReturn,
+      oosBenchmarkReturn,
+      oosTradeCount: oosTrades.length,
       activeCount: activeHoldings.length,
     },
     equityCurve,
     attribution,
     activeHoldings,
+    closedTrades,
     recentTrades: closedTrades.slice(-32).reverse(),
     woodburyDiagnostics,
   }
@@ -353,11 +369,16 @@ export function emptyPortfolioResult() {
       closedCount: 0,
       winRate: null,
       profitFactor: null,
+      expectancyBps: null,
+      oosNetReturn: null,
+      oosBenchmarkReturn: null,
+      oosTradeCount: 0,
       activeCount: 0,
     },
     equityCurve: [],
     attribution: [],
     activeHoldings: [],
+    closedTrades: [],
     recentTrades: [],
     woodburyDiagnostics: null,
   }

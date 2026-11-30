@@ -5,6 +5,7 @@ import {
   finalizeDirectionalTrade,
   finalizeSpotTrade,
   openTrendAtOpen,
+  resolveLiveTrailingStop,
 } from './directionalTradeExecution.js'
 import {
   DEFAULT_GAP_FLOOR_K,
@@ -43,6 +44,7 @@ export {
   interpolateSqrtRungs,
   openTrendAtOpen,
   optimizeConditionalLadderWeights,
+  resolveLiveTrailingStop,
 }
 
 const DEFAULT_RISK_BUDGET = DEFAULT_MAKER_RISK_BUDGET

@@ -54,12 +54,44 @@ export function buildStrategyMarkers({ trades, activePosition, pendingSignal, ro
   return out
 }
 
-export function summarizeTrades({ trades, realizedEquity, maxDrawdown, activePosition, pendingSignal, feeRate }) {
+export function summarizeTrades({
+  trades,
+  realizedEquity,
+  maxDrawdown,
+  activePosition,
+  pendingSignal,
+  feeRate,
+  strategyPath = null,
+  rows = null,
+}) {
   const closedCount = trades.length
   const wins = trades.filter((t) => t.netReturn > 0)
   const losses = trades.filter((t) => t.netReturn <= 0)
   const grossWinSum = wins.reduce((s, t) => s + t.netReturn, 0)
   const grossLossAbs = Math.abs(losses.reduce((s, t) => s + t.netReturn, 0))
+  const avgNetReturn = closedCount > 0 ? trades.reduce((s, t) => s + t.netReturn, 0) / closedCount : null
+  const expectancyBps = avgNetReturn !== null ? avgNetReturn * 10000 : null
+
+  let oosNetReturn = null
+  let oosTradeCount = 0
+  let oosExpectancyBps = null
+  if (Array.isArray(strategyPath) && Array.isArray(rows) && rows.length >= 30 && strategyPath.length === rows.length) {
+    const splitIdx = Math.floor(rows.length * 0.5)
+    const splitDate = String(rows[splitIdx]?.date ?? '')
+    const oosTrades = trades.filter((t) => String(t.entryDate) >= splitDate)
+    oosTradeCount = oosTrades.length
+    oosExpectancyBps =
+      oosTradeCount > 0 ? (oosTrades.reduce((s, t) => s + t.netReturn, 0) / oosTradeCount) * 10000 : null
+    const spanning = trades.some((t) => String(t.entryDate) < splitDate && String(t.exitDate) >= splitDate)
+    const baseEq = positive(strategyPath[splitIdx - 1]?.strategyEquity)
+    const endEq = positive(strategyPath.at(-1)?.strategyEquity)
+    if (!spanning && baseEq && endEq) {
+      oosNetReturn = endEq / baseEq - 1
+    } else {
+      oosNetReturn = oosTrades.reduce((eq, t) => eq * (1 + (Number.isFinite(t.netReturn) ? t.netReturn : 0)), 1) - 1
+    }
+  }
+
   return {
     closedCount,
     winCount: wins.length,
@@ -67,7 +99,11 @@ export function summarizeTrades({ trades, realizedEquity, maxDrawdown, activePos
     winRate: closedCount > 0 ? wins.length / closedCount : null,
     profitFactor: grossLossAbs > 0 ? grossWinSum / grossLossAbs : wins.length > 0 ? Infinity : null,
     totalNetReturn: realizedEquity - 1,
-    avgNetReturn: closedCount > 0 ? trades.reduce((s, t) => s + t.netReturn, 0) / closedCount : null,
+    avgNetReturn,
+    expectancyBps,
+    oosNetReturn,
+    oosTradeCount,
+    oosExpectancyBps,
     maxDrawdown,
     feeRate,
     liveState: activePosition ? 'in-position' : pendingSignal ? 'signal-ready' : 'waiting',
@@ -118,6 +154,10 @@ export function emptyStrategyResult(id, meta) {
       profitFactor: null,
       totalNetReturn: 0,
       avgNetReturn: null,
+      expectancyBps: null,
+      oosNetReturn: null,
+      oosTradeCount: 0,
+      oosExpectancyBps: null,
       maxDrawdown: 0,
       feeRate: 0.001,
       liveState: 'off',

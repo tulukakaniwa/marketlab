@@ -85,13 +85,13 @@ export async function runFullWorkbenchSuite(cdp, baseUrl, mock) {
     `Legacy hardcoded 25%/35%/40% found in overlay toolbar: ${ladderText}`,
   )
 
-  const stratSel = '[role="region"][aria-label="图表盈利策略控制台"]'
+  const stratSel = '.chart-strategy-bar'
   const sideBadgeSel = `${stratSel} .csb-telemetry, ${stratSel} .csb-live-pill, ${stratSel} [data-side-badge], .chart-status-bar [data-side-badge]`
   const hudSnapshots = []
   for (const pat of [
-    /插针狙击|intraday-pin-sniper/i,
+    /偏离承接|插针狙击|intraday-pin-sniper/i,
     /压缩.*突破|session-squeeze-breakout/i,
-    /收租.*趋势|intraday-lp-hybrid/i,
+    /做市.*趋势|收租.*趋势|intraday-lp-hybrid/i,
   ]) {
     await clickActionByText(cdp, stratSel, pat)
     await sleep(220)
@@ -104,12 +104,13 @@ export async function runFullWorkbenchSuite(cdp, baseUrl, mock) {
   assert(/σ_YZ|YZ|Yang-Zhang/i.test(chromeAndHud), 'HUD missing Yang-Zhang volatility telemetry')
   assert(/cex-perp-mm|onchain-v3-hedged/i.test(chromeAndHud), 'HUD missing dual physical ledger mode tag')
   assert(/w_[123]\*|条件权重|动态权重|w\*/i.test(chromeAndHud), 'HUD missing dynamic conditional ladder weights w_j*')
+  assert(/样本外/i.test(chromeAndHud), 'HUD missing out-of-sample Walk-Forward readout')
 
   // Exercise both long (BTCUSDT/PEPEUSDT pin-sniper) and short (ETHUSDT short-pin-sniper + DOGEUSDT downside-squeeze) setups
   await cdp.fillSelector('.tb-pair-input, input[aria-label*="USDT" i], input[placeholder*="USDT" i]', 'BTCUSDT')
   await cdp.pressKey('Enter')
   await sleep(280)
-  await clickActionByText(cdp, stratSel, /插针狙击|intraday-pin-sniper/i)
+  await clickActionByText(cdp, stratSel, /偏离承接|插针狙击|intraday-pin-sniper/i)
   await sleep(220)
   const longSideText = await getJoinedInnerText(cdp, sideBadgeSel)
   assert(
@@ -120,7 +121,7 @@ export async function runFullWorkbenchSuite(cdp, baseUrl, mock) {
   await cdp.fillSelector('.tb-pair-input, input[aria-label*="USDT" i], input[placeholder*="USDT" i]', 'ETHUSDT')
   await cdp.pressKey('Enter')
   await sleep(280)
-  await clickActionByText(cdp, stratSel, /插针狙击|intraday-pin-sniper/i)
+  await clickActionByText(cdp, stratSel, /偏离承接|插针狙击|intraday-pin-sniper/i)
   await sleep(220)
   const shortPinText = await getJoinedInnerText(cdp, sideBadgeSel)
   assert(
@@ -202,6 +203,7 @@ export async function runFullWorkbenchSuite(cdp, baseUrl, mock) {
   )
   const dlgText = await getInnerText(cdp, dlgSel)
   assert(/Woodbury|下尾|β⁻|tail/i.test(dlgText), 'PortfolioRotationDialog missing Woodbury / tail diagnostics')
+  assert(/样本外/i.test(dlgText), 'PortfolioRotationDialog missing out-of-sample readout')
   const tableBodyText = await getJoinedInnerText(cdp, `${dlgSel} .pr-table tbody`)
   assert(
     /做多|做空|多头|空头|\bLONG\b|\bSHORT\b|\bBUY\b|\bSELL\b/i.test(tableBodyText),

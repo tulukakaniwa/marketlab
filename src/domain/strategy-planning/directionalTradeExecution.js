@@ -1,5 +1,10 @@
 import { DEFAULT_MAKER_RISK_BUDGET, clampStopPrice, computeConstantRiskWeight } from './makerLadderRules.js'
 
+const CHANDELIER_SIGMA_MULT = 3.2
+const CHANDELIER_ARM_R_MULT = 1.15
+const COST_BAND_EXIT_R_MULT = 2.2
+const COST_BAND_BUFFER_SIGMA = 0.3
+
 function positive(value) {
   const n = Number(value)
   return Number.isFinite(n) && n > 0 ? n : null
@@ -7,6 +12,48 @@ function positive(value) {
 
 function finite(value) {
   return value !== null && value !== undefined && Number.isFinite(Number(value))
+}
+
+function resolveTrailSigmaBar(trade, market) {
+  const bandLogHalf =
+    positive(market?.costHigh) && positive(market?.costLow) && market.costHigh > market.costLow
+      ? 0.5 * Math.log(market.costHigh / market.costLow)
+      : 0
+  return Math.max(
+    positive(market?.yangZhangSigmaBar) ?? 0,
+    positive(trade?.sigmaYzBar) ?? 0,
+    positive(trade?.atr) ?? 0,
+    bandLogHalf * 0.65,
+    0.005,
+  )
+}
+
+function isTrendExtended(trade, markClose) {
+  const entry = positive(trade?.entryPrice)
+  const initStop = positive(trade?.initialStop) ?? positive(trade?.stopPrice)
+  if (!entry || !initStop) return false
+  const r0 = Math.max(Math.abs(Math.log(entry / initStop)), 0.004)
+  if (trade.side === 'sell') {
+    const trough = Math.min(positive(trade.troughClose) ?? entry, positive(markClose) ?? entry)
+    return Math.log(entry / trough) >= COST_BAND_EXIT_R_MULT * r0
+  }
+  const peak = Math.max(positive(trade.peakClose) ?? entry, positive(markClose) ?? entry)
+  return Math.log(peak / entry) >= COST_BAND_EXIT_R_MULT * r0
+}
+
+/**
+ * Unified chart & HUD live stop readout aligned with `checkDirectionalExit` trailing rules.
+ */
+export function resolveLiveTrailingStop(trade, market) {
+  if (!trade) return null
+  const sigma = resolveTrailSigmaBar(trade, market)
+  if (trade.trailMode === 'uncapped-cost-low-close' && positive(market?.costLow) && isTrendExtended(trade, null)) {
+    return Math.max(trade.stopPrice, market.costLow * Math.exp(-COST_BAND_BUFFER_SIGMA * sigma))
+  }
+  if (trade.trailMode === 'uncapped-cost-high-close' && positive(market?.costHigh) && isTrendExtended(trade, null)) {
+    return Math.min(trade.stopPrice, market.costHigh * Math.exp(COST_BAND_BUFFER_SIGMA * sigma))
+  }
+  return trade.stopPrice
 }
 
 /**
@@ -83,6 +130,8 @@ export function openTrendAtOpen(signal, row, index, feeRate, options = DEFAULT_M
     entryPrice: open,
     stopPrice: rebasedStop,
     initialStop: rebasedStop,
+    peakClose: open,
+    troughClose: open,
     ratchetTrigger: rebasedRatchet,
     displayTarget: rebasedDisplayTarget ?? null,
     positionWeight,
@@ -92,18 +141,21 @@ export function openTrendAtOpen(signal, row, index, feeRate, options = DEFAULT_M
 }
 
 /**
- * Bidirectional exit evaluator with strict worst-case same-bar ordering:
- * 1. Open gap-through stop BEFORE open gap-through target
+ * Bidirectional exit evaluator with strict worst-case same-bar ordering & log-symmetric Chandelier trailing:
+ * 1. Open gap-through stop BEFORE open gap-through target (checked against prior-bar stopPrice)
  * 2. Intrabar stop-touch BEFORE target-touch
- * 3. Uncapped cost-band trailing stop (costLow for long, costHigh for short)
- * 4. Ratchet profit lock (Math.max for long, Math.min for short)
- * 5. Horizon expiry
+ * 3. Extended-trend buffered cost-band close exit (prevents early 2-bar shakeouts while locking wave profits)
+ * 4. Monotonic Chandelier peak/trough ratchet + breakeven lock for subsequent bars
+ * 5. Stagnant horizon expiry (never cuts an uncapped profitable trend still holding above trailing stop)
  */
 export function checkDirectionalExit(trade, row, market, index) {
   const heldSessions = index - trade.entryIndex + 1
   const isSell = trade.side === 'sell'
   const hasOpen = finite(row?.open)
   const target = positive(trade.targetPrice)
+  const sigmaTrail = resolveTrailSigmaBar(trade, market)
+  const initStop = positive(trade.initialStop) ?? trade.stopPrice
+  const r0Log = Math.max(Math.abs(Math.log(trade.entryPrice / initStop)), 0.004)
 
   if (isSell) {
     const stopHit = finite(row?.high) && row.high >= trade.stopPrice
@@ -135,11 +187,17 @@ export function checkDirectionalExit(trade, row, market, index) {
         heldSessions,
       }
     }
+
+    if (positive(row?.close)) {
+      trade.troughClose = Math.min(positive(trade.troughClose) ?? trade.entryPrice, row.close)
+    }
+    const extended = isTrendExtended(trade, row?.close)
     if (
       trade.trailMode === 'uncapped-cost-high-close' &&
       index > trade.entryIndex &&
+      extended &&
       positive(market?.costHigh) &&
-      row.close > market.costHigh
+      row.close > market.costHigh * Math.exp(COST_BAND_BUFFER_SIGMA * sigmaTrail)
     ) {
       return {
         exitIndex: index,
@@ -147,6 +205,18 @@ export function checkDirectionalExit(trade, row, market, index) {
         exitPrice: row.close,
         reason: row.close < trade.entryPrice * (1 - trade.feeDrag) ? '趋势止盈' : '破轨离场',
         heldSessions,
+      }
+    }
+
+    // Update monotonic trailing stops for subsequent bars (strictly causal: uses row[index] for index+1)
+    if (trade.trailMode === 'uncapped-cost-high-close' && positive(trade.troughClose)) {
+      const mfeLog = Math.log(trade.entryPrice / trade.troughClose)
+      if (mfeLog >= CHANDELIER_ARM_R_MULT * r0Log) {
+        const chandelierStop = trade.troughClose * Math.exp(CHANDELIER_SIGMA_MULT * sigmaTrail)
+        if (row.close < chandelierStop && chandelierStop < trade.stopPrice) {
+          trade.stopPrice = chandelierStop
+          if (chandelierStop <= trade.entryPrice * (1 - trade.feeDrag)) trade.breakevenLocked = true
+        }
       }
     }
     if (
@@ -162,12 +232,10 @@ export function checkDirectionalExit(trade, row, market, index) {
         trade.breakevenLocked = true
       }
     }
-    const trendRunning =
-      trade.trailMode === 'uncapped-cost-high-close' &&
-      positive(market?.costHigh) &&
-      row.close <= market.costHigh &&
-      row.close < trade.entryPrice * (1 - trade.feeDrag)
-    if (heldSessions >= trade.horizonSessions && !trendRunning) {
+
+    const trendInProfit =
+      trade.trailMode === 'uncapped-cost-high-close' && row.close < trade.entryPrice * (1 - trade.feeDrag)
+    if (heldSessions >= trade.horizonSessions && !trendInProfit) {
       return { exitIndex: index, exitDate: row.date, exitPrice: row.close, reason: '周期到期', heldSessions }
     }
     return null
@@ -202,11 +270,17 @@ export function checkDirectionalExit(trade, row, market, index) {
       heldSessions,
     }
   }
+
+  if (positive(row?.close)) {
+    trade.peakClose = Math.max(positive(trade.peakClose) ?? trade.entryPrice, row.close)
+  }
+  const extended = isTrendExtended(trade, row?.close)
   if (
     trade.trailMode === 'uncapped-cost-low-close' &&
     index > trade.entryIndex &&
+    extended &&
     positive(market?.costLow) &&
-    row.close < market.costLow
+    row.close < market.costLow * Math.exp(-COST_BAND_BUFFER_SIGMA * sigmaTrail)
   ) {
     return {
       exitIndex: index,
@@ -214,6 +288,17 @@ export function checkDirectionalExit(trade, row, market, index) {
       exitPrice: row.close,
       reason: row.close > trade.entryPrice * (1 + trade.feeDrag) ? '趋势止盈' : '破轨离场',
       heldSessions,
+    }
+  }
+
+  if (trade.trailMode === 'uncapped-cost-low-close' && positive(trade.peakClose)) {
+    const mfeLog = Math.log(trade.peakClose / trade.entryPrice)
+    if (mfeLog >= CHANDELIER_ARM_R_MULT * r0Log) {
+      const chandelierStop = trade.peakClose * Math.exp(-CHANDELIER_SIGMA_MULT * sigmaTrail)
+      if (row.close > chandelierStop && chandelierStop > trade.stopPrice) {
+        trade.stopPrice = chandelierStop
+        if (chandelierStop >= trade.entryPrice * (1 + trade.feeDrag)) trade.breakevenLocked = true
+      }
     }
   }
   if (
@@ -229,12 +314,10 @@ export function checkDirectionalExit(trade, row, market, index) {
       trade.breakevenLocked = true
     }
   }
-  const trendRunning =
-    trade.trailMode === 'uncapped-cost-low-close' &&
-    positive(market?.costLow) &&
-    row.close >= market.costLow &&
-    row.close > trade.entryPrice * (1 + trade.feeDrag)
-  if (heldSessions >= trade.horizonSessions && !trendRunning) {
+
+  const trendInProfit =
+    trade.trailMode === 'uncapped-cost-low-close' && row.close > trade.entryPrice * (1 + trade.feeDrag)
+  if (heldSessions >= trade.horizonSessions && !trendInProfit) {
     return { exitIndex: index, exitDate: row.date, exitPrice: row.close, reason: '周期到期', heldSessions }
   }
   return null

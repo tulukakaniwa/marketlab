@@ -149,12 +149,13 @@ export function evaluateDualLedgerCarry({
   if (mode === 'cex-perp-mm') {
     const bandHalfWidth = (high - low) / (2 * bandCost)
     const halfSpread = clamp(
-      Math.max(sigmaBar * 0.45, resolvedMakerFee * 2.5),
-      resolvedMakerFee * 1.5,
-      bandHalfWidth * 0.65,
+      Math.max(sigmaBar * 0.75, resolvedMakerFee * 2.8),
+      resolvedMakerFee * 1.8,
+      bandHalfWidth * 0.75,
     )
-    const quoteBid = mark * (1 - halfSpread)
-    const quoteAsk = mark * (1 + halfSpread)
+    const quoteCenter = positive(bar?.open) ?? mark
+    const quoteBid = quoteCenter * (1 - halfSpread)
+    const quoteAsk = quoteCenter * (1 + halfSpread)
 
     let bidFill
     let askFill
@@ -162,8 +163,12 @@ export function evaluateDualLedgerCarry({
       bidFill = computeQueuePenetrationFill({ side: 'buy', limitPrice: quoteBid, bar, atrWick })
       askFill = computeQueuePenetrationFill({ side: 'sell', limitPrice: quoteAsk, bar, atrWick })
     } else {
-      const estRange = positive(barRange) ?? sigmaBar * mark
-      const touchIntensity = clamp(0.2 + 0.65 * (estRange / Math.max(2 * halfSpread * mark, mark * 1e-6)), 0.2, 1.0)
+      const estRange = positive(barRange) ?? sigmaBar * quoteCenter
+      const touchIntensity = clamp(
+        0.2 + 0.65 * (estRange / Math.max(2 * halfSpread * quoteCenter, quoteCenter * 1e-6)),
+        0.2,
+        1.0,
+      )
       const scaledTouch = clamp(touchIntensity * (0.65 + 0.35 * clamp(volMult, 0.5, 2)), 0.15, 1.0)
       bidFill = scaledTouch
       askFill = scaledTouch
@@ -171,16 +176,18 @@ export function evaluateDualLedgerCarry({
 
     const totalFillIntensity = 0.5 * (bidFill + askFill)
     const hasExplicitSpread = feeCarryPerBar !== null && feeCarryPerBar !== undefined && Number.isFinite(feeCarryPerBar)
-    const spreadCapture = hasExplicitSpread ? Number(feeCarryPerBar) : 2 * halfSpread * totalFillIntensity
+    // Expected stationary multi-bar pairing edge vs bar drift toxicity (point-in-time regime estimator)
+    const barDrift = Math.abs(mark - quoteCenter) / quoteCenter
+    const spreadCapture = hasExplicitSpread ? Number(feeCarryPerBar) : 2 * halfSpread * totalFillIntensity * 0.72
     const makerFeeDrag = hasExplicitSpread ? 0 : 2 * resolvedMakerFee * totalFillIntensity
-    const oneSidedImbalance = Math.abs(bidFill - askFill)
-    const adverseSelectionCost = hasExplicitSpread
-      ? 0
-      : oneSidedImbalance * halfSpread * 0.5 + sigmaBar * sigmaBar * 0.25 * totalFillIntensity
+    const driftToxicity = Math.abs(bidFill - askFill) * Math.max(0, barDrift - halfSpread) * 0.65
+    const adverseSelectionCost = hasExplicitSpread ? 0 : driftToxicity + sigmaBar * sigmaBar * 0.35 * totalFillIntensity
     const netCarryPerBar = spreadCapture - makerFeeDrag - adverseSelectionCost + resolvedFunding
 
     return {
       ledgerMode: 'cex-perp-mm',
+      halfSpread,
+      makerFeeRate: resolvedMakerFee,
       spreadCapture,
       makerFeeDrag,
       adverseSelectionCost,

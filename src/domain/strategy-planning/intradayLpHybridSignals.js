@@ -1,4 +1,5 @@
 import { getDeltaBands } from '../formulas/options.js'
+import { decomposeAnchoredMeanReversion } from '../formulas/orthogonalMeanReversion.js'
 import {
   detectIntradayPinSniperSignalAt,
   detectSqueezeBreakoutSignalAt,
@@ -173,8 +174,24 @@ export function dispatchFlatHybridSignal({
   market,
   resonanceContext,
   ledgerMode = 'cex-perp-mm',
+  hasExplicitCarry = false,
+  fromLpBreach = false,
 }) {
   if (lpState.mode === 'breakout-trend') {
+    const squeezeSig = detectSqueezeBreakoutSignalAt({
+      index,
+      rows,
+      states,
+      formulaPath,
+      microPath,
+      slotImpliedVolQuantiles: slotQuantiles,
+      barsPerYear: annualBars,
+      feeRate,
+    })
+    if (squeezeSig) return { kind: 'breakout-trend', signalIndex: index, signal: squeezeSig }
+    if (!fromLpBreach) return null
+    const micro = microPath?.[index]
+    if ((micro?.slotVolumeRatio ?? 0) < 1.5) return null
     const breakoutSig = buildTransitionBreakoutSignal({
       index,
       rows,
@@ -204,13 +221,39 @@ export function dispatchFlatHybridSignal({
     return pinSig ? { kind: 'pin-sniper', signalIndex: index, signal: pinSig } : null
   }
   if (lpState.mode === 'lp-carry') {
+    const row = rows[index]
+    const micro = microPath?.[index]
+    const maxSessions =
+      ledgerMode === 'cex-perp-mm'
+        ? Math.max(10, Math.min(18, (market?.windowSpec?.recent ?? 5) * 3))
+        : Math.max(8, Math.min(14, (market?.windowSpec?.recent ?? 4) * 2))
+    if (!hasExplicitCarry && ledgerMode === 'cex-perp-mm') {
+      if (micro?.isWaterfall || micro?.isUnidirectionalBull) return null
+      if (positive(market?.costLow) && positive(market?.costHigh) && market.costHigh > market.costLow && row) {
+        const innerLow = market.costLow * Math.pow(market.costHigh / market.costLow, 0.2)
+        const innerHigh = market.costHigh * Math.pow(market.costLow / market.costHigh, 0.2)
+        if (!(row.close > innerLow && row.close < innerHigh)) return null
+      }
+      const mrStart = Math.max(0, index - 96)
+      const priceSeries = []
+      const anchorSeries = []
+      for (let k = mrStart; k <= index; k += 1) {
+        priceSeries.push(rows[k]?.close)
+        anchorSeries.push(states[k]?.costAnchor)
+      }
+      const mr = decomposeAnchoredMeanReversion({ priceSeries, anchorSeries })
+      if (mr.anchorCollapseDetected || !mr.valid || !(mr.rhoPAdj > 0.1 && mr.rhoPAdj < 0.9)) return null
+      const expectedHorizonCarry = (lpState.netCarryPerBar ?? 0) * maxSessions
+      if (expectedHorizonCarry < Math.max(0.0012, feeRate * 1.25)) return null
+    }
     return {
       kind: 'lp-carry',
       ledgerMode,
+      hasExplicitCarry,
       signalIndex: index,
       deltaLow,
       deltaHigh,
-      maxSessions: Math.max(8, Math.min(14, (market?.windowSpec?.recent ?? 4) * 2)),
+      maxSessions,
     }
   }
   return null

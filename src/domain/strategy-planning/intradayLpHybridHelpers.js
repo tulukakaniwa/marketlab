@@ -9,7 +9,12 @@ import {
   resolveHybridDeltaCorridor,
   resolveHybridPreSettlementExit,
 } from './intradayLpHybridSignals.js'
-import { openTrendAtOpen, resolveMakerLadderEntry } from './makerLadderExecution.js'
+import {
+  computeQueuePenetrationFill,
+  openTrendAtOpen,
+  resolveLiveTrailingStop,
+  resolveMakerLadderEntry,
+} from './makerLadderExecution.js'
 
 export {
   buildTransitionBreakoutSignal,
@@ -54,6 +59,9 @@ export function openNeutralLp(action, row, index) {
       capitalBasis: startPrice,
       positionWeight: LP_ALLOCATION_WEIGHT,
       accruedCarryQuote: 0,
+      mmCashQuote: 0,
+      mmInventoryUnits: 0,
+      mmExplicitCarryMode: Boolean(action.hasExplicitCarry),
       maxSessions: action.maxSessions,
     }
   }
@@ -165,12 +173,14 @@ export function resolveLpExitReason({ lpPos, row, market, lpState, heldSessions,
     return '破下轨撤池'
   }
   const inLpRange = row.close > lpPos.lowerPrice && row.close < lpPos.upperPrice
-  if (!lpState.anchorsConverged && (heldSessions > 1 || !inLpRange)) return '状态切换撤池'
+  if (!lpState.anchorsConverged && (!inLpRange || (heldSessions >= 5 && (lpState.netCarryPerBar ?? 0) <= 0))) {
+    return '状态切换撤池'
+  }
   if (heldSessions >= lpPos.maxSessions) return '收租结算'
   return null
 }
 
-export function accrueLpBarCarry(lpPos, row, netCarryPerBar, ledger = null) {
+export function accrueLpBarCarry(lpPos, row, netCarryPerBar, ledger = null, atrWick = null) {
   const overlapLow = Math.max(row.low, lpPos.lowerPrice)
   const overlapHigh = Math.min(row.high, lpPos.upperPrice)
   const barSpan = Math.max(row.high - row.low, row.close * 1e-4)
@@ -191,15 +201,57 @@ export function accrueLpBarCarry(lpPos, row, netCarryPerBar, ledger = null) {
       (ledger.gasFriction ?? 0) +
       (ledger.fundingCashflow ?? 0)
     lpPos.accruedCarryQuote += lpPos.entryLpValue * realizedCarry * inRangeFraction
-  } else if (Number.isFinite(netCarryPerBar)) {
+    return
+  }
+  if (lpPos.ledgerMode === 'cex-perp-mm' && !lpPos.mmExplicitCarryMode && ledger) {
+    const quoteOpen = positive(row.open) ?? positive(row.close)
+    const halfSpread = positive(ledger.halfSpread) ?? 0.002
+    const makerFee = Number.isFinite(ledger.makerFeeRate) ? ledger.makerFeeRate : 0.00035
+    if (quoteOpen) {
+      const maxUnits = lpPos.capitalBasis / lpPos.startPrice
+      const invRatio = maxUnits > 0 ? Math.max(-1, Math.min(1, lpPos.mmInventoryUnits / maxUnits)) : 0
+      const corridorCenter = Math.sqrt(lpPos.lowerPrice * lpPos.upperPrice)
+      const anchoredMid = Math.sqrt(quoteOpen * corridorCenter)
+      // OU-anchored Avellaneda-Stoikov reservation mid: buys below equilibrium, sells above equilibrium
+      const reservationMid = anchoredMid * (1 - 0.55 * invRatio * halfSpread)
+      const quoteBid = Math.min(quoteOpen * (1 - makerFee * 1.2), reservationMid * (1 - halfSpread))
+      const quoteAsk = Math.max(quoteOpen * (1 + makerFee * 1.2), reservationMid * (1 + halfSpread))
+      const bidFill = computeQueuePenetrationFill({ side: 'buy', limitPrice: quoteBid, bar: row, atrWick })
+      const askFill = computeQueuePenetrationFill({ side: 'sell', limitPrice: quoteAsk, bar: row, atrWick })
+      const buyFrac = Math.max(0, 0.45 * (1 - invRatio)) * bidFill * inRangeFraction
+      const sellFrac = Math.max(0, 0.45 * (1 + invRatio)) * askFill * inRangeFraction
+      if (buyFrac > 0) {
+        const buyNotional = buyFrac * lpPos.capitalBasis
+        lpPos.mmInventoryUnits += buyNotional / quoteBid
+        lpPos.mmCashQuote -= buyNotional * (1 + makerFee)
+      }
+      if (sellFrac > 0) {
+        const sellNotional = sellFrac * lpPos.capitalBasis
+        lpPos.mmInventoryUnits -= sellNotional / quoteAsk
+        lpPos.mmCashQuote += sellNotional * (1 - makerFee)
+      }
+      // Perp funding cashflow on short-perp / delta-neutral leg
+      const fundingRate = Number.isFinite(ledger.fundingCashflow) ? ledger.fundingCashflow : 0
+      lpPos.mmCashQuote += lpPos.capitalBasis * fundingRate * inRangeFraction
+      return
+    }
+  }
+  if (Number.isFinite(netCarryPerBar)) {
     lpPos.accruedCarryQuote += lpPos.entryLpValue * netCarryPerBar * inRangeFraction
   }
 }
 
-export function markLpRaw(lpPos, markPrice, feeRate) {
+export function markLpRaw(lpPos, markPrice, feeRate, exitReason = null) {
   if (!positive(markPrice)) return 0
   if (lpPos.ledgerMode === 'cex-perp-mm') {
-    return lpPos.accruedCarryQuote / lpPos.capitalBasis - feeRate
+    if (!lpPos.mmExplicitCarryMode && Number.isFinite(lpPos.mmCashQuote)) {
+      const unwindFeeRate = exitReason === '收租结算' || exitReason === null ? feeRate * 0.35 : feeRate
+      const residualNotional = Math.abs(lpPos.mmInventoryUnits * markPrice)
+      const netPnlQuote = lpPos.mmCashQuote + lpPos.mmInventoryUnits * markPrice - residualNotional * unwindFeeRate
+      return netPnlQuote / lpPos.capitalBasis
+    }
+    const unwindFactor = exitReason === '收租结算' || exitReason === null ? 0.35 : 0.65
+    return lpPos.accruedCarryQuote / lpPos.capitalBasis - feeRate * unwindFactor
   }
   const cur = uniswapV3Inventory({
     markPrice,
@@ -214,7 +266,15 @@ export function markLpRaw(lpPos, markPrice, feeRate) {
 }
 
 export function finalizeLpTrade(lpPos, exit, feeRate) {
-  const rawNet = markLpRaw(lpPos, exit.exitPrice, feeRate)
+  const isStatefulMm =
+    lpPos.ledgerMode === 'cex-perp-mm' && !lpPos.mmExplicitCarryMode && Number.isFinite(lpPos.mmCashQuote)
+  const effectiveExitFee = isStatefulMm
+    ? (Math.abs(lpPos.mmInventoryUnits * exit.exitPrice) / lpPos.capitalBasis) *
+      (exit.reason === '收租结算' ? feeRate * 0.35 : feeRate)
+    : lpPos.ledgerMode === 'cex-perp-mm'
+      ? feeRate * (exit.reason === '收租结算' ? 0.35 : 0.65)
+      : feeRate
+  const rawNet = markLpRaw(lpPos, exit.exitPrice, feeRate, exit.reason)
   return {
     leg: 'lp-carry-range',
     legLabel: lpPos.ledgerMode === 'cex-perp-mm' ? '双边做市收租' : 'LP收租',
@@ -231,7 +291,7 @@ export function finalizeLpTrade(lpPos, exit, feeRate) {
     heldSessions: exit.heldSessions,
     reason: exit.reason,
     rawNetReturn: rawNet,
-    grossReturn: (rawNet + feeRate) * lpPos.positionWeight,
+    grossReturn: (rawNet + effectiveExitFee) * lpPos.positionWeight,
     netReturn: rawNet * lpPos.positionWeight,
   }
 }
@@ -254,12 +314,7 @@ export function buildActiveLpHybridSnapshot({ mode, lpPos, spotPos, rows, states
     const lastClose = rows.at(-1)?.close ?? spotPos.entryPrice
     const lastMarket = states.at(-1)
     const side = spotPos.side === 'sell' ? 'sell' : 'buy'
-    const liveStop =
-      spotPos.trailMode === 'uncapped-cost-low-close' && positive(lastMarket?.costLow)
-        ? Math.max(spotPos.stopPrice, lastMarket.costLow)
-        : spotPos.trailMode === 'uncapped-cost-high-close' && positive(lastMarket?.costHigh)
-          ? Math.min(spotPos.stopPrice, lastMarket.costHigh)
-          : spotPos.stopPrice
+    const liveStop = resolveLiveTrailingStop(spotPos, lastMarket)
     const gross =
       side === 'sell' ? (spotPos.entryPrice - lastClose) / spotPos.entryPrice : lastClose / spotPos.entryPrice - 1
     return {

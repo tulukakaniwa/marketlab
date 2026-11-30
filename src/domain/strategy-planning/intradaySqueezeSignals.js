@@ -216,15 +216,28 @@ export function detectSqueezeBreakoutSignalAt({
     return null
   }
 
+  const lookback = Math.min(10, Math.max(4, index - 1))
+  let priorMaxClose = -Infinity
+  let priorMinClose = Infinity
+  for (let k = Math.max(0, index - lookback); k < index; k += 1) {
+    const c = positive(rows[k]?.close)
+    if (c) {
+      priorMaxClose = Math.max(priorMaxClose, c)
+      priorMinClose = Math.min(priorMinClose, c)
+    }
+  }
+
   const range = Math.max(row.high - row.low, 0)
   const freshUpBreak =
     !micro.isWaterfall &&
+    row.close > priorMaxClose &&
     prevRow.close <= prevMarket.costHigh &&
     row.close > market.costHigh &&
     row.close > row.open &&
     row.close >= row.low + 0.5 * range
   const freshDownBreak =
     !micro.isUnidirectionalBull &&
+    row.close < priorMinClose &&
     prevRow.close >= prevMarket.costLow &&
     row.close < market.costLow &&
     row.close < row.open &&
