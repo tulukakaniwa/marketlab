@@ -14,7 +14,7 @@ export function resolveSurfaceFromLocation(loc = typeof window !== 'undefined' ?
   if (!loc) return APP_SURFACES.WORKBENCH
   const pathname = (loc.pathname || '').replace(/\/+$/, '')
   if (pathname.startsWith('/recommended-pool')) return APP_SURFACES.RECOMMENDED_POOL
-  if (pathname === '/paper') return APP_SURFACES.PAPER
+  if (pathname === '/paper' || pathname.startsWith('/paper/')) return APP_SURFACES.PAPER
   const params = new URLSearchParams(loc.search || '')
   const view = params.get('view')
   if (view === APP_SURFACES.ETH_REPLAY) return APP_SURFACES.ETH_REPLAY
@@ -59,11 +59,15 @@ export function useAppSurface({ onEscapeCompact, openPoolAssign } = {}) {
     const url = new URL(window.location.href)
     if (target === APP_SURFACES.WORKBENCH) {
       url.searchParams.delete('view')
+      url.searchParams.delete('edition')
       const cleanPath = url.pathname.replace(/\/+$/, '')
-      if (cleanPath.startsWith('/recommended-pool') || cleanPath === '/paper') url.pathname = '/'
+      if (cleanPath.startsWith('/recommended-pool') || cleanPath === '/paper' || cleanPath.startsWith('/paper/')) {
+        url.pathname = '/'
+      }
       document.title = 'Market Lab'
     } else {
-      if (url.pathname.replace(/\/+$/, '') === '/paper') url.pathname = '/'
+      const cleanPath = url.pathname.replace(/\/+$/, '')
+      if (cleanPath === '/paper' || cleanPath.startsWith('/paper/')) url.pathname = '/'
       url.searchParams.set('view', target)
     }
     window.history.pushState({ surface: target }, '', `${url.pathname}${url.search}${url.hash}`)

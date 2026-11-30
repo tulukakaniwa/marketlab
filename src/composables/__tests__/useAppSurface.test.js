@@ -19,6 +19,10 @@ describe('useAppSurface unified entry router', () => {
     expect(resolveSurfaceFromLocation({ pathname: '/', search: '?view=paper', hash: '' })).toBe(APP_SURFACES.PAPER)
     expect(resolveSurfaceFromLocation({ pathname: '/paper/', search: '', hash: '' })).toBe(APP_SURFACES.PAPER)
     expect(resolveSurfaceFromLocation({ pathname: '/paper', search: '', hash: '' })).toBe(APP_SURFACES.PAPER)
+    expect(resolveSurfaceFromLocation({ pathname: '/paper/index.html', search: '', hash: '' })).toBe(APP_SURFACES.PAPER)
+    expect(resolveSurfaceFromLocation({ pathname: '/paper/mathfin.html', search: '', hash: '' })).toBe(
+      APP_SURFACES.PAPER,
+    )
     expect(resolveSurfaceFromLocation({ pathname: '/', search: '?view=unknown', hash: '' })).toBe(
       APP_SURFACES.WORKBENCH,
     )

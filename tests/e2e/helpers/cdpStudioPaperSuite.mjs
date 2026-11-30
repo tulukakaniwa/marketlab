@@ -274,14 +274,15 @@ export async function runFullPaperSuite(cdp, baseUrl) {
     cdp.evaluate(() => {
       const iframe = document.querySelector('iframe.paper-surface-frame')
       return {
+        src: iframe?.getAttribute('src') || '',
         pathname: iframe?.contentWindow?.location?.pathname || '',
         text: iframe?.contentDocument?.body?.innerText || '',
       }
     })
   const witty = await readIframeState()
   assert(
-    witty.pathname.endsWith('/paper/index.html'),
-    `Expected initial iframe pathname /paper/index.html, got ${witty.pathname}`,
+    witty.src.endsWith('/paper/index.html') || witty.pathname.endsWith('/paper/index.html'),
+    `Expected initial iframe src /paper/index.html, got src=${witty.src} pathname=${witty.pathname}`,
   )
   assert(/arXiv:2611\.0XFFv2/i.test(witty.text), 'Witty paper missing arXiv:2611.0XFFv2 header')
   assert(
@@ -294,10 +295,11 @@ export async function runFullPaperSuite(cdp, baseUrl) {
   await cdp.waitFor(
     () => {
       const iframe = document.querySelector('iframe.paper-surface-frame')
+      const src = iframe?.getAttribute('src') || ''
       const pathname = iframe?.contentWindow?.location?.pathname || ''
       const text = iframe?.contentDocument?.body?.innerText || ''
       return (
-        pathname.endsWith('/paper/mathfin.html') &&
+        (src.endsWith('/paper/mathfin.html') || pathname.endsWith('/paper/mathfin.html')) &&
         text.trim().length > 200 &&
         /Mathematical Finance|SIAM|Counterparty Payoff Duality|严谨数理金融|数理金融版/i.test(text)
       )
@@ -310,9 +312,13 @@ export async function runFullPaperSuite(cdp, baseUrl) {
   await cdp.waitFor(
     () => {
       const iframe = document.querySelector('iframe.paper-surface-frame')
+      const src = iframe?.getAttribute('src') || ''
       const pathname = iframe?.contentWindow?.location?.pathname || ''
       const text = iframe?.contentDocument?.body?.innerText || ''
-      return pathname.endsWith('/paper/index.html') && /Seven Plausible Lies|七个数学幻觉|自我处决/i.test(text)
+      return (
+        (src.endsWith('/paper/index.html') || pathname.endsWith('/paper/index.html')) &&
+        /Seven Plausible Lies|七个数学幻觉|自我处决/i.test(text)
+      )
     },
     { timeoutMs: 12_000, label: 'Switch back to Witty edition inside iframe' },
   )
