@@ -1,44 +1,94 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import wittyHtml from '../../public/paper/index.html?raw'
+import mathfinHtml from '../../public/paper/mathfin.html?raw'
 
 const EDITIONS = {
   witty: {
     id: 'witty',
     src: '/paper/index.html',
+    html: wittyHtml,
     title: 'arXiv:2611.0XFFv2 [q-fin.TR] · 实战冷幽默版 [Witty]',
     frameTitle: 'arXiv:2611.0XFFv2 — Market Lab Witty Practitioner Preprint',
   },
   mathfin: {
     id: 'mathfin',
     src: '/paper/mathfin.html',
+    html: mathfinHtml,
     title: 'Mathematical Finance / SIAM v2.0 · 严谨数理金融版 [MathFin]',
     frameTitle: 'Market Lab v2.0 — Formal Mathematical Finance Edition',
   },
 }
 
+function resolveEditionFromLocation(loc = typeof window !== 'undefined' ? window.location : null) {
+  if (!loc) return 'witty'
+  const params = new URLSearchParams(loc.search || '')
+  if (params.get('edition') === 'mathfin') return 'mathfin'
+  if ((loc.pathname || '').endsWith('/mathfin.html')) return 'mathfin'
+  return 'witty'
+}
+
 const emit = defineEmits(['back'])
 const frameRef = ref(null)
-const edition = ref('witty')
+const edition = ref(resolveEditionFromLocation())
 const activeEdition = computed(() => EDITIONS[edition.value])
 
 function setEdition(next) {
-  if (EDITIONS[next] && edition.value !== next) {
-    edition.value = next
+  if (!EDITIONS[next] || edition.value === next) return
+  edition.value = next
+  if (typeof window !== 'undefined') {
+    const url = new URL(window.location.href)
+    if (url.pathname.startsWith('/paper/')) {
+      url.pathname = EDITIONS[next].src
+    } else if (url.searchParams.get('view') === 'paper') {
+      if (next === 'mathfin') url.searchParams.set('edition', 'mathfin')
+      else url.searchParams.delete('edition')
+    }
+    window.history.replaceState({ surface: 'paper', edition: next }, '', `${url.pathname}${url.search}${url.hash}`)
   }
 }
 
-function syncEditionFromFrame() {
+function bindFrameNavigation() {
   try {
-    const pathname = frameRef.value?.contentWindow?.location?.pathname || ''
-    if (pathname.endsWith('/paper/mathfin.html')) {
-      edition.value = 'mathfin'
-    } else if (pathname.endsWith('/paper/index.html') || pathname.endsWith('/paper/')) {
-      edition.value = 'witty'
-    }
+    const doc = frameRef.value?.contentDocument
+    if (!doc || doc.__paperBound) return
+    doc.__paperBound = true
+    doc.addEventListener('click', (event) => {
+      const anchor = event.target?.closest?.('a[href]')
+      if (!anchor) return
+      const href = anchor.getAttribute('href') || ''
+      if (href.includes('mathfin.html')) {
+        event.preventDefault()
+        setEdition('mathfin')
+      } else if (href.includes('/paper/index.html') || href === './index.html') {
+        event.preventDefault()
+        setEdition('witty')
+      } else if (href === '/' || href === '../') {
+        event.preventDefault()
+        emit('back')
+      }
+    })
   } catch {
-    // Ignore cross-context inspection errors in test/sandboxed environments.
+    // Ignore cross-context inspection errors in restricted test environments.
   }
 }
+
+function onPopState() {
+  edition.value = resolveEditionFromLocation()
+}
+
+onMounted(() => {
+  if (typeof window !== 'undefined') {
+    edition.value = resolveEditionFromLocation(window.location)
+    window.addEventListener('popstate', onPopState)
+  }
+})
+
+onBeforeUnmount(() => {
+  if (typeof window !== 'undefined') {
+    window.removeEventListener('popstate', onPopState)
+  }
+})
 
 function printPaper() {
   const win = frameRef.value?.contentWindow
@@ -85,8 +135,9 @@ function printPaper() {
       ref="frameRef"
       class="paper-surface-frame"
       :src="activeEdition.src"
+      :srcdoc="activeEdition.html"
       :title="activeEdition.frameTitle"
-      @load="syncEditionFromFrame"
+      @load="bindFrameNavigation"
     />
   </main>
 </template>
