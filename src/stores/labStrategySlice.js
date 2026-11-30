@@ -183,7 +183,7 @@ export function createLabStrategySlice(planning, marketSlice, { getWoodburyDiagn
   const overlayMutationSeq = ref(0)
   const chartOverlayRevision = computed(
     () =>
-      `${overlayMutationSeq.value}:${marketSlice.sourceKey.value}:${marketSlice.cursor.value}:${effectiveChartStrategyId.value}:${intradayLab.intradayChartOverlays.value.makerRungs.length}:${Object.values(
+      `${overlayMutationSeq.value}:${marketSlice.sourceKey.value}:${marketSlice.cursor.value}:${effectiveChartStrategyId.value}:${input.costHalfLifeBars}:${input.deltaSlope}:${input.iv}:${input.deltaBandMode}:${input.chartLineWidth}:${input.chartBandFill ? 1 : 0}:${input.chartLadderSpan}:${intradayLab.intradayChartOverlays.value.makerRungs.length}:${Object.values(
         chartOverlays,
       )
         .map((v) => (v ? 1 : 0))

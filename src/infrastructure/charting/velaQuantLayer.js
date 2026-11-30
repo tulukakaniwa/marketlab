@@ -20,8 +20,118 @@ const SUBPANE_SPECS = Object.freeze([
   { id: 'equity', title: 'Lab · 回放权益' },
 ])
 
+export const QUANT_LAYER_INPUTS_SCHEMA = Object.freeze([
+  {
+    key: 'costHalfLifeBars',
+    title: '成本/波动半衰期 h (bars)',
+    type: 'int',
+    defval: 16,
+    min: 4,
+    max: 120,
+    step: 1,
+    group: '核心算子参数',
+  },
+  {
+    key: 'deltaSlope',
+    title: 'GetDelta 局部斜率 d',
+    type: 'float',
+    defval: 0.3,
+    min: 0.05,
+    max: 0.95,
+    step: 0.05,
+    group: '核心算子参数',
+  },
+  {
+    key: 'showCostBand',
+    title: '显示 N_eff 成本锚与成本带',
+    type: 'bool',
+    defval: true,
+    group: '主图轨道开关',
+  },
+  {
+    key: 'showDeltaBand',
+    title: '显示指数 GetDelta 价格带',
+    type: 'bool',
+    defval: true,
+    group: '主图轨道开关',
+  },
+  {
+    key: 'deltaBandMode',
+    title: 'GetDelta 多空显示侧',
+    type: 'string',
+    defval: 'auto',
+    options: ['auto', 'long', 'short', 'both'],
+    group: '主图轨道开关',
+  },
+  {
+    key: 'showSessionVwap',
+    title: '显示 UTC 00:00 VWAP',
+    type: 'bool',
+    defval: true,
+    group: '日内与执行线',
+  },
+  {
+    key: 'showFundingVwap',
+    title: '显示 8h 资金费率锚',
+    type: 'bool',
+    defval: true,
+    group: '日内与执行线',
+  },
+  {
+    key: 'showMakerLadder',
+    title: '显示 √P 限价梯队与吸收壁',
+    type: 'bool',
+    defval: true,
+    group: '日内与执行线',
+  },
+  {
+    key: 'showResonance',
+    title: '显示 LP/Gamma 共振区',
+    type: 'bool',
+    defval: true,
+    group: '日内与执行线',
+  },
+  {
+    key: 'showImpactMap',
+    title: '显示研究价位映射',
+    type: 'bool',
+    defval: true,
+    group: '日内与执行线',
+  },
+  {
+    key: 'lineWidth',
+    title: '轨道线宽 (px)',
+    type: 'float',
+    defval: 1.25,
+    min: 0.75,
+    max: 3.0,
+    step: 0.25,
+    group: '视觉样式',
+  },
+  {
+    key: 'showBandFill',
+    title: '显示走廊浅底填充',
+    type: 'bool',
+    defval: true,
+    group: '视觉样式',
+  },
+  {
+    key: 'ladderSpan',
+    title: '挂单/吸收壁横线跨度',
+    type: 'string',
+    defval: 'right-shelf',
+    options: ['right-shelf', 'full'],
+    group: '视觉样式',
+  },
+])
+
+export function defaultQuantLayerInputs() {
+  return Object.fromEntries(QUANT_LAYER_INPUTS_SCHEMA.map((item) => [item.key, item.defval]))
+}
+
 let registered = false
 const quantContexts = new WeakMap()
+const quantInputListeners = new WeakMap()
 const markerContexts = new WeakMap()
 const markerPayloads = new WeakMap()
 const subpaneContexts = new WeakMap()
@@ -47,7 +157,7 @@ export function ensureVelaQuantLayerRegistered() {
           if (!ctx) return
           ctx.setTransform(1, 0, 0, 1, 0, 0)
           ctx.clearRect(0, 0, canvas.width, canvas.height)
-          if (!data || data.destroyed || !coords || !bounds) return
+          if (!data || data.destroyed || data.hidden || !coords || !bounds) return
 
           const dpr = coords.dpr || 1
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
@@ -61,6 +171,9 @@ export function ensureVelaQuantLayerRegistered() {
             formulaPath: data.formulaPath ?? [],
             showCostBand: Boolean(data.showCostBand),
             showDeltaBand: Boolean(data.showDeltaBand),
+            deltaBandMode: data.deltaBandMode ?? 'auto',
+            lineWidth: data.lineWidth ?? 1.25,
+            showBandFill: data.showBandFill !== false,
             dark,
             projectX,
             projectY,
@@ -78,6 +191,9 @@ export function ensureVelaQuantLayerRegistered() {
           paintIntradayOverlays(ctx, {
             overlays: data.intradayOverlays,
             dark,
+            lineWidth: data.lineWidth ?? 1.25,
+            showBandFill: data.showBandFill !== false,
+            ladderSpan: data.ladderSpan ?? 'right-shelf',
             projectX,
             projectY,
             bounds: paneBounds,
@@ -94,13 +210,14 @@ export function ensureVelaQuantLayerRegistered() {
   if (!getNativeIndicator(LAB_QUANT_LAYER_ID)) {
     registerNativeIndicator({
       type: LAB_QUANT_LAYER_ID,
-      title: 'Market Lab v2 Quant',
+      title: 'Market Lab Quant v2.1',
+      shortTitle: 'ML Quant',
       paneHint: 'price',
       overlay: true,
-      legend: false,
-      isSupported: () => false,
-      inputsSchema: () => [],
-      defaultInputs: () => ({}),
+      legend: true,
+      isSupported: () => true,
+      inputsSchema: () => [...QUANT_LAYER_INPUTS_SCHEMA],
+      defaultInputs: defaultQuantLayerInputs,
       create() {
         let context = null
         return {
@@ -112,8 +229,11 @@ export function ensureVelaQuantLayerRegistered() {
           },
           onBars() {},
           onViewport() {},
-          setInputs() {
+          setInputs(nextInputs) {
             context?.emit({ series: [] })
+            if (context?.data && nextInputs && typeof nextInputs === 'object') {
+              quantInputListeners.get(context.data)?.(nextInputs)
+            }
           },
           suspend() {},
           resume() {
@@ -211,6 +331,12 @@ export function onQuantContextReady(dataControl, handler) {
   readyListeners.set(dataControl, handler)
   const existing = quantContexts.get(dataControl)
   if (existing) handler(existing)
+}
+
+export function onQuantInputsChanged(dataControl, handler) {
+  if (!dataControl) return
+  if (handler) quantInputListeners.set(dataControl, handler)
+  else quantInputListeners.delete(dataControl)
 }
 
 export function pushQuantLayerData(dataControl, payload) {

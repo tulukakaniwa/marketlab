@@ -33,17 +33,21 @@ export function buildIntradayChartOverlays({
       if (!row || !micro) continue
       const ts = Number.isFinite(row.timestamp) ? row.timestamp : parseBarDateMs(row.date)
       if (!Number.isFinite(ts)) continue
+      const bucket24h = Math.floor(ts / 86_400_000)
+      const bucket8h = Math.floor(ts / 28_800_000)
       if (showSessionVwap) {
-        if (positive(micro.utc24hVwap)) utc24hVwap.push({ date: row.date, timestamp: ts, value: micro.utc24hVwap })
+        if (positive(micro.utc24hVwap)) {
+          utc24hVwap.push({ date: row.date, timestamp: ts, value: micro.utc24hVwap, bucket: bucket24h })
+        }
         const upper = positive(micro.utc24hUpper)
         const lower = positive(micro.utc24hLower)
         if (upper !== null && lower !== null) {
-          utc24hUpper.push({ date: row.date, timestamp: ts, value: upper })
-          utc24hLower.push({ date: row.date, timestamp: ts, value: lower })
+          utc24hUpper.push({ date: row.date, timestamp: ts, value: upper, bucket: bucket24h })
+          utc24hLower.push({ date: row.date, timestamp: ts, value: lower, bucket: bucket24h })
         }
       }
       if (showFundingVwap && positive(micro.funding8hVwap)) {
-        funding8hVwap.push({ date: row.date, timestamp: ts, value: micro.funding8hVwap })
+        funding8hVwap.push({ date: row.date, timestamp: ts, value: micro.funding8hVwap, bucket: bucket8h })
       }
     }
   }

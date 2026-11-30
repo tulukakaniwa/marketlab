@@ -384,8 +384,10 @@ describeMilestone('M1+M2', 'Tier 3 — Cross-Feature v2 Interactions', M1_M2, ()
     const { rows } = generateIntradayOhlcv({ intervalMinutes: 1440, count: 90, pattern: 'mean-reverting' })
     const legacyState = costMod.buildMarketState(rows, { tradingDaysPerYear: 365, mode: 'adaptive-prefix' })
     const v2State = costMod.buildMarketState(rows, { tradingDaysPerYear: 365 })
-    const pine = pineMod.pineEquivalent(rows, { trading_sessions_per_year: 365 })
-    expect(Math.abs(pine.cost_anchor - legacyState.costAnchor) / legacyState.costAnchor).toBeLessThan(1e-10)
+    const pineV2 = pineMod.pineEquivalent(rows, { trading_sessions_per_year: 365 })
+    const pineLegacy = pineMod.pineEquivalent(rows, { engine_mode: 'v1 Legacy Parity', trading_sessions_per_year: 365 })
+    expect(Math.abs(pineV2.cost_anchor - v2State.costAnchor) / v2State.costAnchor).toBeLessThan(1e-10)
+    expect(Math.abs(pineLegacy.cost_anchor - legacyState.costAnchor) / legacyState.costAnchor).toBeLessThan(1e-10)
     expect(v2State.windowSpec.mode).toBe('turnover-ewma-invariant')
     expect(
       optsMod.getDeltaBands({

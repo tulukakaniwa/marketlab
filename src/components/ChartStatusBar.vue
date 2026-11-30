@@ -49,6 +49,12 @@ const FIELDS = [
     format: () => formatPrice(lab?.market?.markPrice ?? activeInput.value.entryPrice),
   },
   {
+    id: 'costHalfLifeBars',
+    label: 'h',
+    title: '左截断无关 EWMA 半衰期 h（点击微调 4–120 bars）',
+    format: () => `${Number.isFinite(activeInput.value.costHalfLifeBars) ? activeInput.value.costHalfLifeBars : 16}b`,
+  },
+  {
     id: 'iv',
     label: 'σ_YZ',
     title: 'Yang–Zhang 跳空极差年化波动率（点击覆盖场景 IV）',
@@ -101,6 +107,9 @@ const currentValue = computed(() => {
   }
   if (openField.value === 'entryPrice') {
     return activeInput.value.entryPrice > 0 ? activeInput.value.entryPrice : (lab?.market?.markPrice ?? 0)
+  }
+  if (openField.value === 'costHalfLifeBars') {
+    return Number.isFinite(activeInput.value.costHalfLifeBars) ? activeInput.value.costHalfLifeBars : 16
   }
   return activeInput.value[openField.value] ?? 0
 })

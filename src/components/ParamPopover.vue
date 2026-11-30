@@ -11,8 +11,9 @@ const emit = defineEmits(['confirm', 'cancel'])
 
 const META = {
   entryPrice: { label: '入场价 P', unit: '', step: 'any', min: 1e-8, max: 1e9, scale: 1 },
+  costHalfLifeBars: { label: 'EWMA 半衰期 h', unit: 'bars', step: 1, min: 4, max: 120, scale: 1, integer: true },
   iv: { label: '年化波动率 σ', unit: '%', step: 0.5, min: 1, max: 500, scale: 0.01 },
-  deltaSlope: { label: '目标增量 d', unit: '%', step: 0.5, min: 1, max: 500, scale: 0.01 },
+  deltaSlope: { label: '目标增量 d', unit: '%', step: 0.5, min: 5, max: 95, scale: 0.01 },
   exitTargetReturn: { label: '止盈目标', unit: '%', step: 0.5, min: 0, max: 500, scale: 0.01 },
 }
 

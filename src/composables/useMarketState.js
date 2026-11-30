@@ -14,20 +14,29 @@ import { buildFormulaPath } from '../domain/formula-research/path/formulaPath.js
  * @param {object} input  reactive，至少含 tradingDaysPerYear
  */
 export function useMarketState(rows, cursor, input) {
-  // WeakMap<rows, Map<tdpy, states>>
+  // WeakMap<rows, Map<cacheKey, states>>
   const marketStatePathCache = new WeakMap()
+
+  function resolveHalfLife(currentInput) {
+    const raw = Number(currentInput?.costHalfLifeBars ?? currentInput?.halfLifeBars)
+    return Number.isFinite(raw) && raw > 0 ? raw : 16
+  }
 
   function getMarketStatePath(r) {
     const currentInput = isRef(input) ? input.value : input
     const tdpy = Number(currentInput?.tradingDaysPerYear)
     if (!Number.isFinite(tdpy) || tdpy <= 0) return []
+    const halfLifeBars = resolveHalfLife(currentInput)
+    const cacheKey = `${tdpy}:${halfLifeBars}`
     let bucket = marketStatePathCache.get(r)
     if (!bucket) {
       bucket = new Map()
       marketStatePathCache.set(r, bucket)
     }
-    if (!bucket.has(tdpy)) bucket.set(tdpy, buildMarketStatePath(r, tdpy))
-    return bucket.get(tdpy)
+    if (!bucket.has(cacheKey)) {
+      bucket.set(cacheKey, buildMarketStatePath(r, { tradingDaysPerYear: tdpy, barsPerYear: tdpy, halfLifeBars }))
+    }
+    return bucket.get(cacheKey)
   }
 
   const activeRows = computed(() => rows.value.slice(0, cursor.value + 1))
@@ -36,7 +45,9 @@ export function useMarketState(rows, cursor, input) {
   const market = computed(() => marketStateActive.value.at(-1) ?? null)
   const costPath = computed(() => {
     const currentInput = isRef(input) ? input.value : input
-    return buildCostPath(activeRows.value, null, currentInput?.tradingDaysPerYear)
+    const tdpy = currentInput?.tradingDaysPerYear
+    const halfLifeBars = resolveHalfLife(currentInput)
+    return buildCostPath(activeRows.value, { halfLifeBars }, tdpy)
   })
   const formulaPath = computed(() => buildFormulaPath(activeRows.value, isRef(input) ? input.value : input))
 
