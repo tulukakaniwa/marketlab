@@ -1610,12 +1610,15 @@
         <code>vendor-three</code>（<code>src/infrastructure/webgl/</code>，首屏不加载、<code>src/domain/</code> 零引用
         <code>three</code>），通过 <code>THREE.WebGLRenderer</code>（DPR 适配与卸载显存释放）、阻尼
         <code>OrbitControls</code>、透视/正交相机切换、GPU <code>THREE.Raycaster</code> 网格拾取与
-        <code>InstancedMesh</code> K 线驱动三组实盘曲面视图： <strong>（1）<code>spacetime-surface</code></strong
-        >（K 线 + Bregman/Ψ(<i>η</i>) 损耗曲面 + 圆锥 KKT <i>w<sub>j</sub></i
-        ><sup>*</sup> 挂单层）； <strong>（2）<code>v1-vs-v2-fork</code></strong
-        >（新旧算子同屏对比：移动锚与正交回归对比、Padé 与指数对比、固定权重与圆锥 KKT 对比）；
+        <code>InstancedMesh</code> K 线驱动三组实盘战术视图： <strong>（1）<code>tactical-ballistics</code></strong
+        >（可拖拽止损/止盈/价格带立柱 + 圆锥 KKT <i>w<sub>j</sub></i
+        ><sup>*</sup> 挂单挡板 + 前向分位数与带跳 OU 轨迹束推演）； <strong>（2）<code>spacetime-surface</code></strong
+        >（Bregman/Ψ(<i>η</i>) 死区分区 + EV=0 平衡等高线 + 点击锁钉双正交剖面 + 残影对比）；
         <strong>（3）<code>ou-barrier-wave</code></strong
-        >（对数坐标 OU 双吸收壁概率演化）。切换 Formula PRD 视角时，<code>surfacePolarity</code> 同步翻转曲面极性。
+        >（对数坐标 OU 双吸收壁概率演化），支持一键将推演参数写回主图 K 线。切换 Formula PRD 视角时，<code
+          >surfacePolarity</code
+        >
+        同步翻转曲面极性。
       </p>
       <p>
         自动化验证门禁包含：<code>check:domain-boundary</code>（<code>LEGACY_ALLOWLIST = 0</code

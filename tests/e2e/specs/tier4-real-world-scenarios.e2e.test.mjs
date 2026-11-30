@@ -197,7 +197,7 @@ describeMilestone('M1+M2', 'Tier 4 — Real-World v2 Application Scenarios (S1-S
 })
 
 describeMilestone('M4', 'Tier 4 — Formula Studio Real-Path 3-Scene Replay (S5)', M4_CONTRACTS, () => {
-  it('S5: replays BTCUSDT across spacetime-surface, v1-vs-v2-fork, ou-barrier-wave with PRD tuning & reset', async () => {
+  it('S5: replays BTCUSDT across tactical-ballistics, spacetime-surface, ou-barrier-wave with PRD tuning & reset', async () => {
     const ohlcvMod = await requireRepoModule('src/domain/market-data/ohlcv.js', 'S5')
     const buildStudio = await requireRepoModule('src/domain/formula-research/formulaStudioQuery.js', 'S5')
     const rows = ohlcvMod.parseCsvText(readFileSync(repoPath('public/data/BTCUSDT-1d.csv'), 'utf8')).slice(-150)
@@ -207,11 +207,11 @@ describeMilestone('M4', 'Tier 4 — Formula Studio Real-Path 3-Scene Replay (S5)
       cursor: rows.length - 10,
       sceneId: 'spacetime-surface',
     })
-    const fork = buildStudio.buildFormulaStudioState({
+    const ballistics = buildStudio.buildFormulaStudioState({
       rows,
       tradingDaysPerYear: 365,
       cursor: rows.length - 10,
-      sceneId: 'v1-vs-v2-fork',
+      sceneId: 'tactical-ballistics',
     })
     const wave = buildStudio.buildFormulaStudioState({
       rows,
@@ -220,7 +220,7 @@ describeMilestone('M4', 'Tier 4 — Formula Studio Real-Path 3-Scene Replay (S5)
       sceneId: 'ou-barrier-wave',
     })
     expect(base.surface3d?.grid?.length).toBeGreaterThan(0)
-    expect(fork.surface3d?.grid?.length).toBeGreaterThan(0)
+    expect(ballistics.surface3d?.grid?.length).toBeGreaterThan(0)
     expect(wave.surface3d?.grid?.length).toBeGreaterThan(0)
     const tuned = buildStudio.buildFormulaStudioState({
       rows,

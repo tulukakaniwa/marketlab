@@ -3,6 +3,7 @@ defineProps({
   activeFrame: { type: Object, default: null },
   activeBarIndex: { type: Number, default: 0 },
   totalBars: { type: Number, default: 0 },
+  bookmarks: { type: Array, default: () => [] },
   playing: { type: Boolean, default: false },
   speed: { type: Number, default: 4 },
 })
@@ -27,9 +28,10 @@ function modeText(lpMode, side) {
 </script>
 
 <template>
-  <section class="fs-playback" aria-label="K线逐帧回放与 v2 算法拆解">
+  <section class="fs-playback" aria-label="K线逐帧回放与关键事件导航">
     <div class="fs-transport">
       <button type="button" @click="emit('toggle-play')">{{ playing ? '暂停' : '播放' }}</button>
+      <button type="button" @click="emit('step', -1)">上一帧</button>
       <button type="button" @click="emit('step', 1)">单步 Step</button>
       <button type="button" @click="emit('jump-latest')">回到最新 Bar</button>
       <select aria-label="回放速度" :value="speed" @change="emit('set-speed', Number($event.target.value))">
@@ -51,6 +53,20 @@ function modeText(lpMode, side) {
       </span>
     </div>
 
+    <div v-if="bookmarks.length" class="fs-bookmarks" role="group" aria-label="历史关键事件书签">
+      <span class="fs-bookmark-label">战术关键帧：</span>
+      <button
+        v-for="bm in bookmarks"
+        :key="`${bm.kind}-${bm.index}`"
+        type="button"
+        class="fs-bookmark-btn"
+        :class="{ active: bm.index === activeBarIndex }"
+        @click="emit('seek', bm.index)"
+      >
+        {{ bm.label }} (#{{ bm.index + 1 }})
+      </button>
+    </div>
+
     <div class="fs-stories">
       <article class="fs-story">
         <h3>1. 正交漂移分解 κ_{P,adj} & 有限分位</h3>
@@ -62,11 +78,11 @@ function modeText(lpMode, side) {
           </strong>
         </div>
         <div class="fs-story-line">
-          <span>有限分位 q=0.68 vs q=0.99 / 锚坍塌</span>
+          <span>有限分位 q=0.68 vs q=0.99 / 锚同漂</span>
           <strong>
             {{ activeFrame?.horizonComparison?.q68Bars ?? '—' }}b vs
             {{ activeFrame?.horizonComparison?.q99Bars ?? '—' }}b ·
-            {{ activeFrame?.anchorCollapseDetected ? '坍塌拦截' : '正常' }}
+            {{ activeFrame?.anchorCollapseDetected ? '拦截' : '正常' }}
           </strong>
         </div>
         <div class="fs-story-line">
@@ -108,7 +124,7 @@ function modeText(lpMode, side) {
       </article>
 
       <article class="fs-story">
-        <h3>3. UTC 时段 & 双物理账本状态机</h3>
+        <h3>3. UTC 时段 & 双账本状态机</h3>
         <div class="fs-story-line">
           <span>UTC 交易时段 / Kish N_eff</span>
           <strong> {{ activeFrame?.displaySessionLabel ?? '—' }} · N_eff={{ fmtNum(activeFrame?.nEff, 1) }} </strong>

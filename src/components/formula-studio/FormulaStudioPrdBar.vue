@@ -47,8 +47,16 @@ function fmtEdge(v) {
 
     <div v-if="activePrd" class="fs-prd-body">
       <div class="fs-prd-line">
-        <strong>背景：</strong>
+        <strong>使用背景：</strong>
         <span>{{ activePrd.background }}</span>
+      </div>
+      <div v-if="activePrd.designIntent" class="fs-prd-line">
+        <strong>设计意图：</strong>
+        <span>{{ activePrd.designIntent }}</span>
+      </div>
+      <div v-if="activePrd.reflection" class="fs-prd-line fs-prd-reflection">
+        <strong>思考与反思：</strong>
+        <span>{{ activePrd.reflection }}</span>
       </div>
       <div class="fs-prd-line">
         <strong>适用/禁区：</strong>

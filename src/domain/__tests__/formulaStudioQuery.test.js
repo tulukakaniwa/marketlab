@@ -61,6 +61,7 @@ describe('formulaStudioQuery v2 pure domain engine', () => {
       tradingDaysPerYear: 35040,
       interval: '15m',
       cursor: 95,
+      sceneId: 'spacetime-surface',
       arbFriction: 0.0005,
       rebalanceCost: 0.001,
     })
@@ -151,6 +152,7 @@ describe('formulaStudioQuery v2 pure domain engine', () => {
     const soloSurface = buildFormulaStudioSurface({
       frame: buildFormulaStudioPlayback({ rows: btc, tradingDaysPerYear: 35040 }).frames[35],
       annualBars: 35040,
+      sceneId: 'spacetime-surface',
     })
     expect(soloSurface.grid.length).toBe(13)
   })
@@ -195,10 +197,19 @@ describe('formulaStudioQuery v2 pure domain engine', () => {
     expect(sellRungs[0]).toBeGreaterThanOrEqual(sellState.baseline.markPrice)
     expect(buyState.surface3d).not.toEqual(sellState.surface3d)
 
-    const forkState = buildFormulaStudioState({ rows, interval: '1d', cursor: 45, sceneId: 'v1-vs-v2-fork' })
+    const balState = buildFormulaStudioState({
+      rows,
+      interval: '1d',
+      cursor: 45,
+      sideMode: 'buy',
+      sceneId: 'tactical-ballistics',
+      stopPriceOverride: buyState.baseline.markPrice * 0.94,
+    })
     const ouState = buildFormulaStudioState({ rows, interval: '1d', cursor: 45, sceneId: 'ou-barrier-wave' })
-    expect(forkState.surface3d.sceneId).toBe('v1-vs-v2-fork')
-    expect(forkState.surface3d.grid.length).toBe(13)
+    expect(balState.surface3d.sceneId).toBe('tactical-ballistics')
+    expect(balState.surface3d.grid.length).toBe(17)
+    expect(balState.surface3d.ballistics.samplePaths.length).toBe(16)
+    expect(balState.baseline.stopPrice).toBeCloseTo(buyState.baseline.markPrice * 0.94, 6)
     expect(ouState.surface3d.sceneId).toBe('ou-barrier-wave')
     expect(ouState.surface3d.grid.length).toBeGreaterThan(0)
     expect(ouState.prdEvaluations.length).toBe(8)

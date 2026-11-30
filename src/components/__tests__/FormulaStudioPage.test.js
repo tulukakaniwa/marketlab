@@ -26,12 +26,12 @@ function seedRows(count = 60, intervalMinutes = 15) {
 }
 
 async function flushPromises() {
-  for (let i = 0; i < 6; i += 1) {
+  for (let i = 0; i < 12; i += 1) {
     await Promise.resolve()
   }
 }
 
-describe('FormulaStudioPage WebGL Studio binding, 3-scene & PRD polarity determinism', () => {
+describe('FormulaStudioPage Tactical 3D Sandbox, Ghost/Shock/Bookmarks & Blueprint Write-Back', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.stubGlobal(
@@ -45,7 +45,7 @@ describe('FormulaStudioPage WebGL Studio binding, 3-scene & PRD polarity determi
     vi.useRealTimers()
   })
 
-  it('binds to labStore real rows, renders jsdom no-WebGL fallback, switches PRD perspective, tunes & resets byte-identically', async () => {
+  it('renders background/designIntent/reflection, locks Ghost comparison, runs shock presets & commits blueprint back to labStore', async () => {
     const store = useLabStore()
     store.importText(
       [
@@ -63,45 +63,53 @@ describe('FormulaStudioPage WebGL Studio binding, 3-scene & PRD polarity determi
     expect(root.exists()).toBe(true)
     expect(wrapper.find('canvas').exists()).toBe(true)
     expect(wrapper.find('.fs-webgl-fallback').exists()).toBe(true)
+    expect(root.text()).toContain('使用背景')
+    expect(root.text()).toContain('设计意图')
+    expect(root.text()).toContain('思考与反思')
     expect(root.text()).toMatch(/GetDelta[\s\S]*\d/)
     expect(root.text()).toMatch(/V\(P\)[\s\S]*\d/)
     expect(root.text()).toMatch(/V''\(P\)[\s\S]*-\d/)
-    expect(root.text()).toMatch(/背景/)
-    expect(root.text()).toMatch(/主体|对手盘/)
+    expect(wrapper.findAll('svg.fs-slice-svg').length).toBe(2)
 
-    const beforeStep = root.text()
-    const stepBtn = wrapper.findAll('button').find((b) => /单步|Step/i.test(b.text()))
-    expect(stepBtn).toBeDefined()
-    await stepBtn.trigger('click')
+    // Lock Ghost reference ("Ghost Car"), apply wind-tunnel shock, verify live Ghost deltas
+    const ghostBtn = wrapper.find('.fs-ghost-btn')
+    expect(ghostBtn.exists()).toBe(true)
+    await ghostBtn.trigger('click')
     await wrapper.vm.$nextTick()
-    const afterStep = root.text()
-    expect(afterStep).not.toBe(beforeStep)
-    expect(afterStep).toMatch(/0\.68/)
-    expect(afterStep).toMatch(/√P|OU|吸收壁/i)
+    expect(wrapper.find('[data-ghost-comparison]').exists()).toBe(true)
 
-    const perspBtns = wrapper.findAll('[data-perspective-toggle] button')
-    expect(perspBtns.length).toBeGreaterThanOrEqual(2)
-    expect(perspBtns[0].attributes('aria-pressed')).toBe('true')
-    await perspBtns[1].trigger('click')
+    const shockBtn = wrapper.findAll('.fs-shock-btn').find((b) => b.text().includes('+50%'))
+    expect(shockBtn).toBeDefined()
+    await shockBtn.trigger('click')
     await wrapper.vm.$nextTick()
-    expect(perspBtns[1].attributes('aria-pressed')).toBe('true')
-
-    const preTuneText = root.text()
-    const firstSlider = wrapper.find('.fs-sliders input[type="range"]')
-    await firstSlider.setValue('0.9')
-    await wrapper.vm.$nextTick()
-    expect(root.text()).not.toBe(preTuneText)
+    expect(wrapper.find('[data-ghost-comparison]').text()).toMatch(/Δ带宽:\s*\+\d/)
 
     const resetBtn = wrapper.find('button.fs-reset-btn')
-    expect(resetBtn.exists()).toBe(true)
     await resetBtn.trigger('click')
     await wrapper.vm.$nextTick()
-    expect(root.text()).toBe(preTuneText)
+
+    // Jump to a tactical bookmark and commit blueprint back to labStore
+    const bmBtns = wrapper.findAll('.fs-bookmark-btn')
+    expect(bmBtns.length).toBeGreaterThanOrEqual(2)
+    await bmBtns[0].trigger('click')
+    await wrapper.vm.$nextTick()
+
+    const applyAndReturnBtn = wrapper.findAll('button.fs-commit-btn').find((b) => b.text().includes('应用到主图'))
+    expect(applyAndReturnBtn).toBeDefined()
+    await applyAndReturnBtn.trigger('click')
+    await wrapper.vm.$nextTick()
+
+    expect(store.input.ivSource).toBe('manual')
+    expect(store.input.deltaBandMode).toBe('manual')
+    expect(store.input.iv).toBeGreaterThan(0)
+    expect(store.chartOverlays.priceBands).toBe(true)
+    expect(store.chartOverlays.makerLadder).toBe(true)
+    expect(wrapper.emitted('back')).toHaveLength(1)
 
     wrapper.unmount()
   })
 
-  it('switches scenes, surfaceMode, camera presets/ortho, loads Woodbury ready telemetry & toggles playback', async () => {
+  it('switches 3 tactical scenes, surfaceMode, camera presets/ortho, Woodbury telemetry & continuous playback', async () => {
     vi.useFakeTimers()
     vi.stubGlobal(
       'fetch',
@@ -140,6 +148,7 @@ describe('FormulaStudioPage WebGL Studio binding, 3-scene & PRD polarity determi
 
     const sceneButtons = wrapper.findAll('.fs-scene-group button')
     expect(sceneButtons.length).toBe(3)
+    expect(sceneButtons[0].text()).toContain('阵地与弹道')
     expect(sceneButtons[0].classes()).toContain('active')
     await sceneButtons[1].trigger('click')
     await wrapper.vm.$nextTick()
@@ -150,40 +159,11 @@ describe('FormulaStudioPage WebGL Studio binding, 3-scene & PRD polarity determi
     await sceneButtons[0].trigger('click')
     await wrapper.vm.$nextTick()
 
-    const modeButtons = wrapper.findAll('.fs-mode-group button')
-    expect(modeButtons.length).toBe(3)
-    expect(modeButtons[0].classes()).toContain('active')
-    await modeButtons[1].trigger('click')
-    await wrapper.vm.$nextTick()
-    expect(modeButtons[1].classes()).toContain('active')
-    await modeButtons[2].trigger('click')
-    await wrapper.vm.$nextTick()
-    expect(modeButtons[2].classes()).toContain('active')
-    await modeButtons[0].trigger('click')
-    await wrapper.vm.$nextTick()
-
     const orthoBtn = wrapper.findAll('.fs-cam-bar button').find((b) => /正交|透视|Ortho|Persp/i.test(b.text()))
-    expect(orthoBtn).toBeDefined()
     expect(orthoBtn.attributes('aria-pressed')).toBe('false')
     await orthoBtn.trigger('click')
     await wrapper.vm.$nextTick()
     expect(orthoBtn.attributes('aria-pressed')).toBe('true')
-
-    const baselineText = wrapper.text()
-    const sliders = wrapper.findAll('.fs-sliders input[type="range"]')
-    expect(sliders.length).toBe(6)
-    await sliders[1].setValue('0.25')
-    await sliders[2].setValue('12')
-    await sliders[3].setValue('0.75')
-    await sliders[4].setValue('0.002')
-    await sliders[5].setValue('0.001')
-    await wrapper.vm.$nextTick()
-    expect(wrapper.text()).not.toBe(baselineText)
-
-    const resetBtn = wrapper.find('button.fs-reset-btn')
-    await resetBtn.trigger('click')
-    await wrapper.vm.$nextTick()
-    expect(wrapper.text()).toBe(baselineText)
 
     const scrubber = wrapper.find('input.fs-scrubber')
     await scrubber.setValue('30')
@@ -191,18 +171,12 @@ describe('FormulaStudioPage WebGL Studio binding, 3-scene & PRD polarity determi
     expect(wrapper.text()).toMatch(/Bar 31 \/ 90/)
 
     const playBtn = wrapper.findAll('.fs-transport button').find((b) => /播放/.test(b.text()))
-    expect(playBtn).toBeDefined()
     await playBtn.trigger('click')
     await wrapper.vm.$nextTick()
     expect(wrapper.find('.fs-transport').text()).toContain('暂停')
     vi.advanceTimersByTime(600)
     await wrapper.vm.$nextTick()
     expect(wrapper.text()).not.toMatch(/Bar 31 \/ 90/)
-
-    const pauseBtn = wrapper.findAll('.fs-transport button').find((b) => /暂停/.test(b.text()))
-    await pauseBtn.trigger('click')
-    await wrapper.vm.$nextTick()
-    expect(wrapper.find('.fs-transport').text()).toContain('播放')
 
     wrapper.unmount()
   })

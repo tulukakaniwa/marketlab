@@ -37,35 +37,32 @@ function fmtPct(v, digits = 2) {
   <aside class="fs-telemetry" aria-label="曲面探针与参数微调">
     <section class="fs-card">
       <div class="fs-card-head">
-        <h2>即时探针 · 曲面读数</h2>
+        <h2>阵地读数 · 即时探针</h2>
         <span class="fs-badge"> P={{ fmtNum(displayPrice, 2) }} · H={{ displayHorizon ?? '—' }} bars </span>
       </div>
       <div class="fs-kv-grid">
+        <div class="fs-kv">
+          <span>止损墙 / 止盈墙</span>
+          <strong>{{ fmtNum(baseline?.stopPrice, 2) }} / {{ fmtNum(baseline?.targetPrice, 2) }}</strong>
+        </div>
+        <div class="fs-kv">
+          <span>平衡价 / 期望净值</span>
+          <strong>{{ fmtNum(baseline?.breakevenPrice, 2) }} / {{ fmtNum(baseline?.expectedNetBps, 1) }} bps</strong>
+        </div>
         <div class="fs-kv">
           <span>GetDelta 指数区间</span>
           <strong>{{ fmtNum(displayBandLow, 2) }} ~ {{ fmtNum(displayBandHigh, 2) }}</strong>
         </div>
         <div class="fs-kv">
-          <span>V(P) 组合净值</span>
-          <strong>{{ fmtNum(displayValue, 4) }}</strong>
-        </div>
-        <div class="fs-kv">
-          <span>V''(P) 二阶负凸性</span>
-          <strong>{{ fmtCurv(displayCurvature) }}</strong>
-        </div>
-        <div class="fs-kv">
-          <span>波数 ω / σ_YZ</span>
-          <strong
-            >{{ fmtNum(baseline?.wave, 3) }} /
-            {{ fmtPct(baseline?.yangZhangAnnualVol ?? baseline?.annualVol, 1) }}</strong
-          >
+          <span>V(P) 净值 / V''(P) 凸性</span>
+          <strong>{{ fmtNum(displayValue, 2) }} / {{ fmtCurv(displayCurvature) }}</strong>
         </div>
       </div>
     </section>
 
     <section class="fs-card">
       <div class="fs-card-head">
-        <h2>真实基准叠加微调</h2>
+        <h2>参数微调（支持 3D 拖拽反算）</h2>
         <button type="button" class="fs-reset-btn" @click="emit('reset-tuning')">重置参数</button>
       </div>
       <div class="fs-sliders">
@@ -146,15 +143,18 @@ function fmtPct(v, digits = 2) {
 
     <section class="fs-card">
       <div class="fs-card-head">
-        <h3>v2 算子 & 下尾 Woodbury 分解</h3>
+        <h3>统计门禁 & 下尾 Woodbury 分解</h3>
         <span class="fs-badge">
           {{ woodbury?.status === 'ready' ? `M=${woodbury.assetCount} · k=${woodbury.rank}` : '单标的基线' }}
         </span>
       </div>
       <div class="fs-kv-grid">
         <div class="fs-kv">
-          <span>ΔV_exact 跳跃流血 / 死区</span>
-          <strong>{{ fmtNum(baseline?.effectiveBleedPerBar, 4) }} / {{ fmtNum(baseline?.hysteresisBuffer, 3) }}</strong>
+          <span>波数 ω / σ_YZ</span>
+          <strong
+            >{{ fmtNum(baseline?.wave, 3) }} /
+            {{ fmtPct(baseline?.yangZhangAnnualVol ?? baseline?.annualVol, 1) }}</strong
+          >
         </div>
         <div class="fs-kv">
           <span>正交 κ_P / OU u(P)</span>
