@@ -22,9 +22,9 @@ const visibleCatalog = computed(() =>
 </script>
 
 <template>
-  <div v-if="visibleCatalog.length" class="chart-strategy-bar" role="region" aria-label="图表盈利策略控制台">
+  <div v-if="visibleCatalog.length" class="chart-strategy-bar" role="region" aria-label="策略回放控制栏">
     <div class="csb-modes">
-      <span class="csb-title">算法策略</span>
+      <span class="csb-title">策略</span>
       <button
         v-for="item in visibleCatalog"
         :key="item.id"
@@ -41,7 +41,7 @@ const visibleCatalog = computed(() =>
       <button
         type="button"
         class="csb-rotation-btn"
-        title="打开跨市场多标的闲置资金轮动引擎（下尾 Woodbury 降权 + 条件期望 √P 限价梯队）"
+        title="打开多标的资金轮动回测（尾部协方差降权 + √P 限价梯队）"
         @click="emit('open-rotation')"
       >
         多标的轮动

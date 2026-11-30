@@ -151,7 +151,7 @@ export function buildPinSniperTradePlan({
   return {
     eligible: true,
     leg: 'intraday-pin-sniper',
-    legLabel: safeSide === 'buy' ? '插针狙击' : '插针摸顶',
+    legLabel: safeSide === 'buy' ? '偏离承接' : '溢价回落',
     side: safeSide,
     signalClose: close,
     anchorPrice: resolvedAnchor,

@@ -293,9 +293,9 @@ export function evaluateIntradayLpHybrid({
         legLabel:
           pendingAction.kind === 'lp-carry'
             ? resolvedMode === 'cex-perp-mm'
-              ? 'CEX双边做市收租'
-              : 'LP对冲收租'
-            : (pendingAction.signal?.legLabel ?? (pendingAction.kind === 'breakout-trend' ? '压缩突破' : '插针狙击')),
+              ? 'CEX双边做市'
+              : 'LP对冲做市'
+            : (pendingAction.signal?.legLabel ?? (pendingAction.kind === 'breakout-trend' ? '压缩突破' : '偏离承接')),
         side: pendingAction.signal?.side ?? 'buy',
         signalDate: rows[pendingAction.signalIndex]?.date,
       }

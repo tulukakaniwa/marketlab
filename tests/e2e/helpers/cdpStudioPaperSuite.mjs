@@ -284,14 +284,14 @@ export async function runFullPaperSuite(cdp, baseUrl) {
     witty.src.endsWith('/paper/index.html') || witty.pathname.endsWith('/paper/index.html'),
     `Expected initial iframe src /paper/index.html, got src=${witty.src} pathname=${witty.pathname}`,
   )
-  assert(/arXiv:2611\.0XFFv2/i.test(witty.text), 'Witty paper missing arXiv:2611.0XFFv2 header')
+  assert(/Market Lab/i.test(witty.text), 'Engineering paper missing Market Lab header')
   assert(
-    /Seven Plausible Lies|七个数学幻觉|自我处决/i.test(witty.text),
-    'Witty paper missing Seven Plausible Lies chapter',
+    /Legacy Approximation|近似缺陷|修正方案|GetDelta/i.test(witty.text),
+    'Engineering paper missing Legacy Approximations chapter',
   )
 
   // Switch edition via PaperPreprintPage.vue top bar -> MathFin
-  await clickActionByText(cdp, '.paper-surface-bar', /MathFin|严谨数理金融版/i)
+  await clickActionByText(cdp, '.paper-surface-bar', /MathFin|严谨数理金融版|数理证明版/i)
   await cdp.waitFor(
     () => {
       const iframe = document.querySelector('iframe.paper-surface-frame')
@@ -301,14 +301,14 @@ export async function runFullPaperSuite(cdp, baseUrl) {
       return (
         (src.endsWith('/paper/mathfin.html') || pathname.endsWith('/paper/mathfin.html')) &&
         text.trim().length > 200 &&
-        /Mathematical Finance|SIAM|Counterparty Payoff Duality|严谨数理金融|数理金融版/i.test(text)
+        /Formal|Counterparty|数理推导|数理证明|形式化证明/i.test(text)
       )
     },
     { timeoutMs: 12_000, label: 'MathFin edition inside iframe' },
   )
 
   // Switch back via PaperPreprintPage.vue top bar -> Witty
-  await clickActionByText(cdp, '.paper-surface-bar', /Witty|实战冷幽默版/i)
+  await clickActionByText(cdp, '.paper-surface-bar', /Witty|实战冷幽默版|工程推导版/i)
   await cdp.waitFor(
     () => {
       const iframe = document.querySelector('iframe.paper-surface-frame')
@@ -317,28 +317,28 @@ export async function runFullPaperSuite(cdp, baseUrl) {
       const text = iframe?.contentDocument?.body?.innerText || ''
       return (
         (src.endsWith('/paper/index.html') || pathname.endsWith('/paper/index.html')) &&
-        /Seven Plausible Lies|七个数学幻觉|自我处决/i.test(text)
+        /Legacy Approximation|近似缺陷|修正方案|GetDelta/i.test(text)
       )
     },
-    { timeoutMs: 12_000, label: 'Switch back to Witty edition inside iframe' },
+    { timeoutMs: 12_000, label: 'Switch back to Engineering edition inside iframe' },
   )
 
   // Standalone HTML routes + static HTML header Edition Switcher
   await cdp.navigate(`${baseUrl}paper/index.html`)
   await cdp.waitFor(() => Boolean(document.querySelector('.paper-sheet')), { timeoutMs: 10_000, label: 'index.html' })
-  assert(/arXiv:2611\.0XFFv2/i.test(await getInnerText(cdp, 'body')), 'Standalone /paper/index.html missing v2 badge')
-  await clickActionByText(cdp, '.screen-toolbar, header', /MathFin|严谨数理金融版/i)
+  assert(/Market Lab/i.test(await getInnerText(cdp, 'body')), 'Standalone /paper/index.html missing header')
+  await clickActionByText(cdp, '.screen-toolbar, header', /MathFin|严谨数理金融版|数理证明版/i)
   await cdp.waitFor(() => window.location.pathname.endsWith('/paper/mathfin.html'), {
     timeoutMs: 10_000,
     label: 'navigate to mathfin.html',
   })
   const mathfinText = await getInnerText(cdp, '.paper-sheet')
   assert(
-    /Mathematical Finance|SIAM|Counterparty Payoff Duality|严谨数理金融|数理金融版/i.test(mathfinText) &&
+    /Formal|Counterparty|数理推导|数理证明|形式化证明/i.test(mathfinText) &&
       /Theorem|Lemma|Proof|定理|引理|证明/i.test(mathfinText),
-    'mathfin.html missing formal Mathematical Finance header or Theorems/Lemmas/Proofs',
+    'mathfin.html missing formal header or Theorems/Lemmas/Proofs',
   )
-  await clickActionByText(cdp, '.screen-toolbar, header', /Witty|实战冷幽默版/i)
+  await clickActionByText(cdp, '.screen-toolbar, header', /Witty|实战冷幽默版|工程推导版/i)
   await cdp.waitFor(() => window.location.pathname.endsWith('/paper/index.html'), {
     timeoutMs: 10_000,
     label: 'switch back to index.html',

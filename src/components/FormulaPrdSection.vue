@@ -64,7 +64,7 @@ function fmtEdge(v) {
       <p><b>适用：</b>{{ activePrd.scenarios.whenToUse }}</p>
       <p><b>禁区：</b>{{ activePrd.scenarios.whenForbidden }}</p>
       <p>
-        <b>主体 vs 对手盘：</b>{{ activePrd.counterparties.subject }} 对垒 {{ activePrd.counterparties.object }}（{{
+        <b>主体 vs 对手盘：</b>{{ activePrd.counterparties.subject }} ⇄ {{ activePrd.counterparties.object }}（{{
           activePrd.counterparties.valueTransfer
         }}）
       </p>

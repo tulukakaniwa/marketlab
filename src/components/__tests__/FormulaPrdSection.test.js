@@ -25,13 +25,13 @@ describe('FormulaPrdSection', () => {
     expect(wrapper.text()).toContain('背景：')
     expect(wrapper.text()).toContain('主体 vs 对手盘：')
 
-    const deltaPill = wrapper.findAll('.cd-prd-pill').find((b) => b.text().includes('全域无奇点'))
+    const deltaPill = wrapper.findAll('.cd-prd-pill').find((b) => b.text().includes('指数GetDelta'))
     expect(deltaPill).toBeTruthy()
     await deltaPill.trigger('click')
-    expect(wrapper.find('.cd-head-row').text()).toContain('全域无奇点指数律 GetDelta 正逆双射')
+    expect(wrapper.find('.cd-head-row').text()).toContain('指数GetDelta 价格带与逆映射')
 
     await wrapper.setProps({ activeFormulaId: 'mean-reversion' })
-    expect(wrapper.find('.cd-head-row').text()).toContain('正交漂移分解与伪回归拦截')
+    expect(wrapper.find('.cd-head-row').text()).toContain('正交漂移分解与伪回归过滤')
 
     await wrapper.setProps({ activeFormulaId: 'order-plan' })
     expect(wrapper.find('.cd-head-row').text()).toContain('路径条件期望最优挂单权重')

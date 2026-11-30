@@ -205,12 +205,12 @@ function pctSign(v) {
 
     <div class="tb-actions tb-desktop-only">
       <nav class="tb-nav-pills" aria-label="研究视图切换">
-        <button class="tb-nav-pill" type="button" @click="openFormulaStudio">3D 公式沙盘</button>
+        <button class="tb-nav-pill" type="button" @click="openFormulaStudio">三维曲面</button>
         <button class="tb-nav-pill" type="button" @click="openPortfolioRotation">组合轮动</button>
         <button class="tb-nav-pill" type="button" @click="openImpactResearch">冲击研究</button>
         <a class="tb-nav-pill" href="?surface=eth-replay" @click.prevent="openEthReplay">ETH 回放</a>
         <a class="tb-nav-pill" href="?surface=recommended-pool" @click.prevent="openRecommendedPool">A股门禁</a>
-        <a class="tb-nav-pill" href="/paper/index.html" @click.prevent="openPaper">arXiv 论文</a>
+        <a class="tb-nav-pill" href="/paper/index.html" @click.prevent="openPaper">技术文档</a>
       </nav>
 
       <ProfileChip
@@ -251,14 +251,14 @@ function pctSign(v) {
         </button>
         <div v-if="overflowOpen" class="tb-overflow-menu" @click.stop>
           <div class="tb-overflow-section">专项视图</div>
-          <button class="tb-overflow-item" type="button" @click="openFormulaStudio">3D 公式沙盘</button>
-          <button class="tb-overflow-item" type="button" @click="openPortfolioRotation">跨市场组合轮动</button>
+          <button class="tb-overflow-item" type="button" @click="openFormulaStudio">三维公式视图</button>
+          <button class="tb-overflow-item" type="button" @click="openPortfolioRotation">多标的组合轮动</button>
           <button class="tb-overflow-item" type="button" @click="openImpactResearch">ETH 市场冲击研究</button>
           <a class="tb-overflow-item" href="?surface=eth-replay" @click.prevent="openEthReplay">ETH 分钟决策回放</a>
           <a class="tb-overflow-item" href="?surface=recommended-pool" @click.prevent="openRecommendedPool">
             A股研究门禁报告
           </a>
-          <a class="tb-overflow-item" href="/paper/index.html" @click.prevent="openPaper"> arXiv 量化预印本 </a>
+          <a class="tb-overflow-item" href="/paper/index.html" @click.prevent="openPaper"> 模型与证明文档 </a>
           <div class="tb-overflow-section">工作台</div>
           <button class="tb-overflow-item" type="button" @click="toggleThemeFromOverflow">
             切换主题（当前{{ theme === 'dark' ? '暗色' : '亮色' }}）

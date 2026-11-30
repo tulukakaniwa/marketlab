@@ -150,7 +150,7 @@ describeMilestone(
       const Page = (await requireRepoModule(PAPER_PAGE, 'F16-B2')).default
       const wrapper = mount(Page)
       const btns = wrapper.findAll('.paper-surface-bar button, .paper-surface-bar a')
-      const mathfinBtn = btns.find((el) => /MathFin|严谨数理金融/i.test(el.text()))
+      const mathfinBtn = btns.find((el) => /MathFin|严谨数理金融|数理证明版/i.test(el.text()))
       await mathfinBtn.trigger('click')
       await mathfinBtn.trigger('click')
       expect(wrapper.find('iframe.paper-surface-frame').attributes('src')).toContain('/paper/mathfin.html')

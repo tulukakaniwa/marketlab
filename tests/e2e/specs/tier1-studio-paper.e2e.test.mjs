@@ -121,35 +121,35 @@ describeMilestone('M5', 'Tier 1 — F16: Dual-Edition arXiv v2 Paper Suite & Edi
     expect(iframe.attributes('src')).toContain('/paper/index.html')
     const toMathfin = wrapper
       .findAll('.paper-surface-bar button, .paper-surface-bar a')
-      .find((el) => /MathFin|严谨数理金融/i.test(el.text()))
+      .find((el) => /MathFin|严谨数理金融|数理证明版/i.test(el.text()))
     expect(toMathfin).toBeDefined()
     await toMathfin.trigger('click')
     expect(wrapper.find('iframe.paper-surface-frame').attributes('src')).toContain('/paper/mathfin.html')
     const toWitty = wrapper
       .findAll('.paper-surface-bar button, .paper-surface-bar a')
-      .find((el) => /Witty|实战冷幽默/i.test(el.text()))
+      .find((el) => /Witty|实战冷幽默|工程推导版/i.test(el.text()))
     expect(toWitty).toBeDefined()
     await toWitty.trigger('click')
     expect(wrapper.find('iframe.paper-surface-frame').attributes('src')).toContain('/paper/index.html')
     wrapper.unmount()
   })
 
-  it('parses public/paper/index.html DOM for arXiv:2611.0XFFv2, Seven Plausible Lies, PRD Matrix & switcher', () => {
+  it('parses public/paper/index.html DOM for engineering notes, legacy approximation analysis, PRD Matrix & switcher', () => {
     const html = readFileSync(repoPath('public/paper/index.html'), 'utf8')
     const doc = new window.DOMParser().parseFromString(html, 'text/html')
     const bodyText = doc.body?.textContent || ''
-    expect(bodyText).toMatch(/arXiv:2611\.0XFFv2/)
-    expect(bodyText).toMatch(/Seven Plausible Lies|七个数学幻觉|自我处决/i)
+    expect(bodyText).toMatch(/Market Lab/)
+    expect(bodyText).toMatch(/Legacy Approximation|近似缺陷|修正方案|GetDelta/i)
     expect(doc.querySelectorAll('svg').length).toBeGreaterThanOrEqual(1)
     const links = [...doc.querySelectorAll('a[href]')].map((a) => a.getAttribute('href') || '')
     expect(links.some((href) => href.includes('mathfin.html'))).toBe(true)
   })
 
-  it('parses public/paper/mathfin.html DOM for formal Mathematical Finance edition, proofs, duality & switcher', () => {
+  it('parses public/paper/mathfin.html DOM for formal proofs edition, theorems, duality & switcher', () => {
     const html = readFileSync(repoPath('public/paper/mathfin.html'), 'utf8')
     const doc = new window.DOMParser().parseFromString(html, 'text/html')
     const bodyText = doc.body?.textContent || ''
-    expect(bodyText).toMatch(/Mathematical Finance|SIAM|数理金融/i)
+    expect(bodyText).toMatch(/Formal|数理推导|数理证明|形式化证明/i)
     expect(bodyText).toMatch(/Theorem|Lemma|Proof|定理|引理|证明/i)
     expect(bodyText).toMatch(/Duality|Counterparty|主客体|对偶/i)
     expect(doc.querySelectorAll('svg').length).toBeGreaterThanOrEqual(1)

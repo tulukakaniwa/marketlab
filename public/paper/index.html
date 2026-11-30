@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>arXiv:2611.0XFFv2 [q-fin.TR] — Market Lab v2.1 Quantitative Preprint (Practitioner Edition)</title>
+    <title>Market Lab 核心算子工程说明 — Market Lab · Technical Notes</title>
     <style>
       :root {
         --paper-bg: #fdfdfb;
@@ -606,50 +606,45 @@
     <input class="mode-toggle" type="radio" name="density" id="density-standard" checked />
     <input class="mode-toggle" type="radio" name="density" id="density-compact" />
 
-    <nav class="screen-toolbar" aria-label="Preprint Reader Controls">
+    <nav class="screen-toolbar" aria-label="Technical Notes Reader Controls">
       <div class="toolbar-left">
-        <span class="arxiv-badge">arXiv:2611.0XFFv2</span>
-        <span><strong>Market Lab v2.1</strong> · Quant Practitioner Preprint</span>
+        <span class="arxiv-badge">Market Lab · Technical Notes</span>
+        <span><strong>Market Lab v2.1</strong> · 核心算子工程说明</span>
       </div>
       <div class="toolbar-controls">
         <label class="toolbar-btn" for="density-standard">标准排版</label>
         <label class="toolbar-btn" for="density-compact">紧凑双栏感</label>
-        <a class="toolbar-btn edition-switch-btn" href="/paper/mathfin.html" title="切换至严谨数理金融学术版">
-          切换：严谨数理金融版 [MathFin] ⇄
+        <a class="toolbar-btn edition-switch-btn" href="/paper/mathfin.html" title="切换至数理证明版">
+          切换至：数理证明版 [MathFin] →
         </a>
-        <a class="toolbar-btn" href="/" target="_top">返回工作台</a>
+        <a class="toolbar-btn" href="/" target="_top">← 返回工作台</a>
         <span class="print-hint">按 <kbd>Cmd/Ctrl + P</kbd> 导出 A4 PDF</span>
       </div>
     </nav>
 
     <article class="paper-sheet">
-      <div class="arxiv-stamp" aria-hidden="true">arXiv:2611.0XFFv2 [q-fin.TR] 30 Nov 2026</div>
+      <div class="arxiv-stamp" aria-hidden="true">Market Lab · Technical Notes · 30 Nov 2026</div>
 
       <header class="preprint-topline">
-        <span>PREPRINT · arXiv:2611.0XFFv2 (v2.1 EXACT SYNC · SUPERSEDES v1) · q-fin.TR · q-fin.MF · q-fin.PM</span>
-        <span>TRACE-OPTIMAL YZ · MÖBIUS GETDELTA · LOG-OU &amp; CONIC KKT · WEBGL 3D</span>
+        <span>MARKET LAB · TECHNICAL NOTES · OPERATOR SPECIFICATION (v2.1)</span>
+        <span>TRACE-OPTIMAL YZ · MÖBIUS GETDELTA · LOG-OU &amp; CONIC KKT · 3D SURFACE VIEW</span>
       </header>
 
-      <h1 class="paper-title">
-        自我处决、时间平移不变性与无奇点曲率状态机：<br />
-        Market Lab v2.1 实战量化预印本
-      </h1>
+      <h1 class="paper-title">Market Lab 核心算子工程说明：旧版近似的边界缺陷与精确重构</h1>
       <p class="paper-subtitle">
-        Seven Plausible Lies That Fooled v1: A Time-Translation Invariant, Singularity-Free Exponential GetDelta, and
-        Exact Conic-KKT Quant State Machine
+        Market Lab Engineering Notes: Boundary Failure Modes of Legacy Approximations and Exact Operator Replacements
       </p>
 
       <div class="authors-block">
-        <div class="author-name">Market Lab Quantitative Architecture &amp; Microstructure Group</div>
+        <div class="author-name">Market Lab Engineering Group</div>
         <div class="affil">
-          Pure-Domain Algebraic Kernel (<code>src/domain/</code>) · Exact Proof Suites (<code
+          Pure-Domain Algebraic Kernel (<code>src/domain/</code>) · Verification Suites (<code
             >v21ExactProofsVerification.test.js</code
           >
-          · <code>v2FirstPrinciplesInvariants.test.js</code>) · Three.js WebGL2 Studio
-          (<code>?view=formula-studio</code>)
+          · <code>v2FirstPrinciplesInvariants.test.js</code>) · 三维公式曲面视图 (<code>?view=formula-studio</code>)
         </div>
         <div class="meta-classifications">
-          JEL: G11, G12, G13, C61, C63 · MSC 2020: 91G20, 91G80, 60G40, 65F05 · Revised 30 November 2026
+          Market Microstructure · Quantitative Pricing Operators · Portfolio Risk Allocation · Revised 30 November 2026
         </div>
       </div>
 
@@ -658,45 +653,46 @@
           <div class="abstract-col">
             <h3>摘要（中文）</h3>
             <p>
-              在发布 <code>arXiv:2611.0XFFv1</code> 之后，我们在第一性原理压力测试中发现了一个令人尴尬的事实：v1
-              自己也曾信誓旦旦地讲过<strong>七个在纸面上很优雅、在实盘极端工况下却会拔掉氧气管的数学幻觉</strong>——受
-              HTTP <code>limit=</code> 截断摆布的 ⌊√(<i>t</i>+1)⌋ 窗口、在 <i>ω</i> ≥ 1 崩盘区归零失明的 Padé
-              <code>GetDelta</code>、靠成本锚下移迁就价格伪造的慢熊“伪回归”、写死
-              <code>[0.25, 0.35, 0.40]</code> 诱发的被动挂单赢家诅咒、Binance 永续合约上的幽灵 Uniswap
-              手续费、窄止损满仓诱捕器，以及 <code>UTC 16:00</code> 下尾相关性坍塌。本文推进至
-              <strong>v2.1</strong>，连初版重构残余的数学捷径也一并清零：严格分离成交量 Kish <i>N</i
-              ><sub>eff</sub> 成本锚与时间权重高斯二次型迹最优 Yang–Zhang 波动率 <i>k</i><sub><i>w</i></sub
-              ><sup>*</sup>(<i>s</i><sub>2</sub>, <i>s</i><sub>3</sub>)；厘清同计价物备兑斜率 (1−<i>d</i>) 与计价物倒数
+              在早期版本（v1）的边界压力测试与回放复核中，我们梳理了<strong>七处在平稳行情下近似可用、但在高波动或样本截断边界失效的旧版算子</strong>：依赖
+              HTTP <code>limit=</code> 样本起点索引的 ⌊√(<i>t</i>+1)⌋ 窗口、在无标度波动 <i>ω</i> ≥ 1 处发散并返回
+              <code>null</code> 的有理 Padé
+              <code>GetDelta</code> 近似、慢速下跌中自适应成本锚下移造成的表观均值回归、固定
+              <code>[0.25, 0.35, 0.40]</code> 挂单权重在单边穿透下的逆向选择偏差、中心化永续合约误计链上 AMM
+              池费、窄止损距离下缺少跳空底垫的仓位放大，以及平稳期协方差对极端时段尾部共线性的低估。本文档说明
+              <strong>Market Lab v2.1</strong> 的算子修正方案：分离成交量 Kish <i>N</i
+              ><sub>eff</sub> 成本锚与一致时间权重高斯二次型迹最优 Yang–Zhang 波动率 <i>k</i><sub><i>w</i></sub
+              ><sup>*</sup>(<i>s</i><sub>2</sub>, <i>s</i><sub>3</sub>)；区分同计价物备兑斜率 (1−<i>d</i>) 与计价物倒数
               <strong>Möbius 对合</strong> ℐ<sub
                 ><i>r<sub>T</sub></i></sub
-              >(<i>d</i>) 的 Siegel 凸性差异；基于 <i>V</i> ∈ <i>C</i><sup>1</sup> 零边界局部时建立精确 Bregman
-              流血与无相消 Laplace 连分式死区超越积分 Ψ(<i>η</i>)；以二元 Stambaugh–Kendall 残差投影 <i>κ</i
+              >(<i>d</i>) 的 Siegel 凸性项；基于 <i>V</i> ∈ <i>C</i><sup>1</sup> 零边界局部时建立 Bregman
+              有限差分损耗与无相消 Laplace 连分式死区超越积分 Ψ(<i>η</i>)；以二元 Stambaugh–Kendall 残差投影 <i>κ</i
               ><sub><i>P</i>,adj</sub> 耦合对数坐标 Bernoulli 指数流 <i>O</i>(<i>G</i>) OU 双壁求解器（<i>G</i>=16
-              双鞅精度 &lt; 10<sup>−14</sup>）；构建强马尔可夫 (2<i>d</i>+1) 态嵌套停时协方差 Σ ⪰ 0 与圆锥 KKT 最优梯队
-              <i>w</i><sup>*</sup>，诚实隔离<strong>本构经验校准模型</strong>；并以全方差定律导出两体制混合下尾 Woodbury
-              <i>F</i><sub>exact</sub><sup>tail</sup> 及 Class I/II 公式 PRD 矩阵。
+              双鞅误差 &lt; 10<sup>−14</sup>）；构建强马尔可夫 (2<i>d</i>+1) 态嵌套停时协方差 Σ ⪰ 0 与圆锥 KKT 挂单权重
+              <i>w</i><sup>*</sup>，显式隔离<strong>本构经验校准模型</strong>；并由全方差定律导出两体制混合下尾 Woodbury
+              <i>F</i><sub>exact</sub><sup>tail</sup> 及 Class I/II 公式 PRD 目录。
             </p>
           </div>
           <div class="abstract-col">
             <h3>Abstract (English)</h3>
             <p>
-              After shipping <code>arXiv:2611.0XFFv1</code>, a ruthless first-principles audit exposed seven plausible,
-              photogenic lies inside v1 itself: API-truncation-sensitive <code>sqrt(t+1)</code> anchors, Padé corridors
-              exploding to <code>null</code> at <i>ω</i> ≥ 1, bear-market anchor-collapse pseudo-reversion, hardcoded
-              <code>[0.25, 0.35, 0.40]</code> Winner's Curse pyramids, phantom Uniswap fees on Binance perps, tight-stop
-              full-leverage gap traps, and <code>UTC 16:00</code> tail-correlation collapse.
-              <strong>Market Lab v2.1 (<code>arXiv:2611.0XFFv2</code>)</strong> eliminates every remaining heuristic
-              shortcut: decoupling turnover-EWMA Kish <i>N</i><sub>eff</sub> from trace-optimal time-weighted Yang–Zhang
-              volatility <i>k</i><sub><i>w</i></sub
+              Boundary stress testing of the initial Market Lab implementation (v1) identified seven legacy
+              approximations that break down under sample truncation, high volatility, or non-stationary drift:
+              slice-length-sensitive <code>sqrt(t+1)</code> cost windows, rational Padé corridors diverging to
+              <code>null</code> at <i>ω</i> ≥ 1, apparent mean reversion induced by downward-drifting cost anchors,
+              fixed <code>[0.25, 0.35, 0.40]</code> limit-order weights ignoring cross-rung stop-out correlation, AMM
+              pool-fee assumptions applied to centralized perpetuals, narrow-stop position sizing without a gap floor,
+              and calm-regime factor covariances under intraday tail stress. <strong>Market Lab v2.1</strong> replaces
+              these heuristics with exact operators: decoupling turnover-EWMA Kish <i>N</i><sub>eff</sub> from
+              trace-optimal time-weighted Yang–Zhang volatility <i>k</i><sub><i>w</i></sub
               ><sup>*</sup>(<i>s</i><sub>2</sub>, <i>s</i><sub>3</sub>); separating cash-hedged (1−<i>d</i>) slope
-              duality from the exact numéraire M&ouml;bius involution ℐ<sub
+              duality from the numéraire M&ouml;bius involution ℐ<sub
                 ><i>r<sub>T</sub></i></sub
-              >(<i>d</i>); pairing zero-local-time <i>C</i><sup>1</sup> Bregman bleed Δ<i>V</i><sub>exact</sub> with
-              cancellation-free Laplace continued-fraction deadband exceedance Ψ(<i>η</i>); uniting bivariate
-              Stambaugh–Kendall bias correction with a log-coordinate Bernoulli OU solver (&lt; 10<sup>−14</sup> exact
-              at <i>G</i>=16); solving Strong Markov (2<i>d</i>+1)-state conic KKT ladders while honestly labeling
+              >(<i>d</i>); pairing zero-local-time <i>C</i><sup>1</sup> Bregman loss Δ<i>V</i><sub>exact</sub> with
+              cancellation-free Laplace continued-fraction deadband exceedance Ψ(<i>η</i>); combining bivariate
+              Stambaugh–Kendall bias correction with a log-coordinate Bernoulli OU solver (&lt; 10<sup>−14</sup> error
+              at <i>G</i>=16); solving Strong Markov (2<i>d</i>+1)-state conic KKT ladders while separating
               <em>Constitutive Calibration Models</em>; and deriving Law-of-Total-Covariance mixture tail Woodbury
-              precision alongside Class I/II Formula PRDs in a Three.js WebGL2 Studio.
+              precision alongside Class I/II Formula PRDs driving an on-demand 3D formula surface view.
             </p>
           </div>
         </div>
@@ -711,26 +707,25 @@
 
       <!-- SECTION 1 -->
       <h2 class="sec-heading" id="sec-intro">
-        <span class="sec-num">1.</span>引言与学术谱系：为什么顶刊论文各自美丽，而实盘账户却在联合亏钱？
+        <span class="sec-num">1.</span>背景与文献脉络：跨模块假设边界与算子统一
       </h2>
       <p>
-        华尔街与链上微观结构有个古老比喻，把做市比作“在蒸汽压路机前捡钢镚”（picking up pennies in front of a
-        steamroller）。这个比喻唯一的学术缺陷在于过于仁慈：在 15
-        分钟加密永续合约或高波动科技股里，如果你没有锁死二阶跳跃曲率、锚点顺向坍塌与嵌套停时协方差，往往钢镚还没捡到，就已经先替压路机交了三次双边
-        Taker 手续费和两轮 8 小时资金费率。v2.1 将 1949–2026 年七条跨学科脉络熔铸进同一套零近似前缀因果纯函数内核：
+        在 15
+        分钟级永续合约或高波动股票截面中，策略净期望同时受极差波动率、区间跳空曲率、移动成本锚漂移、限价队列穿透率与周期性资金费率结算影响。若直接拼接各自独立推导的文献公式，往往会在模块衔接处产生边界不一致。Market
+        Lab v2.1 将 1949–2026 年相关数理金融、计量经济学与数值分析结果统一收口至严格前缀因果纯函数内核（表 1）：
       </p>
 
       <div class="table-wrap">
         <table class="booktabs">
           <caption>
             <strong>表 1：</strong
-            >Market Lab v2.1 对 1949–2026 核心数理金融、计量经济学与计算物理文献的精确算子统一映射。
+            >Market Lab v2.1 核心算子对应的文献来源、数学形式与领域层实现模块。
           </caption>
           <thead>
             <tr>
               <th>学术谱系与代表文献</th>
-              <th>精确数学结构 (v2.1 Exact Laws)</th>
-              <th>传统 / 旧版孤岛局限</th>
+              <th>精确数学结构 (v2.1 算子形式)</th>
+              <th>旧版近似或常见实现局限</th>
               <th>v2.1 纯函数模块 (<code>src/domain/</code>)</th>
             </tr>
           </thead>
@@ -743,7 +738,7 @@
                 ><sup>*</sup>(<i>s</i><sub>2</sub>, <i>s</i><sub>3</sub>)，Cov(<i>σ</i><sub>OC</sub><sup>2</sup>,
                 <i>σ</i><sub>RS</sub><sup>2</sup>) = 0
               </td>
-              <td><code>sqrt(t+1)</code> 随截断起点漂移；将异质成交量 <i>N</i><sub>eff</sub> 混入时间波动率</td>
+              <td><code>sqrt(t+1)</code> 随样本起点漂移；异质成交量 <i>N</i><sub>eff</sub> 混入时间波动率</td>
               <td><code>invariantMarketState.js</code> · <code>yangZhangVolatility.js</code></td>
             </tr>
             <tr>
@@ -755,7 +750,7 @@
                 >(<i>d</i>) = (1−<i>d</i>)/(<i>d</i>(<i>r<sub>T</sub></i
                 >−1)+1)
               </td>
-              <td>v1 Padé 在 <i>ω</i> ≥ 1 爆破返回 <code>null</code>；混淆备兑斜率反射与计价物倒数</td>
+              <td>旧版 Padé 在 <i>ω</i> ≥ 1 发散返回 <code>null</code>；混淆备兑斜率反射与计价物倒数</td>
               <td><code>exponentialDeltaBands.js</code> (<code>mobiusReciprocalDelta</code>)</td>
             </tr>
             <tr>
@@ -777,7 +772,7 @@
                 >(1+3<i>ρ̂<sub>x</sub></i
                 >)/(<i>T</i>−3)
               </td>
-              <td>慢熊锚坍塌伪回归；单方程修正扭曲无噪确定性指数收敛路径</td>
+              <td>移动锚顺向漂移造成表观回归；单方程修正扭曲无噪确定性收敛路径</td>
               <td><code>orthogonalMeanReversion.js</code> (<code>computeStambaughKendallBias</code>)</td>
             </tr>
             <tr>
@@ -786,17 +781,17 @@
                 对数网格 <i>y<sub>i</sub></i> = ln <i>L</i> + <i>i</i>Δ<i>y</i>，常扩散 <i>D<sub>y</sub></i
                 >，Bernoulli 流 <i>B</i>(<i>z</i>) 与 <code>wScale</code>
               </td>
-              <td>算术价格网格破坏倒数镜像对称且损失粗网格双鞅机器精度</td>
+              <td>算术价格网格破坏倒数镜像对称且损失粗网格双鞅节点外精度</td>
               <td><code>ouBarrierPassage.js</code> (<code>bernoulliFluxFunction</code>)</td>
             </tr>
             <tr>
               <td>Tobin (1958); Cont et al. (2014); Bouchaud (2018); Cartea (2025)</td>
               <td>(2<i>d</i>+1) 态嵌套停时 Σ ⪰ 0 + 圆锥 KKT <i>w</i><sup>*</sup>；本构经验校准层显式隔离</td>
-              <td>写死 <code>[0.25, 0.35, 0.40]</code> 赢家诅咒；对角配权漏算深浅档级联同损</td>
+              <td>固定 <code>[0.25, 0.35, 0.40]</code> 逆向选择偏差；对角配权遗漏深浅档共损相关性</td>
               <td><code>ladderConicKktSolver.js</code> · <code>conditionalLadderOptimizer.js</code></td>
             </tr>
             <tr>
-              <td>Woodbury (1950); Embrechts (2002) vs <i>ω</i> ≥ 9/4 (Alman, 2026)</td>
+              <td>Woodbury (1950); Embrechts (2002); Alman et al. (2026)</td>
               <td>
                 全方差混合 <i>F</i><sub>exact</sub><sup>tail</sup> = 𝔼[<i>r<sub>m</sub></i
                 ><sup>2</sup>|𝒞] − <i>α</i>𝔼[<i>r<sub>m</sub></i
@@ -809,162 +804,146 @@
         </table>
       </div>
 
-      <!-- SECTION 2: FLAGSHIP CHAPTER -->
+      <!-- SECTION 2: LEGACY APPROXIMATIONS -->
       <h2 class="sec-heading" id="sec-seven-lies">
-        <span class="sec-num">2.</span>自我处决：v1 时代把我们自己都骗过去的七个数学幻觉 (Seven Plausible Lies That
-        Fooled v1)
+        <span class="sec-num">2.</span>旧版模型的七处近似缺陷与修正方案 (Seven Legacy Approximations and Revisions)
       </h2>
-      <p>
-        在量化工程里，最致命的错误不是控制台报错，而是<strong>写进论文看起来很高级、跑在牛市里很顺眼、直到极端工况才拔掉你氧气管的体面谎言</strong>。我们把
-        v1 送上法医解剖台逐一处决了这七个数学幻觉，并在 v2.1 中将每一处替代算子推进至零近似闭式或圆锥 KKT 机器精度：
-      </p>
+      <p>本节列出旧版（v1）算子在样本截断、高波动与非平稳趋势下的具体失效机制，以及 v2.1 对应的精确算子修正方案：</p>
 
       <div class="lies-grid">
         <div class="lie-card">
-          <div class="lie-head">幻觉 #1 · 移动球门幻觉 (The Moving-Goalpost Mirage)</div>
+          <div class="lie-head">问题 2.1 · 移动成本锚引起的表观均值回归偏误</div>
           <div>
-            <strong>v1 罪证：</strong>对相对偏离 <i>x<sub>t</sub></i> = (<i>P<sub>t</sub></i> − <i>A<sub>t</sub></i
-            >)/<i>A<sub>t</sub></i> 做零截距 AR(1)，只要 0 &lt; <i>ρ̂</i> &lt; 1 就欢呼均值回归。然而在慢熊阴跌（<i
+            <strong>失效机制：</strong>旧版对相对偏离 <i>x<sub>t</sub></i> = (<i>P<sub>t</sub></i> − <i>A<sub>t</sub></i
+            >)/<i>A<sub>t</sub></i> 直接做零截距 AR(1)，将 0 &lt; <i>ρ̂</i> &lt; 1 判为价格回归。但在持续下行趋势（<i
               >P<sub>t</sub></i
             >
             = <i>P</i><sub>0</sub><i>e</i><sup>−<i>μt</i></sup
-            >）里，价格根本没反弹，是自适应成本锚
-            <i>A<sub>t</sub></i> 自己跌下来迁就了价格！球门主动跑向足球，却被系统计为一次精准射门并反复诱多抄底。
+            >）中，价格并未反弹，而是自适应成本锚
+            <i>A<sub>t</sub></i> 随时间向价格下移使价差被动收窄，导致单方程回归在下行趋势中误报回归信号。
           </div>
           <div class="lie-fix">
-            <strong>v2.1 处决（<code>orthogonalMeanReversion.js</code>）：</strong>双回归正交拆解 Δln
-            <i>P<sub>t</sub></i> vs Δln <i>A<sub>t</sub></i
-            >，以精确二元 <strong>Stambaugh–Kendall 残差投影</strong> <i>γ̂<sub>Pu</sub></i> 校正小样本偏误得 <i>κ</i
-            ><sub><i>P</i>,adj</sub>（静态锚退化为 Kendall 公式，无噪路径零畸变，要求 <i>t</i><sub>stat</sub> ≥
-            2.5），锚同向坍塌立刻触发 <code>anchorCollapseDetected</code> 熔断拒单。
+            <strong>算子修正（<code>orthogonalMeanReversion.js</code>）：</strong>对 Δln <i>P<sub>t</sub></i> 与 Δln
+            <i>A<sub>t</sub></i> 做双方程正交分解，通过二元 <strong>Stambaugh–Kendall 残差投影</strong>
+            <i>γ̂<sub>Pu</sub></i> 修正小样本偏误得 <i>κ</i><sub><i>P</i>,adj</sub>（静态锚退化为 Kendall
+            公式，无噪路径偏误项为零，要求 <i>t</i><sub>stat</sub> ≥ 2.5），锚点同向坍塌时由
+            <code>anchorCollapseDetected</code> 阻断逆势信号。
           </div>
         </div>
 
         <div class="lie-card">
-          <div class="lie-head">
-            幻觉 #2 · HTTP <code>limit=</code> 蝴蝶效应与异质权重串味 (The HTTP <code>limit=</code> Butterfly Effect)
-          </div>
+          <div class="lie-head">问题 2.2 · 前缀样本起点依赖与异质权重混用</div>
           <div>
-            <strong>v1 罪证：</strong>赞美 <i>w</i><sub>cost</sub>(<i>t</i>) = ⌊√(<i>t</i>+1)⌋
-            是“无参数前缀因果窗口”，却忘了 API 传 <code>limit=500</code> 时末端窗口为 22，本地读 3,000
-            根缓存时同一时刻变成 54——换个分页参数就篡改今日信号；若再把异质成交量 <i>N</i><sub>eff</sub> 混入等权
-            Yang–Zhang 权重，一根爆仓天量柱就会把自由度挤向 1<sup>+</sup>。
+            <strong>失效机制：</strong>窗口 <i>w</i><sub>cost</sub>(<i>t</i>) = ⌊√(<i>t</i>+1)⌋
+            依赖样本切片起点索引：请求 <code>limit=500</code> 时末端窗口为 22，读取本地 3,000 根缓存时同一时刻变为
+            54，导致状态估计随分页长度变化；同时若将异质成交量 <i>N</i><sub>eff</sub> 代入等权 Yang–Zhang
+            组合系数，单根异常放量 K 线会将有效自由度压向 1<sup>+</sup>。
           </div>
           <div class="lie-fix">
-            <strong
-              >v2.1 处决（<code>invariantMarketState.js</code> &amp; <code>yangZhangVolatility.js</code>）：</strong
-            >成本态采用 <code>turnover-ewma-invariant</code>（<i>h</i>=16，500 vs 3,000 bar 误差 &lt;
-            10<sup>−6</sup>）；波动率态严格分离纯时间 West–Welford 权重矩 (<i>s</i><sub>2</sub>, <i>s</i><sub>3</sub>)
+            <strong>算子修正（<code>invariantMarketState.js</code> &amp; <code>yangZhangVolatility.js</code>）：</strong
+            >成本态采用 <code>turnover-ewma-invariant</code>（<i>h</i>=16，500 与 3,000 bar 末端相对误差 &lt;
+            10<sup>−6</sup>）；波动率态独立维护纯时间 West–Welford 权重矩 (<i>s</i><sub>2</sub>, <i>s</i><sub>3</sub>)
             与迹最小方差权重 <i>k</i><sub><i>w</i></sub
             ><sup>*</sup>(<i>s</i><sub>2</sub>, <i>s</i><sub>3</sub>)（<code>optimalWeightedYzK</code>）。
           </div>
         </div>
 
         <div class="lie-card">
-          <div class="lie-head">
-            幻觉 #3 · Padé 地平线失明与 Siegel 倒数对偶错觉 (Padé Horizon Blindness &amp; Siegel Trap)
-          </div>
+          <div class="lie-head">问题 2.3 · Padé 有理近似奇点与计价物倒数对偶差异</div>
           <div>
-            <strong>v1 罪证：</strong>有理波比 <i>r</i> = ((1+<i>ω</i>)/(1−<i>ω</i>))<sup>2</sup><i>z</i> 在 <i>ω</i> ≥
-            1 分母归零爆炸返回 <code>null</code>——犹如“车速超 100 km/h
-            自动断电”的安全气囊；局部泰勒展开漏算跨界跳跃；更隐蔽的是误以为斜率反射 <i>d</i> ↦ 1−<i>d</i> 在倒数计价
-            <i>P</i><sub>0</sub><sup>2</sup>/<i>P</i> 下也能互映边界（实则 <i>P</i><sub>0</sub>=100, <i>r<sub>T</sub></i
-            >=2, <i>d</i>=0.3 时倒数斜率为 7/13 ≠ 0.7）。
+            <strong>失效机制：</strong>有理近似 <i>r</i> = ((1+<i>ω</i>)/(1−<i>ω</i>))<sup>2</sup><i>z</i> 在 <i>ω</i> →
+            1<sup>−</sup> 时分母趋零发散，代码在 <i>ω</i> ≥ 1 时返回
+            <code>null</code>；局部二阶泰勒展开忽略跨区间边界跳空；此外斜率反射 <i>d</i> ↦ 1−<i>d</i>
+            仅适用于同计价物备兑空头，在倒数计价 <i>P</i><sub>0</sub><sup>2</sup>/<i>P</i>
+            下因非线性凸性并不保持边界互映（<i>P</i><sub>0</sub>=100, <i>r<sub>T</sub></i
+            >=2, <i>d</i>=0.3 时倒数隐含斜率为 7/13 ≠ 0.7）。
           </div>
           <div class="lie-fix">
             <strong
-              >v2.1 处决（<code>exponentialDeltaBands.js</code> &amp; <code>exactConvexityBleed.js</code>）：</strong
-            >切换全域光滑指数律 <i>r<sub>T</sub></i> = <i>e</i><sup>4<i>ω</i></sup
-            ><i>z</i>；严格区分备兑斜率对偶 (1−<i>d</i>) 与计价物倒数 <strong>Möbius 对合</strong> ℐ<sub
+              >算子修正（<code>exponentialDeltaBands.js</code> &amp; <code>exactConvexityBleed.js</code>）：</strong
+            >采用正半轴光滑可逆的指数波比 <i>r<sub>T</sub></i> = <i>e</i><sup>4<i>ω</i></sup
+            ><i>z</i>；区分备兑斜率对偶 (1−<i>d</i>) 与计价物倒数 <strong>Möbius 对合</strong> ℐ<sub
               ><i>r<sub>T</sub></i></sub
-            >(<i>d</i>)；基于 <i>V</i> ∈ <i>C</i><sup>1</sup> 零局部时性质，以精确 Bregman 差分与无相消 Laplace
-            连分式死区函数 Ψ(<i>η</i>) 拆分 <code>exPostBleed</code> 与 <code>exAnteBleed</code>。
+            >(<i>d</i>)；基于 <i>V</i> ∈ <i>C</i><sup>1</sup> 零局部时性质，以精确 Bregman 有限差分与无相消 Laplace
+            连分式死区函数 Ψ(<i>η</i>) 分别计算 <code>exPostBleed</code> 与 <code>exAnteBleed</code>。
           </div>
         </div>
 
         <div class="lie-card">
-          <div class="lie-head">幻觉 #4 · 被动挂单瀑布磁铁与对角独立假象 (The Passive Ladder Waterfall Magnet)</div>
+          <div class="lie-head">问题 2.4 · 静态挂单权重与嵌套停时路径相关性缺失</div>
           <div>
-            <strong>v1 罪证：</strong>把三档权重写死成 <code>[0.25, 0.35, 0.40]</code>、假定擦边即 100% 满额成交，且
-            <code>shortHold</code> 与 <code>firstPassage</code> 左右脑分裂；即便按单档独立夏普做对角配权，也会忽略“第 3
-            档触及止损时第 1、2 档必然已满仓陪葬”的嵌套路径正协方差。
+            <strong>失效机制：</strong>固定三档权重 <code>[0.25, 0.35, 0.40]</code> 并假设触价即 100%
+            成交，忽略了队列尾部穿透率（浅触仅约 <i>φ</i><sub>0</sub> = 0.20）以及多档止损的路径嵌套约束——当最深第 3
+            档被打穿至止损壁时，较浅的第 1、2 档必然已在同一轮下跌中先期成交并同步承担止损。
           </div>
           <div class="lie-fix">
             <strong
-              >v2.1 处决（<code>ouBarrierPassage.js</code> · <code>ladderConicKktSolver.js</code> ·
+              >算子修正（<code>ouBarrierPassage.js</code> · <code>ladderConicKktSolver.js</code> ·
               <code>conditionalLadderOptimizer.js</code>）：</strong
-            >对数坐标 Bernoulli 指数流联立解 <i>u</i>(<i>P</i>), <i>m</i>(<i>P</i>)；构造 (2<i>d</i>+1)
-            态嵌套停时半正定协方差 Σ ⪰ 0 并求解 <strong>Markowitz–Tobin 圆锥 KKT 二次规划</strong>（负期望档严格
-            <i>w<sub>j</sub></i
-            ><sup>*</sup> = 0，互补残差 &lt; 10<sup>−13</sup>），配合本构校准的 <i>φ</i><sub>0</sub> = 0.20
-            队列穿透与先止损结算。
+            >对数坐标 Bernoulli 指数流联立求解 <i>u</i>(<i>P</i>), <i>m</i>(<i>P</i>)；构造 (2<i>d</i>+1)
+            态嵌套停时半正定协方差 Σ ⪰ 0 并求解 <strong>Markowitz–Tobin 圆锥 KKT 二次规划</strong>（净期望
+            <i>e<sub>j</sub></i> ≤ 0 的档位严格取 <i>w<sub>j</sub></i
+            ><sup>*</sup> = 0，互补松弛残差 &lt; 10<sup>−13</sup>），配合本构校准的 <i>φ</i><sub>0</sub> = 0.20 → 1.0
+            队列穿透与同根 K 线先止损规则。
           </div>
         </div>
 
         <div class="lie-card">
-          <div class="lie-head">幻觉 #5 · 币安上的幽灵 Uniswap 手续费 (Phantom Uniswap Fees on Binance)</div>
+          <div class="lie-head">问题 2.5 · 中心化永续合约与链上做市账本混用</div>
           <div>
-            <strong>v1 罪证：</strong><code>intraday-lp-hybrid</code> 在 Binance 永续合约图表上拿链上 Uniswap v3 池费
-            <code>lpFeeTier</code> 给自己记账，同时多项策略隐式写死了 <code>side === 'buy'</code> 单边做多假设。
+            <strong>失效机制：</strong>早期 <code>intraday-lp-hybrid</code> 在中心化永续合约行情上引用链上 AMM 池费率
+            <code>lpFeeTier</code> 估算收益，且部分分支默认仅处理 <code>side === 'buy'</code> 单边多头。
           </div>
           <div class="lie-fix">
-            <strong>v2.1 处决（<code>dualPhysicalLedger.js</code>）：</strong>严格物理隔离
-            <code>cex-perp-mm</code>（双边排队价差 + Maker 费率 + 逆向选择 + 8h 资金费率，零虚构链上池费）与
-            <code>onchain-v3-hedged</code>；在对数 OU 与对数梯队收益支撑下，三大策略于 <i>P<sub>t</sub></i> ↦ <i>P</i
-            ><sub>0</sub><sup>2</sup>/<i>P<sub>t</sub></i> 下实现 100% 多空镜像对称。
+            <strong>算子修正（<code>dualPhysicalLedger.js</code>）：</strong>物理隔离
+            <code>cex-perp-mm</code>（双边排队价差 + Maker 费率 + 逆向选择 + 8h 永续资金费率，不含链上池费）与
+            <code>onchain-v3-hedged</code>；在对数 OU 与对数梯队收益支撑下，三组策略在 <i>P<sub>t</sub></i> ↦ <i>P</i
+            ><sub>0</sub><sup>2</sup>/<i>P<sub>t</sub></i> 下保持多空镜像对称。
           </div>
         </div>
 
         <div class="lie-card">
-          <div class="lie-head">幻觉 #6 · 窄止损满仓诱捕器 (The Tight-Stop Full-Leverage Trap)</div>
+          <div class="lie-head">问题 2.6 · 窄止损距离下的仓位放大效应</div>
           <div>
-            <strong>v1 罪证：</strong>恒定风险仓位 <i>w</i> = min(1, ℬ<sub>risk</sub>/<i>d</i><sub>stop</sub>)
-            在缩量挤压期看到 0.1% 迷你止损便批出 100% 满仓——直直撞上一根 3% 隔夜跳空缺口。
+            <strong>失效机制：</strong>按 <i>w</i> = min(1, ℬ<sub>risk</sub>/<i>d</i><sub>stop</sub>)
+            定仓时，低波动盘整期 0.1% 的窄名义止损会直接给出 100% 满仓敞口，面对跨周期跳空时实际亏损远超风险预算。
           </div>
           <div class="lie-fix">
-            <strong>v2.1 处决（<code>makerLadderRules.js</code>）：</strong>强制引入 Yang–Zhang 跳空底垫 max(<i>d</i
+            <strong>算子修正（<code>makerLadderRules.js</code>）：</strong>分母引入 Yang–Zhang 极差跳空底垫 max(<i>d</i
             ><sub>stop</sub>, <i>k</i><sub>gap</sub><i>σ</i><sub>YZ,bar</sub> + 2<i>f</i
-            ><sub>slip</sub>)，彻底焊死假窄止损满仓漏洞。
+            ><sub>slip</sub>)，限制极窄止损下的杠杆放大。
           </div>
         </div>
 
         <div class="lie-card">
-          <div class="lie-head">
-            幻觉 #7 · <code>UTC 16:00</code> 相关性坍塌与混合均值偏移漏计 (The <code>UTC 16:00</code> Correlation
-            Collapse)
-          </div>
+          <div class="lie-head">问题 2.7 · 平稳期协方差低估尾部共振与混合均值偏移</div>
           <div>
-            <strong>v1 罪证：</strong>基线 Woodbury 把平时低相关当成永恒分散化，放任 5 个高 <i>β</i
-            ><sup>−</sup> 山寨克隆同时上车，直到 −1<i>σ</i><sub>YZ</sub> 暴跌瞬间把相关系数拧成
-            1.0；若直接套用未中心修正的崩盘二阶矩更会违背全方差定律。
+            <strong>失效机制：</strong
+            >平稳期平滑协方差低估了极端下跌帧中多资产相关性的同步上升；同时两体制混合若直接使用未中心化的条件二阶矩，会遗漏体制均值偏移方差。
           </div>
           <div class="lie-fix">
-            <strong>v2.1 处决（<code>tailWoodburyPrecision.js</code>）：</strong>由两体制全方差定律严格导出 <i>F</i
+            <strong>算子修正（<code>tailWoodburyPrecision.js</code>）：</strong>由两体制全方差定律导出 <i>F</i
             ><sub>exact</sub><sup>tail</sup> = max(<i>v</i><sub>min</sub>, 𝔼[<i>r<sub>m</sub></i
             ><sup>2</sup>|𝒞] − <i>α</i>𝔼[<i>r<sub>m</sub></i
-            >|𝒞]<sup>2</sup>)，以 <i>O</i>(<i>Mk</i><sup>2</sup>) Woodbury 负交叉精度惩罚共崩克隆并奖励
-            <i>β<sub>i</sub></i
-            ><sup>tail</sup> &lt; 0 对冲标的。
+            >|𝒞]<sup>2</sup>)，通过 <i>O</i>(<i>Mk</i><sup>2</sup>) Woodbury
+            负非对角交叉精度项抑制尾部高共线组合权重，并保留 <i>β<sub>i</sub></i
+            ><sup>tail</sup> &lt; 0 资产的对冲权重。
           </div>
         </div>
       </div>
 
       <!-- SECTION 3: 5 PILLARS -->
-      <h2 class="sec-heading" id="sec-pillars">
-        <span class="sec-num">3.</span>Market Lab v2.1 五大精确数学支柱与本构校准边界
-      </h2>
+      <h2 class="sec-heading" id="sec-pillars"><span class="sec-num">3.</span>核心算子数学定义与本构校准边界</h2>
       <p>
-        在量化金融中，“轻微的未来函数泄露”就像“轻微的怀孕”一样不存在。以下五大支柱全部运行在严格前缀因果流
-        <span class="math">ℱ<sub>t</sub> = σ(X<sub>0</sub>, …, X<sub>t</sub>)</span> 与统一跨市场年化基数
-        <span class="math">N<sub>bars/year</sub>(m, Δm) ∈ {365, 252, 242} × M<sub>session</sub>/Δm</span> 上。
+        以下五组核心算子均满足严格前缀因果性
+        <span class="math">ℱ<sub>t</sub> = σ(X<sub>0</sub>, …, X<sub>t</sub>)</span> 与跨市场统一年化基数
+        <span class="math">N<sub>bars/year</sub>(m, Δm) ∈ {365, 252, 242} × M<sub>session</sub>/Δm</span>。
       </p>
 
-      <h3 class="subsec-heading">
-        3.1 支柱一：<code>turnover-ewma-invariant</code> 成本态与一致时间权重迹最优 Yang–Zhang 波动率
-      </h3>
+      <h3 class="subsec-heading">3.1 <code>turnover-ewma-invariant</code> 成本态与一致时间权重 Yang–Zhang 波动率</h3>
       <p>
         <code>invariantMarketState.js</code> 以半衰期 <i>h</i> = 16（<i>β</i> = 2<sup>−1/16</sup>，近端 4，宏观
-        32）递推成交量加权成本锚与成交量 Kish 有效样本量（500 vs 3,000 根历史末端误差恒 &lt; 10<sup>−6</sup>）：
+        32）递推成交量加权成本锚与成交量 Kish 有效样本量（500 与 3,000 根历史末端相对误差 &lt; 10<sup>−6</sup>）：
       </p>
       <div class="eq-block">
         <div class="eq-expr">
@@ -995,12 +974,12 @@
         <div class="eq-num">(3.1)</div>
       </div>
       <p>
-        <strong>严禁异质权重串味：</strong>一根爆仓天量柱即可将成交量 <i>N</i><sub>eff</sub> 压向
-        1<sup>+</sup>，若将其混入时间 EWMA 波动率会严重扭曲 Bessel 无偏分母与组合权重。因此
-        <code>yangZhangVolatility.js</code> 严格采用纯时间衰减 West–Welford 在线矩（<i>W<sub>k</sub></i> = ∑<i
+        <strong>成交量权重与时间权重分离：</strong>单根异常放量 K 线会使成交量 <i>N</i><sub>eff</sub> 趋近
+        1<sup>+</sup>，若混入时间 EWMA 波动率会干扰 Bessel 自由度校正与组合权重。因此
+        <code>yangZhangVolatility.js</code> 独立采用纯时间衰减 West–Welford 在线矩（<i>W<sub>k</sub></i> = ∑<i
           >w̃<sub>i</sub></i
         ><sup><i>k</i></sup
-        >，与批处理误差 &lt; 10<sup>−13</sup>），并实现精确高斯二次型迹最小方差权重 <code>optimalWeightedYzK</code>：
+        >，与批处理误差 &lt; 10<sup>−13</sup>），并计算高斯二次型迹最小方差权重 <code>optimalWeightedYzK</code>：
       </p>
       <div class="eq-block">
         <div class="eq-expr">
@@ -1049,15 +1028,15 @@
       </p>
 
       <h3 class="subsec-heading">
-        3.2 支柱二：指数律 <code>GetDelta</code>、备兑斜率 vs Möbius 倒数对合与 <i>C</i><sup>1</sup> 无相消死区流血
+        3.2 指数型 <code>GetDelta</code>、备兑斜率与 Möbius 倒数对合及 <i>C</i><sup>1</sup> 无相消死区损耗
       </h3>
       <p>
-        在无标度波 <i>τ</i> = <i>H</i><sub>bars</sub>/(2<i>π N</i><sub>bars/year</sub>)、<i>ω</i> = <i>σ</i
-        ><sub>YZ</sub>√<i>τ</i> ∈ (0, +∞) 下，<code>exponentialDeltaBands.js</code> 采用光滑半群波比
+        在无标度变量 <i>τ</i> = <i>H</i><sub>bars</sub>/(2<i>π N</i><sub>bars/year</sub>)、<i>ω</i> = <i>σ</i
+        ><sub>YZ</sub>√<i>τ</i> ∈ (0, +∞) 下，<code>exponentialDeltaBands.js</code> 采用满足时间半群可加性的波比
         <i>r<sub>T</sub></i> = <i>e</i><sup>4<i>ω</i></sup
-        ><i>z</i> 与闭式逆算子 <i>ω</i><sub>imp</sub> = ¼ ln(√(<i>U</i>/<i>L</i>)/<i>z</i>)（全域往返误差 &lt;
+        ><i>z</i> 与闭式逆算子 <i>ω</i><sub>imp</sub> = ¼ ln(√(<i>U</i>/<i>L</i>)/<i>z</i>)（正半轴往返误差 &lt;
         10<sup>−11</sup>）。对于集中流动性价值 <i>V</i>(<i>P</i>; <i>C</i>, <i>r</i>) = (2√(<i>PCr</i>) − <i>P</i> −
-        <i>C</i>)/(<i>r</i> − 1)，v2.1 彻底厘清两类绝不可混为一谈的对偶律：
+        <i>C</i>)/(<i>r</i> − 1)，系统明确区分两类对偶关系：
       </p>
       <div class="eq-block">
         <div class="eq-expr">
@@ -1106,14 +1085,13 @@
         >=2, <i>d</i>=0.3 ⇒ ℐ<sub>2</sub>(0.3) = 7/13 ≈ 0.5385 ≠ 0.7）。
       </p>
       <p>
-        在流血核算端，因 <i>V</i>(·; <i>C</i>, <i>r</i>) ∈ <i>C</i><sup>1</sup>(ℝ<sub>&gt;0</sub>) 在上下 tick
-        {<i>C</i>/<i>r</i>, <i>Cr</i>} 处左右导数无缝衔接（斜率跳变为零），由
-        <strong>Meyer–Itô–Tanaka 公式</strong>知边界局部时恒为零！<code>exactConvexityBleed.js</code>
-        将事后已实现路径损失 <code>exPostBleed</code> = Δ<i>V</i><sub>exact</sub>(<i>P</i> → <i>P'</i>) = max(0,
-        <i>V</i>(<i>P</i>) + <i>V'</i>(<i>P</i>)(<i>P'</i>−<i>P</i>) − <i>V</i>(<i>P'</i>)) 与事前期望流血
-        <code>exAnteBleed</code>
-        严格区分，并用两次分部积分与两步 Laplace 连分式消去导出无相消高斯比例死区超越衰减因子
-        <code>gaussianDeadbandAttenuation</code>（<i>η</i> = <i>f</i>/<i>σ</i><sub>diff,bar</sub>，全域相对精度 &lt;
+        在损耗核算端，因 <i>V</i>(·; <i>C</i>, <i>r</i>) ∈ <i>C</i><sup>1</sup>(ℝ<sub>&gt;0</sub>) 在上下边界
+        {<i>C</i>/<i>r</i>, <i>Cr</i>} 处左右导数连续（斜率跳变为零），由
+        <strong>Meyer–Itô–Tanaka 公式</strong>知边界局部时项恒为零。<code>exactConvexityBleed.js</code>
+        区分事后已实现路径损失 <code>exPostBleed</code> = Δ<i>V</i><sub>exact</sub>(<i>P</i> → <i>P'</i>) = max(0,
+        <i>V</i>(<i>P</i>) + <i>V'</i>(<i>P</i>)(<i>P'</i>−<i>P</i>) − <i>V</i>(<i>P'</i>)) 与事前期望损耗
+        <code>exAnteBleed</code>，并用两次分部积分与两步 Laplace 连分式消去导出无相消高斯比例死区超越衰减因子
+        <code>gaussianDeadbandAttenuation</code>（<i>η</i> = <i>f</i>/<i>σ</i><sub>diff,bar</sub>，相对误差 &lt;
         10<sup>−14</sup>）：
       </p>
       <div class="eq-block">
@@ -1164,9 +1142,9 @@
           />
           <circle cx="260" cy="152" r="4.5" fill="#0f6b58" />
           <g font-family="-apple-system, sans-serif" font-size="10.5" fill="#1e293b">
-            <text x="215" y="39" fill="#8b1e24" font-weight="700" text-anchor="end">v1 Padé 奇点爆破 → null</text>
-            <text x="266" y="42" fill="#8b1e24" font-weight="600">安全气囊在 ω≥1 断电</text>
-            <text x="268" y="168" fill="#0f6b58" font-weight="700">v2.1 指数律 r_T = e^(4ω)z</text>
+            <text x="215" y="39" fill="#8b1e24" font-weight="700" text-anchor="end">旧版 Padé 在 ω→1⁻ 发散 → null</text>
+            <text x="266" y="42" fill="#8b1e24" font-weight="600">ω ≥ 1 区间无定义</text>
+            <text x="268" y="168" fill="#0f6b58" font-weight="700">指数律 r_T = e^(4ω)z</text>
             <text x="268" y="182" fill="#1b4b7a">倒数对合 ℐ_r(d) = (1−d)/(d(r−1)+1)</text>
             <text x="215" y="236" text-anchor="middle" font-style="italic">
               无标度波 ω = σ_YZ · √τ （备兑 1−d ≠ 计价物倒数 Möbius ℐ_r(d)）
@@ -1204,16 +1182,15 @@
           </g>
         </svg>
         <figcaption>
-          <strong
-            >图 1（v1 Padé 奇点 vs. v2.1 指数半群、Möbius 对合与 <i>C</i><sup>1</sup> 零局部时 Bregman 流血）：</strong
-          >左图展示 <i>r<sub>T</sub></i> = <i>e</i><sup>4<i>ω</i></sup
-          ><i>z</i> 全域光滑可逆及倒数计价 Möbius 对合；右图展示 <i>V</i> ∈ <i>C</i><sup>1</sup>
-          零边界局部时下的事后精确 Bregman 损失与事前无相消高斯死区衰减 Ψ(<i>η</i>)。
+          <strong>图 1（Padé 与指数对比、Möbius 对合及 <i>C</i><sup>1</sup> 零局部时 Bregman 损耗）：</strong>左图展示
+          <i>r<sub>T</sub></i> = <i>e</i><sup>4<i>ω</i></sup
+          ><i>z</i> 在正半轴光滑可逆及倒数计价 Möbius 对合；右图展示 <i>V</i> ∈ <i>C</i><sup>1</sup>
+          零边界局部时下的事后 Bregman 有限差分损耗与事前无相消高斯死区衰减 Ψ(<i>η</i>)。
         </figcaption>
       </figure>
 
       <h3 class="subsec-heading">
-        3.3 支柱三：二元 Stambaugh–Kendall 正交偏误修正、定理 1 与对数坐标 Bernoulli OU 双壁求解器
+        3.3 二元 Stambaugh–Kendall 正交偏误修正、有限分位周期与对数坐标 Bernoulli OU 双壁求解器
       </h3>
       <p>
         <code>orthogonalMeanReversion.js</code> 对对数偏离 <i>x̃<sub>t</sub></i> = ln(<i>P<sub>t</sub></i
@@ -1252,22 +1229,21 @@
       </div>
       <p>
         当锚恒定时（SSE<sub><i>A</i></sub> = SSE<sub><i>PA</i></sub> = 0 ⇒ <i>γ̂<sub>Pu</sub></i> ≡ 1），式 (3.5)
-        恒等退化为经典 Kendall 修正 <code>(T·κ̂_P − 4)/(T − 3)</code>；在无随机噪声的纯指数松弛路径上（SSE<sub
+        退化为经典 Kendall 修正 <code>(T·κ̂_P − 4)/(T − 3)</code>；在无随机噪声的确定性指数松弛路径上（SSE<sub
           ><i>u</i></sub
         >
-        = 0 ⇒ <i>γ̂<sub>Pu</sub></i> = 0），偏误自动归零绝不扭曲确定性轨迹！
+        = 0 ⇒ <i>γ̂<sub>Pu</sub></i> = 0），偏误项归零，不产生过修正。
       </p>
 
       <div class="thm-box">
-        <div class="thm-title">定理 3.1（代码库定理 1：正交有限分位停时与两大散户自杀悖论）</div>
+        <div class="thm-title">定理 3.1（代码库定理 1：正交有限分位回归周期与边界条件）</div>
         <div>
           仅当 <i>κ</i><sub><i>P</i>,adj</sub> ∈ (0, 1)、<i>t</i><sub>stat,<i>P</i></sub> ≥ 2.5 且无同向锚坍塌时，定理 1
-          签发有效周期 <i>H</i><sub>bars</sub>(<i>q</i>)。若执意等待 100% 回归均线（<i>q</i> →
-          1<sup>−</sup>），期望等待时间发散至 +∞（<strong>渐近套牢股东悖论</strong>：15
-          分钟短线单完成向“传给孙子的家族信仰仓”的热力学相变，被
-          <code>asymptotic-quantile-horizon-infinite</code> 拒签）；若刚反弹两个 tick 就推 0% 保本（<i>q</i> →
-          0<sup>+</sup>），则触发<strong>交易所 VIP 手续费慈善协议</strong>（回归腿需 68% 进展锁利，无上限突破腿需 &gt;
-          2.5<i>R</i>）。
+          输出有效周期 <i>H</i><sub>bars</sub>(<i>q</i>)。若要求完全回归均线（<i>q</i> →
+          1<sup>−</sup>），期望等待步数发散至 +∞（由
+          <code>asymptotic-quantile-horizon-infinite</code> 拦截）；若在微幅有利波动后立即上移至入场保本（<i>q</i> →
+          0<sup>+</sup>），则相当于在扩散过程局部时密集区域设置吸收壁，降低触及目标价前的存活概率（因此回归分支在完成
+          68% 目标进展后才上移保护止损，顺势突破分支需浮盈 &gt; 2.5<i>R</i>）。
         </div>
       </div>
 
@@ -1302,14 +1278,14 @@
           />
           <circle cx="294" cy="157" r="4.5" fill="#0f6b58" />
           <g font-family="-apple-system, sans-serif" font-size="10.2" fill="#374151">
-            <text x="78" y="38" fill="#8a5600" font-weight="700">VIP 慈善区</text>
-            <text x="265" y="38" fill="#0f6b58" font-weight="700" text-anchor="middle">黄金 q=0.68</text>
-            <text x="366" y="38" fill="#8b1e24" font-weight="700" text-anchor="end">q→1⁻ 传家宝奇点</text>
+            <text x="78" y="38" fill="#8a5600" font-weight="700">q→0⁺ 过早保本区</text>
+            <text x="265" y="38" fill="#0f6b58" font-weight="700" text-anchor="middle">默认分位 q=0.68</text>
+            <text x="366" y="38" fill="#8b1e24" font-weight="700" text-anchor="end">q→1⁻ 周期发散</text>
             <text x="294" y="220" fill="#0f6b58" font-weight="700" text-anchor="middle">0.68</text>
             <text x="410" y="220" fill="#8b1e24" font-weight="700" text-anchor="middle">1.0</text>
             <text x="230" y="238" text-anchor="middle" font-style="italic">H_raw / HL_P = log₂(1/(1−q))</text>
           </g>
-          <!-- Right subplot: Moving-Goalpost Anchor Collapse Lie -->
+          <!-- Right subplot: Moving Cost Anchor Drift -->
           <rect x="445" y="20" width="285" height="184" fill="#fdf9f9" stroke="#e5cfd2" />
           <line x1="460" y1="190" x2="718" y2="190" stroke="#1f2937" stroke-width="1.2" />
           <path d="M 465,55 L 520,76 L 580,104 L 640,136 L 705,172" fill="none" stroke="#1b4b7a" stroke-width="2.4" />
@@ -1322,44 +1298,43 @@
           />
           <g font-family="-apple-system, sans-serif" font-size="10.4">
             <text x="587" y="39" fill="#8b1e24" font-weight="700" text-anchor="middle">
-              幻觉 #1：移动球门 (Anchor Collapse)
+              问题 2.1：移动锚顺向漂移 (Anchor Collapse)
             </text>
-            <text x="515" y="102" fill="#1b4b7a" font-weight="600">价格 P_t 阴跌</text>
-            <text x="640" y="96" fill="#8b1e24" font-weight="600">锚 A_t 追跌 (κ_A)</text>
+            <text x="515" y="102" fill="#1b4b7a" font-weight="600">价格 P_t 下行</text>
+            <text x="640" y="96" fill="#8b1e24" font-weight="600">成本锚 A_t 下移 (κ_A)</text>
             <text x="587" y="176" fill="#0f6b58" font-weight="700" text-anchor="middle">
-              Stambaugh–Kendall κ_P,adj ≤ 0 → 熔断禁抄底！
+              Stambaugh–Kendall κ_P,adj ≤ 0 → 阻断回归信号
             </text>
             <text x="587" y="238" text-anchor="middle" fill="#374151" font-style="italic">
-              二元残差投影 γ̂_Pu 精确剥离移动锚耦合偏误
+              二元残差投影 γ̂_Pu 分离移动锚耦合偏误
             </text>
           </g>
         </svg>
         <figcaption>
-          <strong>图 2（定理 1 有限分位奇点与二元 Stambaugh–Kendall 伪回归拦截）：</strong>左图展示 <i>q</i> → 1<sup
+          <strong>图 2（定理 1 有限分位边界与二元 Stambaugh–Kendall 表观回归过滤）：</strong>左图展示 <i>q</i> → 1<sup
             >−</sup
           >
-          传家宝奇点与 <i>q</i> → 0<sup>+</sup> VIP 慈善区；右图展示二元残差投影如何拆穿慢熊锚点追跌假象。
+          周期发散与 <i>q</i> → 0<sup>+</sup> 过早保本区；右图展示二元残差投影识别下行趋势中成本锚顺向漂移。
         </figcaption>
       </figure>
 
       <p>
-        在双壁穿越端，<code>ouBarrierPassage.js</code> 升级至<strong>均匀对数价格网格</strong> <i>y<sub>i</sub></i> = ln
-        <i>L</i> + <i>i</i>Δ<i>y</i>（<i>L</i> = min(<i>S</i>, <i>T</i>), <i>U</i> = max(<i>S</i>,
-        <i>T</i>)），具有常扩散系数 <i>D<sub>y</sub></i> = ½<i>σ</i><sub>YZ,bar</sub><sup>2</sup> 与含 Itô 项自洽漂移
+        在双壁穿越计算中，<code>ouBarrierPassage.js</code> 采用<strong>均匀对数价格网格</strong> <i>y<sub>i</sub></i> =
+        ln <i>L</i> + <i>i</i>Δ<i>y</i>（<i>L</i> = min(<i>S</i>, <i>T</i>), <i>U</i> = max(<i>S</i>,
+        <i>T</i>)），具有常扩散系数 <i>D<sub>y</sub></i> = ½<i>σ</i><sub>YZ,bar</sub><sup>2</sup> 与含 Itô 项漂移
         <i>μ<sub>y</sub></i
         >(<i>y<sub>i</sub></i
         >) = −<i>κ</i><sub><i>P</i>,adj</sub>(<i>y<sub>i</sub></i> − ln <i>A</i>) + <i>μ<sub>A</sub></i
-        >。采用 <strong>Bernoulli 指数流生成函数</strong> <i>B</i>(<i>z</i>) = <i>z</i>/(<i>e<sup>z</sup></i> − 1)
+        >。利用 <strong>Bernoulli 指数流生成函数</strong> <i>B</i>(<i>z</i>) = <i>z</i>/(<i>e<sup>z</sup></i> − 1)
         构造不可约 M-矩阵，配合无相消 <i>O</i>(<i>G</i>) Thomas 消元与节点间<strong>局部尺度函数插值</strong>
-        <code>wScale = expm1(-zCell * s) / expm1(-zCell)</code>，即使在 <i>G</i> = 16
-        的极粗网格非节点处，对<strong>对数鞅</strong>（<i>μ<sub>A</sub></i> = 0 ⇒ ln(<i>P</i
+        <code>wScale = expm1(-zCell * s) / expm1(-zCell)</code>，在 <i>G</i> = 16
+        粗网格非节点处对<strong>对数鞅</strong>（<i>μ<sub>A</sub></i> = 0 ⇒ ln(<i>P</i
         ><sub>0</sub>/<i>S</i>)/ln(<i>T</i>/<i>S</i>)）、<strong>原价鞅</strong>（<i>μ<sub>A</sub></i> = −½<i>σ</i
         ><sub>YZ,bar</sub><sup>2</sup> ⇒ (<i>P</i
-        ><sub>0</sub>−<i>S</i>)/(<i>T</i>−<i>S</i>)）及<strong>倒数镜像</strong>均达
-        <strong>&lt; 10<sup>−14</sup> 机器精度精确</strong>！
+        ><sub>0</sub>−<i>S</i>)/(<i>T</i>−<i>S</i>)）及<strong>倒数镜像</strong>的数值误差均 &lt; 10<sup>−14</sup>。
       </p>
 
-      <h3 class="subsec-heading">3.4 支柱四：强马尔可夫 (2<i>d</i>+1) 态嵌套停时圆锥 KKT 挂单与本构校准诚实边界</h3>
+      <h3 class="subsec-heading">3.4 强马尔可夫 (2<i>d</i>+1) 态嵌套停时圆锥 KKT 挂单与本构校准边界</h3>
       <p>
         对由浅至深排序的 √<i>P</i> 限价档位（嵌套停时事件链 <i>F<sub>d</sub></i> ⊆ ⋯ ⊆ <i>F</i><sub>1</sub>，单调触档率
         1 ≥ <i>p</i><sub>1</sub> ≥ ⋯ ≥ <i>p<sub>d</sub></i> ≥ 0）与倒数不变对数净收益 <i>R<sub>j</sub></i> = max(0,
@@ -1392,20 +1367,18 @@
       </div>
 
       <div class="remark-box">
-        <div class="remark-title">
-          认知诚实边界（Epistemic Boundary：先验数学定理 vs. 本构经验校准模型 / Constitutive Calibration Models）
-        </div>
+        <div class="remark-title">先验数学性质与本构经验校准模型（Constitutive Calibration Models）的边界</div>
         <div>
-          Market Lab 严禁将经验微观结构标定参数伪装成先验数学定理！全系统中：(1) 资金费率拥挤毒流危险率衰减
-          <code>exp(-0.35 * excess * (0.1 + δ_j²))</code>；(2) 被动限价单零穿透队尾成交底数 <i>φ</i><sub>0</sub> = 0.20
-          → 1.0（<code>computeQueuePenetrationFill</code>）；(3) CEX 做市半点差倍数
+          系统明确区分严格导出的数学性质与微观结构标定参数。以下四组参数均定性为<strong
+            >可替换的本构经验校准模型（Constitutive Calibration Models）</strong
+          >：(1) 资金费率拥挤度逆向选择衰减 <code>exp(-0.35 * excess * (0.1 + δ_j²))</code>；(2)
+          被动限价单零穿透队尾成交底数 <i>φ</i><sub>0</sub> = 0.20 →
+          1.0（<code>computeQueuePenetrationFill</code>）；(3) CEX 做市半点差倍数
           <code>max(0.45 * σ_bar, 2.5 * f_maker)</code>、跳空底垫系数 <i>k</i><sub>gap</sub> = 2.0 与 6<i>f</i>
-          费率门槛；以及 (4) 截面与跨周期重叠惩罚权重 <code>(0.50, 0.35)</code>，全部诚实定性为<strong
-            >本构经验校准模型（Constitutive Calibration Models）</strong
-          >——与 <i>k</i><sub><i>w</i></sub
+          费率门槛；以及 (4) 截面与跨周期重叠惩罚权重 <code>(0.50, 0.35)</code>，与 <i>k</i><sub><i>w</i></sub
           ><sup>*</sup>、ℐ<sub
             ><i>r<sub>T</sub></i></sub
-          >(<i>d</i>)、Ψ(<i>η</i>)、对数 Bernoulli 双鞅及圆锥 KKT 等严格定理清晰分界。
+          >(<i>d</i>)、Ψ(<i>η</i>)、对数 Bernoulli 双鞅及圆锥 KKT 等推导结论清晰划界。
         </div>
       </div>
 
@@ -1413,7 +1386,7 @@
         <svg
           viewBox="0 0 760 232"
           role="img"
-          aria-label="Strong Markov Nested Stopping Conic KKT vs Static Waterfall Ladder"
+          aria-label="Strong Markov Nested Stopping Conic KKT vs Fixed Limit Ladder"
         >
           <rect x="46" y="20" width="676" height="176" fill="#fafbfd" stroke="#dce2ec" />
           <line x1="64" y1="48" x2="695" y2="48" stroke="#334155" stroke-width="1.4" />
@@ -1427,38 +1400,38 @@
           <rect x="405" y="136" width="95" height="18" rx="2" fill="#8b1e24" opacity="0.78" />
           <rect x="405" y="156" width="4" height="16" rx="1" fill="#0f6b58" />
           <g font-family="-apple-system, sans-serif" font-size="10.6" fill="#1e293b">
-            <text x="72" y="42" font-weight="700">Rung 1 (F_1 浅壳层)：温和回踩区 (e_1 &gt; 0)</text>
-            <text x="508" y="68" fill="#0f6b58" font-weight="700">v2.1 圆锥 KKT w_1* | 本构穿透 φ_0 = 0.20 → 1.0</text>
-            <text x="508" y="48" fill="#64748b">v1 写死 25%</text>
+            <text x="72" y="42" font-weight="700">Rung 1 (F_1 浅壳层)：温和回调区 (e_1 &gt; 0)</text>
+            <text x="508" y="68" fill="#0f6b58" font-weight="700">圆锥 KKT w_1* | 本构穿透 φ_0 = 0.20 → 1.0</text>
+            <text x="508" y="48" fill="#64748b">旧版固定 25%</text>
             <text x="72" y="92" font-weight="700" fill="#0f6b58">Rung 2 (F_2 嵌套壳层)：计入 F_3 共损协方差 Σ_12</text>
-            <text x="538" y="118" fill="#0f6b58" font-weight="700">v2.1 圆锥 KKT w_2* (残差 &lt; 10⁻¹³)</text>
-            <text x="492" y="98" fill="#64748b">v1 写死 35%</text>
+            <text x="538" y="118" fill="#0f6b58" font-weight="700">圆锥 KKT w_2* (残差 &lt; 10⁻¹³)</text>
+            <text x="492" y="98" fill="#64748b">旧版固定 35%</text>
             <text x="72" y="140" font-weight="700" fill="#8b1e24">
-              Rung 3 (F_3 毒流深档)：级联瀑布负边际期望 (e_3 ≤ 0)
+              Rung 3 (F_3 深层档位)：逆向选择下净边际期望 (e_3 ≤ 0)
             </text>
-            <text x="506" y="149" fill="#8b1e24" font-weight="700">v1 写死 40% (串糖葫芦式满仓陪葬！)</text>
-            <text x="418" y="168" fill="#0f6b58" font-weight="700">v2.1 KKT 互补松弛 w_3* ≡ 0 (切断逆向选择)</text>
+            <text x="506" y="149" fill="#8b1e24" font-weight="700">旧版固定 40% (深档触发止损时与浅档同步亏损)</text>
+            <text x="418" y="168" fill="#0f6b58" font-weight="700">圆锥 KKT 互补松弛 w_3* ≡ 0</text>
             <text x="72" y="189" fill="#8b1e24" font-weight="600">
-              Stop Wall (先止损最坏路径结算 · YZ 跳空底垫 k_gap = 2.0 保护)
+              Stop Wall (先止损最坏路径结算 · YZ 跳空底垫 k_gap = 2.0)
             </text>
           </g>
         </svg>
         <figcaption>
           <strong
-            >图 3（强马尔可夫 (2<i>d</i>+1) 态嵌套停时圆锥 KKT vs. v1 静态
-            <code>[0.25, 0.35, 0.40]</code> 瀑布磁铁）：</strong
-          >v2.1 精确建模深档触发止损时浅档同步陪葬的正协方差 Σ ⪰ 0，通过圆锥二次规划严格将负期望深档归零。
+            >图 3（强马尔可夫 (2<i>d</i>+1) 态嵌套停时圆锥 KKT 与固定权重
+            <code>[0.25, 0.35, 0.40]</code> 对比）：</strong
+          >算子显式建模深档触及止损壁时浅档已全部成交的正协方差 Σ ⪰ 0，通过圆锥二次规划将净边际期望非正的深档权重置零。
         </figcaption>
       </figure>
 
-      <h3 class="subsec-heading">3.5 支柱五：双物理账本、倒数镜像对称与全方差定律下尾 Woodbury</h3>
+      <h3 class="subsec-heading">3.5 双结算账本、倒数镜像对称与全方差定律下尾 Woodbury</h3>
       <p>
-        <code>dualPhysicalLedger.js</code> 彻底隔离 <code>cex-perp-mm</code>（排队点差 + Maker 费 + 逆向选择 + 8h
-        资金费率，零虚构链上池费）与 <code>onchain-v3-hedged</code>（池费 − Δ<i>V</i><sub>exact</sub> − 对冲 Taker/滑点
-        − Gas）。在倒数对合 𝒥: <i>P<sub>t</sub></i> ↦ <i>P</i><sub>0</sub><sup>2</sup>/<i>P<sub>t</sub></i
-        >（反转费率与漂移符号）下，三大策略与对数圆锥梯队实现 <strong>100% 多空镜像对称</strong>。截面层
+        <code>dualPhysicalLedger.js</code> 隔离 <code>cex-perp-mm</code>（排队点差 + Maker 费 + 逆向选择 + 8h
+        永续资金费率，不含链上池费）与 <code>onchain-v3-hedged</code>（池费 − Δ<i>V</i><sub>exact</sub> − 对冲
+        Taker/滑点 − Gas）。在倒数对合 𝒥: <i>P<sub>t</sub></i> ↦ <i>P</i><sub>0</sub><sup>2</sup>/<i>P<sub>t</sub></i
+        >（反转费率与漂移符号）下，三组双向策略与对数圆锥梯队保持多空镜像对称。截面层
         <code>tailWoodburyPrecision.js</code> 对两体制混合分布 (1−<i>α</i>)ℙ<sub>0</sub> + <i>α</i>ℙ<sub>tail</sub>
-        应用<strong>全方差定律</strong>，合并崩盘条件方差与体制均值偏移项，导出精确增广尾部因子方差：
+        应用<strong>全方差定律</strong>，合并尾部条件方差与体制均值偏移项，导出增广尾部因子方差：
       </p>
       <div class="eq-block">
         <div class="eq-expr">
@@ -1482,8 +1455,8 @@
         (Σ<sup>−1</sup>)<sub><i>ii</i></sub> = 1/[<i>σ<sub>i</sub></i
         ><sup>2</sup>(1−<i>R<sub>i</sub></i
         ><sup>2</sup>)]，并通过<strong>负非对角交叉精度项</strong> (Σ<sup>−1</sup>)<sub><i>ij</i></sub> &lt; 0
-        严格推高共崩克隆标的组合方差，同时奖励 <i>β<sub>i</sub></i
-        ><sup>tail</sup> &lt; 0 的真实危机对冲仓位。
+        提高尾部高共线资产组合的联合方差，同时保留 <i>β<sub>i</sub></i
+        ><sup>tail</sup> &lt; 0 资产的对冲权重。
       </p>
 
       <figure class="paper-fig">
@@ -1509,55 +1482,56 @@
           <path d="M 85,186 L 215,134 Q 380,75 545,73 L 685,73" fill="none" stroke="#1b4b7a" stroke-width="2.2" />
           <g font-family="-apple-system, sans-serif" font-size="10.8">
             <text x="136" y="42" text-anchor="middle" fill="#0f6b58" font-weight="700">
-              ← 破下界：双向对称接针 / 瀑布追空
+              ← 跌破下界：日内偏离承接 / 顺势做空
             </text>
-            <text x="136" y="56" text-anchor="middle" fill="#0f6b58">(圆锥 KKT w* 做多 OR Math.min 空头追击)</text>
+            <text x="136" y="56" text-anchor="middle" fill="#0f6b58">(圆锥 KKT w* 分批承接 或 Math.min 空头止损)</text>
             <text x="380" y="40" text-anchor="middle" fill="#1b4b7a" font-weight="700">
-              双物理账本隔离走廊 (cex-perp-mm vs onchain-v3-hedged)
+              双结算账本隔离区间 (cex-perp-mm vs onchain-v3-hedged)
             </text>
             <text x="380" y="55" text-anchor="middle" fill="#475569">
-              准入铁律：Carry_net &gt; 1.15 × (死区 Ψ(η) + Bregman ΔV_exact)
+              准入条件：Carry_net &gt; 1.15 × (死区 Ψ(η) + Bregman ΔV_exact)
             </text>
             <text x="625" y="42" text-anchor="middle" fill="#8b1e24" font-weight="700">
-              破上界：跳上压路机 / 摸顶空针 →
+              突破上界：撤出被动做市 / 方向切换 →
             </text>
-            <text x="625" y="56" text-anchor="middle" fill="#8b1e24">(毫秒级撤出做市 · 无上限追多 OR 见顶空)</text>
+            <text x="625" y="56" text-anchor="middle" fill="#8b1e24">
+              (停止双边挂单 · 顺势突破跟踪 或 上界偏离承接)
+            </text>
             <text x="380" y="226" text-anchor="middle" fill="#1f2937" font-style="italic">
-              倒数对合 P_t ↦ P_0²/P_t 下对数 OU、圆锥梯队与三大策略 100% 镜像一致
+              倒数对合 P_t ↦ P_0²/P_t 下对数 OU、圆锥梯队与三组策略保持镜像对称
             </text>
           </g>
         </svg>
         <figcaption>
-          <strong>图 4（全双向镜像曲率势阱与双物理账本切换图）：</strong>系统在 <code>cex-perp-mm</code> 与
-          <code>onchain-v3-hedged</code> 两套严禁混账的物理结算规则下评估收租可行性，并在边界处平滑切换。
+          <strong>图 4（双向镜像曲率区间与双结算账本边界切换示意）：</strong>系统在 <code>cex-perp-mm</code> 与
+          <code>onchain-v3-hedged</code> 两套独立物理结算规则下评估被动收益与曲率损耗，并在区间边界切换策略状态。
         </figcaption>
       </figure>
 
       <!-- SECTION 4: FORMULA PRD MATRIX -->
       <h2 class="sec-heading" id="sec-prd">
-        <span class="sec-num">4.</span>公式 PRD 矩阵与认知二元分类：Class I 零和守恒 vs. Class II 原对偶视角
+        <span class="sec-num">4.</span>公式 PRD 矩阵与认知二元分类：Class I 零和守恒与 Class II 原对偶视角
       </h2>
       <p>
-        为杜绝把统计估计器的视角翻转吹嘘成“零和现金流对赌”，<code>formulaPrdCatalog.js</code> 将 8
-        个核心算子严格划分为两类认知机制：<strong>Class I（双边零和现金流/概率守恒）</strong
-        >——买方与卖方（或止盈壁与止损壁）严格满足结算或测度守恒；<strong
-          >Class II（统计估计器原对偶风险决策视角）</strong
-        >——随机过程并非签署掉期合约的交易对手，翻转 <code>surfacePolarity</code> (+1 ↔ −1) 是在原问题 Alpha
-        捕获与对偶风控审计之间切换决策效用极性：
+        为避免将统计估计器的视角切换混淆为双边零和现金流结算，<code>formulaPrdCatalog.js</code> 将 8
+        个核心算子划分为两类机制：<strong>Class I（双边零和现金流/概率守恒）</strong
+        >——买方与卖方（或止盈壁与止损壁）满足结算或测度守恒；<strong>Class II（统计估计器原对偶风险决策视角）</strong
+        >——随机过程并非双边掉期对手方，翻转 <code>surfacePolarity</code> (+1 ↔ −1)
+        对应在原问题收益捕获与对偶风控审计之间切换目标函数极性：
       </p>
       <div class="table-wrap">
         <table class="booktabs">
           <caption>
             <strong>表 2：</strong
             ><code>formulaPrdCatalog.js</code>
-            全部 8 个 v2.1 核心算子的认知分类、主客体博弈与视角极性矩阵。
+            8 个核心算子的认知分类、主客体关系与视角极性汇总。
           </caption>
           <thead>
             <tr>
               <th>算子 ID</th>
               <th>认知类别</th>
-              <th>背景痛点 &amp; 禁用红线</th>
-              <th>主体 vs 对手盘 / 风险源</th>
+              <th>背景问题与禁用条件</th>
+              <th>主体 vs 对手方 / 风险源</th>
               <th>可切换视角 (<code>surfacePolarity</code>)</th>
             </tr>
           </thead>
@@ -1565,15 +1539,15 @@
             <tr>
               <td><code>invariant-market-state</code></td>
               <td><strong>Class II</strong><br />统计原对偶</td>
-              <td>消灭 <code>sqrt(t+1)</code> 漂移与量/时权重串味；停盘禁高杠杆</td>
+              <td>消除 <code>sqrt(t+1)</code> 漂移与量/时权重混用；停盘禁用高杠杆</td>
               <td>量价估计器 vs 微结构与跳空噪声</td>
-              <td>回归均衡 (+1) / 极差风控 (0) / 顺势追击 (−1)</td>
+              <td>回归均衡 (+1) / 极差风控 (0) / 顺势跟踪 (−1)</td>
             </tr>
             <tr>
               <td><code>exponential-delta-bands</code></td>
               <td><strong>Class I</strong><br />期权对偶</td>
               <td>
-                消灭 Padé <i>ω</i>≥1 奇点；区分备兑 (1−<i>d</i>) 与 Möbius ℐ<sub><i>r</i></sub
+                消除 Padé <i>ω</i>≥1 发散；区分备兑 (1−<i>d</i>) 与 Möbius ℐ<sub><i>r</i></sub
                 >(<i>d</i>)
               </td>
               <td>指数带定价方 vs 破界买权 Taker</td>
@@ -1582,86 +1556,83 @@
             <tr>
               <td><code>exact-convexity-bleed</code></td>
               <td><strong>Class I</strong><br />凸性守恒</td>
-              <td><i>C</i><sup>1</sup> 零局部时 Bregman 与连分式 Ψ(<i>η</i>)；暴走禁靠死区</td>
-              <td>Short Gamma 做市 vs Long Gamma 套利者</td>
-              <td>被动收租方 (+1) / 突破猎手 (−1) / 风控清算 (0)</td>
+              <td><i>C</i><sup>1</sup> 零局部时 Bregman 与连分式 Ψ(<i>η</i>)；单边破界禁用死区假设</td>
+              <td>Short Gamma 做市 vs Long Gamma 套利方</td>
+              <td>被动做市方 (+1) / 突破买方 (−1) / 风控清算 (0)</td>
             </tr>
             <tr>
               <td><code>orthogonal-mean-reversion</code></td>
               <td><strong>Class II</strong><br />体制对偶</td>
               <td>
-                Stambaugh–Kendall <i>κ</i><sub><i>P</i>,adj</sub>；锚坍塌严禁抄底
+                Stambaugh–Kendall <i>κ</i><sub><i>P</i>,adj</sub>；锚坍塌阻断逆势买单
               </td>
-              <td>均值回归者 vs 坍塌锚趋势瀑布体制</td>
-              <td>正交回归 (+1) / 趋势猎杀逆向 (−1)</td>
+              <td>均值回归策略 vs 顺向漂移成本锚体制</td>
+              <td>正交回归 (+1) / 趋势跟随反向 (−1)</td>
             </tr>
             <tr>
               <td><code>ou-barrier-passage</code></td>
               <td><strong>Class I</strong><br />吸收守恒</td>
-              <td>对数网格 Bernoulli 与 <code>wScale</code>；严格 <i>u</i>+(1−<i>u</i>)≡1</td>
-              <td>双壁持有人 vs 止盈/止损吸收壁盘口</td>
-              <td>多头回升 (+1) / 空头回落 (−1) / 清算引擎 (0)</td>
+              <td>对数网格 Bernoulli 与 <code>wScale</code>；满足 <i>u</i>+(1−<i>u</i>)≡1</td>
+              <td>双壁持仓方 vs 止盈/止损吸收壁盘口</td>
+              <td>多头回升 (+1) / 空头回落 (−1) / 清算视角 (0)</td>
             </tr>
             <tr>
               <td><code>conditional-ladder-weights</code></td>
               <td><strong>Class II</strong><br />博弈对偶</td>
               <td>
-                (2<i>d</i>+1) 态 Σ ⪰ 0 圆锥 KKT；全档 <i>e<sub>j</sub></i> ≤ 0 阻断盲挂
+                (2<i>d</i>+1) 态 Σ ⪰ 0 圆锥 KKT；全档 <i>e<sub>j</sub></i> ≤ 0 阻断挂单
               </td>
-              <td>圆锥 KKT 挂单方 vs 知情毒流级联扫单</td>
-              <td>条件最优挂单 (+1) / 毒流冲击 (−1)</td>
+              <td>圆锥 KKT 挂单方 vs 单边穿透逆向选择流</td>
+              <td>条件挂单 (+1) / 逆向冲击审计 (−1)</td>
             </tr>
             <tr>
               <td><code>dual-physical-ledger</code></td>
               <td><strong>Class I</strong><br />账本守恒</td>
-              <td>严禁 Binance 虚构 Uniswap 池费；CEX 禁混入 <code>lpFeeTier</code></td>
+              <td>禁止中心化永续合约计入链上 AMM 池费；CEX 禁用 <code>lpFeeTier</code></td>
               <td>做市/对冲账户 vs 费率对手/链上聚合器</td>
               <td><code>cex-perp-mm</code> (+1) / <code>onchain-v3-hedged</code> (−1)</td>
             </tr>
             <tr>
               <td><code>tail-aware-woodbury</code></td>
               <td><strong>Class II</strong><br />精度对偶</td>
-              <td>全方差混合 <i>F</i><sub>exact</sub><sup>tail</sup>；负交叉精度惩罚共崩克隆</td>
-              <td>风险预算分配器 vs 高 <i>β</i><sup>−</sup> 共振克隆群</td>
-              <td>分散化配置 (+1) / 暴跌压力测试 (−1)</td>
+              <td>全方差混合 <i>F</i><sub>exact</sub><sup>tail</sup>；负交叉精度抑制高共线资产</td>
+              <td>风险预算分配器 vs 尾部高 <i>β</i><sup>−</sup> 共线资产组</td>
+              <td>分散化配置 (+1) / 尾部压力测试 (−1)</td>
             </tr>
           </tbody>
         </table>
       </div>
 
-      <!-- SECTION 5: THREE.JS WEBGL STUDIO & GATES -->
-      <h2 class="sec-heading" id="sec-webgl">
-        <span class="sec-num">5.</span>Three.js WebGL 3D 公式物理实验室与机械化验证门禁
-      </h2>
+      <!-- SECTION 5: 3D SURFACE VIEW & GATES -->
+      <h2 class="sec-heading" id="sec-webgl"><span class="sec-num">5.</span>三维公式曲面视图与自动化验证门禁</h2>
       <p>
-        为保持主交易台紧凑低噪，三维二阶微积分几何解耦至独立懒加载 chunk
-        <code>vendor-three</code>（<code>src/infrastructure/webgl/</code>，首屏零加载、<code>src/domain/</code> 零引用
-        <code>three</code>），以 <code>THREE.WebGLRenderer</code>（DPR 自适应与卸载显存释放）、阻尼
+        为保持主交易台紧凑低噪，算子几何与参数曲面拆分至独立懒加载 chunk
+        <code>vendor-three</code>（<code>src/infrastructure/webgl/</code>，首屏不加载、<code>src/domain/</code> 零引用
+        <code>three</code>），通过 <code>THREE.WebGLRenderer</code>（DPR 适配与卸载显存释放）、阻尼
         <code>OrbitControls</code>、透视/正交相机切换、GPU <code>THREE.Raycaster</code> 网格拾取与
-        <code>InstancedMesh</code> 立体蜡烛直驱三大实盘场景： <strong>（1）<code>spacetime-surface</code></strong
-        >（立体 K 线 + Bregman/Ψ(<i>η</i>) 势能井 + 圆锥 KKT <i>w<sub>j</sub></i
-        ><sup>*</sup> 挡板）； <strong>（2）<code>v1-vs-v2-fork</code></strong
-        >（同屏拆谎对比：锚坍塌诱多、Padé 奇点爆破、静态梯队陪葬 vs v2.1 正交/指数/圆锥 KKT）；
+        <code>InstancedMesh</code> K 线驱动三组实盘曲面视图： <strong>（1）<code>spacetime-surface</code></strong
+        >（K 线 + Bregman/Ψ(<i>η</i>) 损耗曲面 + 圆锥 KKT <i>w<sub>j</sub></i
+        ><sup>*</sup> 挂单层）； <strong>（2）<code>v1-vs-v2-fork</code></strong
+        >（新旧算子同屏对比：移动锚与正交回归对比、Padé 与指数对比、固定权重与圆锥 KKT 对比）；
         <strong>（3）<code>ou-barrier-wave</code></strong
-        >（对数坐标 OU 概率波撞击吸收壁）。切换任意 Formula PRD 视角即由 <code>surfacePolarity</code> 实时翻转 3D
-        曲面极性。
+        >（对数坐标 OU 双吸收壁概率演化）。切换 Formula PRD 视角时，<code>surfacePolarity</code> 同步翻转曲面极性。
       </p>
       <p>
-        工程发布门禁强制全绿通过：<code>check:domain-boundary</code>（<code>LEGACY_ALLOWLIST = 0</code
+        自动化验证门禁包含：<code>check:domain-boundary</code>（<code>LEGACY_ALLOWLIST = 0</code
         >）、<code>check:cqrs</code>、<code>check:size</code>（≤ 500
         行）、<code>v21ExactProofsVerification.test.js</code>（7
-        项形式化机器精度证明）、<code>v2FirstPrinciplesInvariants.test.js</code>、<code>ladderConicKktSolver.js</code>、<code
+        组数学性质验证）、<code>v2FirstPrinciplesInvariants.test.js</code>、<code>ladderConicKktSolver.js</code>、<code
           >audit:formulas</code
         >
-        与隔离式 <code>verify:pine</code>（30/30 误差 &lt; 10<sup>−10</sup>）。
+        与历史兼容对拍 <code>verify:pine</code>（30/30 相对误差 &lt; 10<sup>−10</sup>）。
       </p>
 
       <!-- APPENDIX -->
       <h2 class="sec-heading" id="sec-appendix">
-        <span class="sec-num">6.</span>附录：v2.1 精确算子证明概要与五大历史 Bug 法医尸检
+        <span class="sec-num">6.</span>附录：核心算子证明概要与历史计算缺陷回归
       </h2>
       <div class="proof-box">
-        <span class="proof-head">附录 A（v2.1 核心定理证明概要）.</span>
+        <span class="proof-head">附录 A（v2.1 核心引理证明概要）.</span>
         (1)
         <strong
           >迹最优 <i>k</i><sub><i>w</i></sub
@@ -1692,30 +1663,31 @@
       </div>
 
       <h3 class="subsec-heading">
-        附录 B：五大历史 Bug 尸检与 v2.1 证明台账（<code>calculationBugRegressions.test.js</code> ·
+        附录 B：历史计算缺陷回归与形式化验证清单（<code>calculationBugRegressions.test.js</code> ·
         <code>v21ExactProofsVerification.test.js</code>）
       </h3>
       <div class="postmortem-grid">
         <div class="postmortem-card">
-          <strong class="case-id">尸检案件 #1（“慈善家算子” Math.min vs Math.max）：</strong>
-          把“多单最大止损 12%”写成 <code>Math.min(candidateStop, entry * 0.88)</code> 会把 −3% 止损拉宽到 −12%，并在
-          −45% 深渊照单全收；<code>Math.abs</code> 更会放行倒挂止损。现永久锁死多单用 <code>Math.max</code>、空单用
-          <code>Math.min</code>，倒挂直接 <code>blocked</code>。
+          <strong class="case-id">缺陷回归 #1（止损边界方向夹取错误：Math.min vs Math.max）：</strong>
+          早期将“多单最大止损幅度 12%”写为 <code>Math.min(candidateStop, entry * 0.88)</code>，导致 −3% 候选止损被放宽至
+          −12% 且未拦截 −45% 异常止损；<code>Math.abs</code> 亦掩盖了止损方向倒挂。现固定多单使用
+          <code>Math.max</code>、空单使用 <code>Math.min</code>，方向倒挂直接标记为 <code>blocked</code>。
         </div>
         <div class="postmortem-card">
-          <strong class="case-id">尸检案件 #2（双倍裸奔“对冲”与空头分母自嗨症）：</strong>
-          <code>hedgePnl</code> 符号乌龙曾将空头对冲腿变成第二张多单；空头 100 → 80 误算为
-          <code>100/80−1 = +25%</code> 而非 <code>(100−80)/100 = +20%</code> 曾贿赂 6<i>f</i> 壁垒，圆锥 KKT
-          梯队现统一采用倒数不变对数收益 |ln(<i>T</i>/<i>P<sub>j</sub></i
+          <strong class="case-id">缺陷回归 #2（对冲腿损益符号反转与空头收益率分母不对称）：</strong>
+          早期 <code>hedgePnl</code> 符号写反曾将空头对冲腿计为同向多头敞口；空头 100 → 80 误按
+          <code>100/80−1 = +25%</code> 而非
+          <code>(100−80)/100 = +20%</code> 计算曾高估空头简单收益率。现账本统一校验闭合恒等式，圆锥 KKT
+          梯队统一采用倒数不变对数收益 |ln(<i>T</i>/<i>P<sub>j</sub></i
           >)|。
         </div>
         <div class="postmortem-card">
-          <strong class="case-id">尸检案件 #3（毛利海市蜃楼、时间旅行窗口与 v2.0 残余捷径清算）：</strong>
-          扣费实亏时强制 <code>returnRate === pnl / investedCost</code>；禁读全长 <code>rows.length</code>；并由
-          <code>v21ExactProofsVerification.test.js</code> 与 <code>ladderConicKktSolver.js</code> 永久焊死 <i>k</i
-          ><sub><i>w</i></sub
+          <strong class="case-id">缺陷回归 #3（净损益符号一致性与前缀因果边界）：</strong>
+          扣除双边手续费后净亏损时强制约束 <code>returnRate === pnl / investedCost</code>；禁止算子读取全量数组长度
+          <code>rows.length</code>；并由 <code>v21ExactProofsVerification.test.js</code> 与
+          <code>ladderConicKktSolver.js</code> 持续验证 <i>k</i><sub><i>w</i></sub
           ><sup>*</sup>、Möbius 对合、连分式 Ψ(<i>η</i>)、Stambaugh–Kendall 无噪极限、<i>G</i>=16 双鞅精度、圆锥 KKT
-          (&lt; 10<sup>−13</sup>) 与全方差混合 Woodbury 七大机器精度门禁。
+          (&lt; 10<sup>−13</sup>) 与全方差混合 Woodbury 七组数值不变量。
         </div>
       </div>
 

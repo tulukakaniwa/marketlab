@@ -12,7 +12,7 @@ const intradayTools = [
   { key: 'costBand', label: '成本锚 N_eff', title: '左截断无关 Kish N_eff 成交量加权成本锚与带宽（核心公式）' },
   { key: 'sessionVwap', label: 'UTC 00:00 VWAP', title: 'UTC 00:00 重置 Session VWAP 与 ±1σ 轨道（研究代理）' },
   { key: 'funding8hVwap', label: '8h 资金费率锚', title: '00/08/16 UTC 8h 资金费率周期重置 VWAP（研究代理）' },
-  { key: 'volBand', label: 'GetDelta 价格带', title: '全域无奇点指数律 GetDelta 多空双侧带（核心公式）' },
+  { key: 'volBand', label: 'GetDelta 价格带', title: '指数型 GetDelta 价格带（核心公式）' },
   {
     key: 'makerLadder',
     label: '√P 限价梯队',

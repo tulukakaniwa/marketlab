@@ -106,16 +106,16 @@ function extractSnapshotMetrics(s = {}) {
 const PRD_CATALOG = {
   'invariant-market-state': {
     id: 'invariant-market-state',
-    title: '左截断无关市场状态与 Yang-Zhang 波动率',
-    background: '根治 v1 滚动 sqrt(index+1) 窗口受历史截断长度影响及收盘波动率忽略影线插针/跳空的失真。',
+    title: '指数衰减市场成本与 Yang-Zhang 波动率',
+    background: '采用成交量加权指数衰减记忆以降低历史截断差异，并在波动率估计中计入高低极差与隔夜跳空。',
     scenarios: {
-      whenToUse: '任意周期 K 线状态估计、Kish N_eff 有效样本加权、跨 bar 跳空与长影线极差能量度量。',
-      whenForbidden: '全量历史成交量长期归零且行情停盘冻结时，仅保留等权近端记忆，禁止做高杠杆定价。',
+      whenToUse: '多周期 K 线成本锚递推、有效样本量 N_eff 统计及高低极差波动率估计。',
+      whenForbidden: '成交量长期缺失或行情停牌时退化为等权近端均值，不宜直接用于高杠杆仓位计算。',
     },
     counterparties: {
-      subject: '高频/日内量价状态估计器',
-      object: '被动盘口流动性与跨期跳空噪声',
-      valueTransfer: '将影线插针与隔夜跳空能量准确折算入 sigma_YZ，防止低估尾部风险而向跳空对手盘送钱。',
+      subject: '成本与波动状态估计模块',
+      object: '盘中极差与跨期跳空风险',
+      valueTransfer: '将影线与隔夜跳空纳入 σ_YZ，减小仅按收盘价估计波动时的低估偏差。',
     },
     eval(x) {
       const ready = x.costAnchor !== null && x.annualVol !== null && x.nEff !== null
@@ -126,14 +126,14 @@ const PRD_CATALOG = {
         perspectives: [
           makePerspective(
             'mean-reverter',
-            '回归均衡视角',
+            '均值回归视角',
             'long-pin',
             1,
             edge,
             `N_eff=${x.nEff?.toFixed(1) ?? '--'} · σ_YZ=${x.annualVol ? (x.annualVol * 100).toFixed(1) + '%' : '--'}`,
             x.costDist !== null && x.costDist < 0
-              ? '折价低于左截断无关锚，等待主动回归'
-              : '溢价高于成本锚，警惕高估回调',
+              ? '价格低于成本锚，观察止跌与回归条件'
+              : '价格高于成本锚，观察溢价回落风险',
             1,
           ),
           makePerspective(
@@ -143,17 +143,17 @@ const PRD_CATALOG = {
             0,
             x.sigmaBar !== null ? -x.sigmaBar : null,
             `σ_bar=${x.sigmaBar ? (x.sigmaBar * 100).toFixed(2) + '%' : '--'}`,
-            '以 Yang-Zhang 极差底垫约束最大单笔杠杆',
+            '以单根 K 线极差波动约束单笔风险敞口',
             0,
           ),
           makePerspective(
             'momentum-chaser',
-            '顺势追击视角',
+            '顺势跟踪视角',
             'long-gamma',
             -1,
             x.costDist,
             `偏离=${x.costDist !== null ? (x.costDist * 100).toFixed(2) + '%' : '--'}`,
-            '若放量远离成本锚且锚同步追随，顺势优先于左侧抄底',
+            '放量偏离且成本锚同向移动时，顺势优先于逆势接单',
             -1,
           ),
         ],
@@ -162,16 +162,16 @@ const PRD_CATALOG = {
   },
   'exponential-delta-bands': {
     id: 'exponential-delta-bands',
-    title: '全域无奇点指数律 GetDelta 正逆双射',
-    background: '消灭旧版 Padé (1+ω)²/(1-ω)² 在 ω >= 1 极端高波暴跌区归零爆炸失明的致命奇点。',
+    title: '指数GetDelta 价格带与逆映射',
+    background: '以指数映射 r_T = e^{4ω}z 替代有理近似 (1+ω)²/(1-ω)²，避免高波动 ω ≥ 1 区间出现分母发散。',
     scenarios: {
-      whenToUse: '全市场周期波动带边界定价 [P_low, P_high]、区间宽度反演隐含波动率 σ_implied 与多空对偶映射。',
-      whenForbidden: '禁止在无参数 z < 1 的非法域调用；单向流动性枯竭且无双边报价时不做窄带做市。',
+      whenToUse: '计算目标斜率对应的价格走廊 [P_low, P_high]、由区间宽度反算隐含波动率及多空对偶带。',
+      whenForbidden: '参数 z < 1 时定义域不成立；单边流动性不足时不宜做窄区间双边报价。',
     },
     counterparties: {
-      subject: '指数波动带做市/定价方',
-      object: '区间突破买权方 (Taker / 波动率多头)',
-      valueTransfer: '做市方设定 [C/r_T, C·r_T] 边界出售有限波动率预算，突破方支付价差换取越界凸性收益。',
+      subject: '区间报价 / 被动提供流动性方',
+      object: '突破买方 (波动率多头)',
+      valueTransfer: '被动方在 [C/r_T, C·r_T] 内提供深度获取价差，突破方支付价差换取越界凸性收益。',
     },
     eval(x) {
       const ready = x.deltaLow !== null && x.deltaHigh !== null && x.markPrice !== null
@@ -182,32 +182,32 @@ const PRD_CATALOG = {
         perspectives: [
           makePerspective(
             'long-band-maker',
-            '多头波动带视角',
+            '多头价格带视角',
             'short-gamma',
             1,
             width !== null ? width * 0.25 : null,
             `r_T 带宽=${width !== null ? (width * 100).toFixed(2) + '%' : '--'}`,
-            '在指数带内高抛低吸，ω>=1 时仍保持有界闭合',
+            '在多头价格带内评估分批承接与止盈区间',
             1,
           ),
           makePerspective(
             'short-dual-mirror',
-            '空头 (1-d) 对偶视角',
+            '空头备兑对偶视角',
             'short-squeeze',
             -1,
             width !== null ? -width * 0.25 : null,
             `对称带 [${x.deltaLow?.toFixed(2) ?? '--'}, ${x.deltaHigh?.toFixed(2) ?? '--'}]`,
-            '通过 d -> 1-d 精确镜像反转多空区间锚点',
+            '在同计价物下按 1-d 构造备兑空头价格带；计价物倒数对应 Möbius 映射',
             -1,
           ),
           makePerspective(
             'vol-arbitrageur',
-            '隐含波动率反演视角',
+            '隐含波动反算视角',
             'long-gamma',
             1,
             x.annualVol,
             `ω=${x.omega !== null ? x.omega.toFixed(3) : '--'}`,
-            '用 ln(r/z)/(4√τ) 反演市场真实隐含波动率与斜率',
+            '由 ln(r/z)/(4√τ) 反算区间隐含波动率',
             0,
           ),
         ],
@@ -216,17 +216,16 @@ const PRD_CATALOG = {
   },
   'exact-convexity-bleed': {
     id: 'exact-convexity-bleed',
-    title: 'Meyer–Itô–Lévy 精确 Bregman 跳跃与死区流血',
-    background:
-      '废除纯局部二阶泰勒近似与拍脑袋指数衰减，以 C¹ 凹价值 Bregman 差分 ΔV_exact 与高斯死区精确超越积分 Ψ(η) 计提流血。',
+    title: 'Bregman凸性损耗 与手续费死区积分',
+    background: '采用分段 C¹ 价值函数的有限差分 ΔV_exact 与正态死区超越积分 Ψ(η) 估计做市凸性损耗。',
     scenarios: {
-      whenToUse: '主动做市/LP 对冲流血评估、区分连续扩散无套利死区衰减 Ψ(f/σ_diff) 与跨边界跳跃尾部有限差分损失。',
-      whenForbidden: '单边暴走破界行情中禁止假设套利死区继续免疫真实跳跃无常损失。',
+      whenToUse: '比较做市费率收入与凸性损耗，区分死区内小幅波动与跨边界跳跃损耗。',
+      whenForbidden: '价格持续跳出区间时，死区衰减不再提供保护，需按完整有限差分计提亏损。',
     },
     counterparties: {
-      subject: '被动做市 / 负凸性卖权方 (Short Gamma)',
-      object: '知情套利者 / 跳跃突破方 (Long Gamma)',
-      valueTransfer: '做市方承担 -ΔV_exact 负凸性流血补贴套利者与趋势冲击；唯有真实价差+费率覆盖流血方能盈利。',
+      subject: '被动做市方 (Short Gamma)',
+      object: '套利与突破成交方 (Long Gamma)',
+      valueTransfer: '被动方承担 -ΔV_exact 再平衡损耗，需由点差与手续费收入覆盖方可维持正期望。',
     },
     eval(x) {
       const ready = x.bleedPerBar !== null
@@ -239,34 +238,34 @@ const PRD_CATALOG = {
         perspectives: [
           makePerspective(
             'maker-short-gamma',
-            '被动做市收租方 (Short Gamma)',
+            '被动做市方 (Short Gamma)',
             'short-gamma',
             -1,
             makerEdge,
-            `净租-流血=${makerEdge !== null ? (makerEdge * 1e4).toFixed(2) + 'bps' : '--'}`,
+            `净利差=${makerEdge !== null ? (makerEdge * 1e4).toFixed(2) + 'bps' : '--'}`,
             makerEdge !== null && makerEdge > 0
-              ? '扩散死区保护有效，净租覆盖负凸性流血'
-              : '跳跃流血反噬租金，应立刻撤退或对冲',
+              ? '费率与点差高于估计凸性损耗'
+              : '跳跃损耗高于费率收入，宜缩减报价或对冲',
             1,
           ),
           makePerspective(
             'taker-long-gamma',
-            '突破猎手买权方 (Long Gamma)',
+            '突破买方 (Long Gamma)',
             'long-gamma',
             1,
             takerEdge,
-            `捕获凸性=${x.bleedPerBar !== null ? (x.bleedPerBar * 1e4).toFixed(2) + 'bps' : '--'}`,
-            '当单 bar 跳空击穿死区边界时，正凸性买方收割被动盘口',
+            `凸性项=${x.bleedPerBar !== null ? (x.bleedPerBar * 1e4).toFixed(2) + 'bps' : '--'}`,
+            '单步波幅超过费率死区时，买方获得正凸性收益',
             -1,
           ),
           makePerspective(
             'risk-liquidator',
-            '风控清算审计视角',
+            '风控计提视角',
             'risk-neutral',
             0,
             x.bleedPerBar !== null ? -x.bleedPerBar : null,
             `Bregman ΔV>=0`,
-            '严格按 ΔV_exact 非负有限差分计提极端尾部保证金',
+            '按 ΔV_exact 非负有限差分计提跳空保证金缓冲',
             0,
           ),
         ],

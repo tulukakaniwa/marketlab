@@ -27,7 +27,7 @@ watch(
 
 onMounted(() => {
   if (typeof document !== 'undefined') {
-    document.title = '3D WebGL 公式沙盘 · Market Lab'
+    document.title = '三维公式视图 · Market Lab'
   }
 })
 
@@ -62,7 +62,7 @@ function onSubmitPair() {
     <header class="fs-header">
       <div class="fs-header-left">
         <button type="button" @click="emit('back')">← 返回工作台</button>
-        <h1 class="fs-title">3D WebGL 公式沙盘 · v2 实盘直驱</h1>
+        <h1 class="fs-title">三维公式视图</h1>
         <span class="fs-badge" :class="{ 'is-live': lab.cryptoFeedState?.mode === 'live' }">
           {{ activeSymbol }} · {{ activeInterval }} ·
           {{ lab.cryptoFeedState?.mode === 'live' ? '实时' : '静态兜底' }}
@@ -118,7 +118,7 @@ function onSubmitPair() {
             :aria-pressed="studio.sceneId.value === 'v1-vs-v2-fork'"
             @click="studio.setSceneId('v1-vs-v2-fork')"
           >
-            v1/v2 拆谎对比
+            Padé 与指数对比
           </button>
           <button
             type="button"
