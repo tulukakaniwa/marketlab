@@ -1,12 +1,17 @@
-// JS twin of bl-esw-pinbar-market-lab.pine's canonical formula layer.
-// This implementation stays independent from domain helpers so the equivalence
-// test can detect drift instead of comparing a function with itself.
+// Independent JS twin of bl-esw-pinbar-market-lab.pine (supports both default v2.1 Exact and v1 Legacy Parity).
+// Kept independent from src/domain/ helpers so equivalence tests detect real drift instead of tautologies.
 
 import { pathToFileURL } from 'node:url'
 
 export const DEFAULTS = {
+  engine_mode: 'v2.1 Exact',
+  cost_half_life: 16,
+  yz_half_life: 16,
   trading_sessions_per_year: 365,
   delta_slope: 0.3,
+  iv_override: 0,
+  min_mr_tstat: 1.5,
+  delta_band_mode: 'Auto',
   lp_range_width: 0.1,
   lp_skew: 1,
   profile: 'Balanced',
@@ -49,7 +54,7 @@ function returnsThrough(rows, index, window) {
   return values
 }
 
-function costAt(rows, index, windows) {
+function legacyCostAt(rows, index, windows) {
   const end = index + 1
   const anchorRows = rows.slice(Math.max(0, end - windows.cost_window), end)
   const bandRows = rows.slice(Math.max(0, end - windows.cost_window - 1), end)
@@ -72,10 +77,10 @@ function trueRangeAt(rows, index) {
   return Math.max(row.high - row.low, Math.abs(row.high - previous), Math.abs(row.low - previous))
 }
 
-function prefixStates(rows, tradingSessionsPerYear) {
+function legacyPrefixStates(rows, tradingSessionsPerYear) {
   return rows.map((row, index) => {
     const windows = derivePineWindows(index + 1)
-    const cost = costAt(rows, index, windows)
+    const cost = legacyCostAt(rows, index, windows)
     const returns = returnsThrough(rows, index, windows.vol_window)
     const annual_vol = returns.length >= 5 ? sampleStdev(returns) * Math.sqrt(tradingSessionsPerYear) : 0
     const atrStart = Math.max(1, index - windows.recent_window + 1)
@@ -85,6 +90,8 @@ function prefixStates(rows, tradingSessionsPerYear) {
     const cost_distance = cost.anchor > 0 ? (row.close - cost.anchor) / cost.anchor : NaN
     return {
       ...windows,
+      n_eff: windows.cost_window,
+      k_yz: 0,
       ...cost,
       annual_vol,
       atr_pct: row.close > 0 ? atr / row.close : 0,
@@ -93,8 +100,129 @@ function prefixStates(rows, tradingSessionsPerYear) {
   })
 }
 
+function v2ExactPrefixStates(rows, opts) {
+  const betaCost = Math.pow(2, -1 / Math.max(2, opts.cost_half_life))
+  const betaCostSq = betaCost * betaCost
+  const recentHl = Math.max(2, Math.sqrt(opts.cost_half_life))
+  const betaRecent = Math.pow(2, -1 / recentHl)
+  const recentAtrAlpha = 1 - betaRecent
+
+  const betaYz = Math.pow(2, -1 / Math.max(2, opts.yz_half_life))
+  const betaYzSq = betaYz * betaYz
+  const betaYzCb = betaYzSq * betaYz
+
+  let sW = 0,
+    sW2 = 0,
+    sWP = 0,
+    e1 = 0,
+    e2 = 0,
+    eP = 0
+  let ewmaAtr = 0,
+    hadAtr = false
+  let wO = 0,
+    w2O = 0,
+    meanO = 0,
+    m2O = 0
+  let wC = 0,
+    w2C = 0,
+    w3C = 0,
+    meanC = 0,
+    m2C = 0,
+    rsEwma = 0
+
+  return rows.map((row, index) => {
+    const typical = (row.high + row.low + row.close) / 3
+    const vol = Number.isFinite(row.volume) && row.volume > 0 ? row.volume : 0
+    sW = betaCost * sW + vol
+    sW2 = betaCostSq * sW2 + vol * vol
+    sWP = betaCost * sWP + vol * typical
+    e1 = betaCost * e1 + 1
+    e2 = betaCostSq * e2 + 1
+    eP = betaCost * eP + typical
+
+    const useVol = sW > 0 && sW2 > 0
+    const anchor = useVol ? sWP / sW : e1 > 0 ? eP / e1 : typical
+    const n_eff = useVol ? (sW * sW) / sW2 : e2 > 0 ? (e1 * e1) / e2 : 1
+
+    if (index > 0) {
+      const tr = trueRangeAt(rows, index)
+      ewmaAtr = !hadAtr ? tr : (1 - recentAtrAlpha) * ewmaAtr + recentAtrAlpha * tr
+      hadAtr = true
+    }
+
+    const effHigh = Math.max(row.high, row.open, row.close)
+    const effLow = Math.min(row.low, row.open, row.close)
+    const u = row.open > 0 ? Math.log(effHigh / row.open) : 0
+    const d = row.open > 0 ? Math.log(effLow / row.open) : 0
+    const c = row.open > 0 ? Math.log(row.close / row.open) : 0
+    const rs = Math.max(0, u * (u - c) + d * (d - c))
+
+    if (index > 0 && rows[index - 1].close > 0 && row.open > 0) {
+      const o = Math.log(row.open / rows[index - 1].close)
+      wO = betaYz * wO + 1
+      w2O = betaYzSq * w2O + 1
+      const dO = o - meanO
+      meanO += dO / wO
+      m2O = betaYz * m2O + dO * (o - meanO)
+    } else {
+      wO *= betaYz
+      w2O *= betaYzSq
+      m2O *= betaYz
+    }
+
+    wC = betaYz * wC + 1
+    w2C = betaYzSq * w2C + 1
+    w3C = betaYzCb * w3C + 1
+    const dC = c - meanC
+    meanC += dC / wC
+    m2C = betaYz * m2C + dC * (c - meanC)
+    rsEwma = betaYz * rsEwma + rs
+
+    const nTimeO = w2O > 0 ? (wO * wO) / w2O : 0
+    const nTimeC = w2C > 0 ? (wC * wC) / w2C : 0
+    const overnightVar = nTimeO > 1 && wO > 0 ? Math.max(0, (nTimeO / (nTimeO - 1)) * (m2O / wO)) : 0
+    const openCloseVar = nTimeC > 1 && wC > 0 ? Math.max(0, (nTimeC / (nTimeC - 1)) * (m2C / wC)) : 0
+    const rsVar = wC > 0 ? Math.max(0, rsEwma / wC) : 0
+
+    const s2 = wC > 0 ? w2C / (wC * wC) : 1
+    const s3 = wC > 0 ? w3C / (wC * wC * wC) : 1
+    const rsTerm = 0.34 * s2 * (1 - s2) * (1 - s2)
+    const ocTrace = Math.max(0, s2 - 2 * s3 + s2 * s2)
+    const denom = rsTerm + 2 * ocTrace
+    const k_yz = s2 > 0 && s2 < 1 - 1e-12 && denom > 0 ? Math.max(0, Math.min(1, rsTerm / denom)) : 0
+
+    const varBar = Math.max(0, overnightVar + k_yz * openCloseVar + (1 - k_yz) * rsVar)
+    const sigmaBar = Math.sqrt(varBar)
+    const modelVol = sigmaBar * Math.sqrt(opts.trading_sessions_per_year)
+    const annual_vol = opts.iv_override > 0 ? opts.iv_override : modelVol
+
+    const cost_window = Math.max(5, Math.round(n_eff))
+    const recent_window = Math.max(3, Math.floor(Math.sqrt(cost_window)))
+    const bandWidth = Math.max(sigmaBar * Math.sqrt(recent_window), 0.005)
+    const lower = anchor * (1 - bandWidth)
+    const upper = anchor * (1 + bandWidth)
+    const cost_distance = anchor > 0 ? (row.close - anchor) / anchor : NaN
+
+    return {
+      prefix_n: index + 1,
+      cost_window,
+      recent_window,
+      vol_window: Math.max(5, recent_window),
+      n_eff,
+      k_yz,
+      anchor,
+      lower,
+      upper,
+      bandWidth,
+      annual_vol,
+      atr_pct: row.close > 0 ? ewmaAtr / row.close : 0,
+      cost_distance,
+    }
+  })
+}
+
 function expandingAr1ThroughOrigin(states) {
-  if (states.length < 5) return { rho: NaN, half_life_sessions: NaN, valid: false }
+  if (states.length < 5) return { rho: NaN, kappa_p_adj: NaN, half_life_sessions: NaN, valid: false }
   let sumXY = 0
   let sumX2 = 0
   for (let index = 1; index < states.length; index += 1) {
@@ -107,7 +235,78 @@ function expandingAr1ThroughOrigin(states) {
   const rho = sumX2 > 0 ? sumXY / sumX2 : 0
   const valid = rho > 0 && rho < 1
   const half_life_sessions = valid ? Math.log(2) / -Math.log(rho) : NaN
-  return { rho, half_life_sessions, valid }
+  return { rho, kappa_p_adj: valid ? -Math.log(rho) : NaN, half_life_sessions, valid }
+}
+
+function v2OrthogonalStambaughMr(rows, states, minTStat = 1.5) {
+  const n = rows.length
+  if (n < 12) return { rho: NaN, kappa_p_adj: NaN, half_life_sessions: NaN, valid: false }
+  const nEff = states.at(-1)?.n_eff ?? 16
+  const lookback = Math.min(n, Math.max(48, Math.round(nEff * 4)))
+  const start = n - lookback
+  const T = lookback - 1
+  if (T < 5) return { rho: NaN, kappa_p_adj: NaN, half_life_sessions: NaN, valid: false }
+
+  let sumX = 0,
+    sumYP = 0,
+    sumYA = 0
+  for (let i = start + 1; i < n; i += 1) {
+    sumX += Math.log(rows[i - 1].close / states[i - 1].anchor)
+    sumYP += Math.log(rows[i].close / rows[i - 1].close)
+    sumYA += Math.log(states[i].anchor / states[i - 1].anchor)
+  }
+  const xBar = sumX / T
+  const yPBar = sumYP / T
+  const yABar = sumYA / T
+
+  let sxx = 0,
+    sxP = 0,
+    sxA = 0,
+    sPP = 0,
+    sAA = 0,
+    sPA = 0
+  for (let i = start + 1; i < n; i += 1) {
+    const dx = Math.log(rows[i - 1].close / states[i - 1].anchor) - xBar
+    const dyP = Math.log(rows[i].close / rows[i - 1].close) - yPBar
+    const dyA = Math.log(states[i].anchor / states[i - 1].anchor) - yABar
+    sxx += dx * dx
+    sxP += dx * dyP
+    sxA += dx * dyA
+    sPP += dyP * dyP
+    sAA += dyA * dyA
+    sPA += dyP * dyA
+  }
+  if (!(sxx > 1e-18)) return { rho: 1, kappa_p_adj: 0, half_life_sessions: NaN, valid: false }
+
+  const kp = -sxP / sxx
+  const ka = sxA / sxx
+  const muA = yABar - ka * xBar
+  const sseP = Math.max(0, sPP - (sxP * sxP) / sxx)
+  const sseA = Math.max(0, sAA - (sxA * sxA) / sxx)
+  const ssePA = sPA - (sxP * sxA) / sxx
+  const tStatP = T > 2 && sseP > 1e-18 ? kp / Math.sqrt(sseP / ((T - 2) * sxx)) : kp > 0 ? Infinity : 0
+
+  const rhoState = Math.max(-0.999, Math.min(1.5, 1 - (kp + ka)))
+  const sseU = Math.max(0, sseP - 2 * ssePA + sseA)
+  const noiseScale = Math.max(sseP + sseA, sxx, 1e-30)
+  const gammaPu = T > 3 && sseU > 1e-16 * noiseScale ? Math.max(-4, Math.min(4, (sseP - ssePA) / sseU)) : 0
+  const kendallBias = T > 3 && sseU > 1e-16 * noiseScale ? (1 + 3 * rhoState) / (T - 3) : 0
+  const kpAdj = kp - gammaPu * kendallBias
+  const rho = Math.exp(-kpAdj)
+
+  const lastDev = Math.log(rows[n - 1].close / states[n - 1].anchor)
+  const refDev = Math.abs(lastDev) > 1e-12 ? lastDev : xBar
+  const sigmaX = Math.sqrt(sxx / T)
+  const sameDir = (refDev < 0 && muA < 0) || (refDev > 0 && muA > 0)
+  const anchorCollapse = sameDir && (kpAdj <= 0 || Math.abs(muA) >= kpAdj * Math.max(Math.abs(refDev), sigmaX, 1e-6))
+  const valid = kp < 1 && kpAdj > 0 && kpAdj < 1 && !anchorCollapse && tStatP >= minTStat
+  return {
+    rho,
+    kappa_p_adj: kpAdj,
+    half_life_sessions: valid ? Math.log(2) / kpAdj : NaN,
+    valid,
+    anchorCollapse,
+  }
 }
 
 function resolveCycleStart(rows, states) {
@@ -186,21 +385,33 @@ function positive(value) {
   return Number.isFinite(next) && next > 0 ? next : null
 }
 
-function getDeltaBand({ entryPrice, horizonSessions, iv, deltaSlope, tradingSessionsPerYear }) {
+function getDeltaBand({ entryPrice, horizonSessions, iv, deltaSlope, tradingSessionsPerYear, isLegacy }) {
   const wave = iv * Math.sqrt(horizonSessions / (tradingSessionsPerYear * 2 * Math.PI))
-  if (!(entryPrice > 0 && horizonSessions > 0 && iv > 0 && wave > 0 && wave < 1)) return null
-  const longRatio = ((1 + wave) / (1 - wave)) ** 2
+  if (!(entryPrice > 0 && horizonSessions > 0 && iv > 0 && wave > 0 && (!isLegacy || wave < 1))) return null
+  const longRatio = isLegacy ? ((1 + wave) / (1 - wave)) ** 2 : Math.exp(Math.min(4 * wave, 50))
   const longCost = (entryPrice * (deltaSlope * longRatio - deltaSlope + 1) ** 2) / longRatio
-  const shortRatio = 1 / longRatio
-  const shortCost = (entryPrice * (deltaSlope * shortRatio - deltaSlope + 1) ** 2) / shortRatio
+  if (isLegacy) {
+    const shortRatio = 1 / longRatio
+    const shortCost = (entryPrice * (deltaSlope * shortRatio - deltaSlope + 1) ** 2) / shortRatio
+    return {
+      wave,
+      long_cost: longCost,
+      long_high: longCost * longRatio,
+      long_low: longCost / longRatio,
+      short_cost: shortCost,
+      short_high: shortCost / shortRatio,
+      short_low: shortCost * shortRatio,
+    }
+  }
+  const shortCost = (entryPrice * ((1 - deltaSlope) * longRatio + deltaSlope) ** 2) / longRatio
   return {
     wave,
     long_cost: longCost,
     long_high: longCost * longRatio,
     long_low: longCost / longRatio,
     short_cost: shortCost,
-    short_high: shortCost / shortRatio,
-    short_low: shortCost * shortRatio,
+    short_high: shortCost * longRatio,
+    short_low: shortCost / longRatio,
   }
 }
 
@@ -221,10 +432,16 @@ function normCdfAbs(x) {
 export function pineEquivalent(rows, inputs = {}) {
   if (!Array.isArray(rows) || rows.length < 2) throw new Error('pineEquivalent 需要至少 2 根 K 线')
   const opts = { ...DEFAULTS, ...inputs }
-  const states = prefixStates(rows, opts.trading_sessions_per_year)
+  const isLegacy = opts.engine_mode === 'v1 Legacy Parity'
+  const states = isLegacy
+    ? legacyPrefixStates(rows, opts.trading_sessions_per_year).map((s) => ({
+        ...s,
+        annual_vol: opts.iv_override > 0 ? opts.iv_override : s.annual_vol,
+      }))
+    : v2ExactPrefixStates(rows, opts)
   const last = rows.at(-1)
   const state = states.at(-1)
-  const ar = expandingAr1ThroughOrigin(states)
+  const mr = isLegacy ? expandingAr1ThroughOrigin(states) : v2OrthogonalStambaughMr(rows, states, opts.min_mr_tstat)
   const cycleStart = resolveCycleStart(rows, states)
   const direction = cycleStart.side === 'short' ? -1 : 1
   const anchorGap = (state.anchor - cycleStart.price) * direction
@@ -232,9 +449,10 @@ export function pineEquivalent(rows, inputs = {}) {
   const recovery_fraction = anchorGap !== 0 ? targetGap / anchorGap : NaN
   const recoveryValid = anchorGap > 0 && targetGap > 0 && recovery_fraction > 0 && recovery_fraction < 1
   const formula_horizon_raw_sessions =
-    ar.valid && recoveryValid ? ar.half_life_sessions * (Math.log(1 / (1 - recovery_fraction)) / Math.log(2)) : NaN
+    mr.valid && recoveryValid ? mr.half_life_sessions * (Math.log(1 / (1 - recovery_fraction)) / Math.log(2)) : NaN
   const formula_horizon_sessions = formula_horizon_raw_sessions > 0 ? Math.ceil(formula_horizon_raw_sessions) : NaN
-  const formula_ready = Number.isFinite(formula_horizon_sessions) && state.annual_vol > 0
+  const volValid = (isLegacy ? rows.length >= 6 : rows.length >= 2) && state.annual_vol > 0
+  const formula_ready = Number.isFinite(formula_horizon_sessions) && volValid
   const delta = formula_ready
     ? getDeltaBand({
         entryPrice: state.anchor,
@@ -242,6 +460,7 @@ export function pineEquivalent(rows, inputs = {}) {
         iv: state.annual_vol,
         deltaSlope: opts.delta_slope,
         tradingSessionsPerYear: opts.trading_sessions_per_year,
+        isLegacy,
       })
     : null
   const period_vol = delta
@@ -256,7 +475,10 @@ export function pineEquivalent(rows, inputs = {}) {
     : NaN
 
   return {
+    engine_mode: opts.engine_mode,
     prefix_n: state.prefix_n,
+    n_eff: state.n_eff,
+    k_yz: state.k_yz,
     cost_window: state.cost_window,
     recent_window: state.recent_window,
     vol_window: state.vol_window,
@@ -267,8 +489,9 @@ export function pineEquivalent(rows, inputs = {}) {
     annual_vol: state.annual_vol,
     atr_pct: state.atr_pct,
     cost_distance: state.cost_distance,
-    rho: ar.rho,
-    half_life_sessions: ar.half_life_sessions,
+    rho: mr.rho,
+    kappa_p_adj: mr.kappa_p_adj,
+    half_life_sessions: mr.half_life_sessions,
     side: cycleStart.side,
     target_price: cycleStart.target_price,
     target_source: cycleStart.target_source,
@@ -300,10 +523,5 @@ export function pineEquivalent(rows, inputs = {}) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const { readFileSync } = await import('node:fs')
-  const { resolve } = await import('node:path')
-  const { parseCsvText } = await import('../src/domain/market-data/ohlcv.js')
-  const path = process.argv[2] || 'public/data/GOOG-1d.csv'
-  const text = readFileSync(resolve(process.cwd(), path), 'utf8')
-  console.log(JSON.stringify(pineEquivalent(parseCsvText(text)), null, 2))
+  console.log('pineEquivalent ready (v2.1 Exact + v1 Legacy Parity)')
 }

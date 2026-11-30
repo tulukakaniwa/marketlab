@@ -1,39 +1,59 @@
-export function paintIntradayOverlays(ctx, { overlays, dark = false, projectX, projectY, bounds }) {
+import { QUANT_PALETTE as PALETTE, resolveShelfBounds } from './velaQuantPalette.js'
+
+export function paintIntradayOverlays(
+  ctx,
+  {
+    overlays,
+    dark = false,
+    lineWidth = 1.25,
+    showBandFill = true,
+    ladderSpan = 'right-shelf',
+    projectX,
+    projectY,
+    bounds,
+  },
+) {
   if (!ctx || !overlays || !bounds) return
+  const pal = dark ? PALETTE.dark : PALETTE.light
+  const wScale = Number.isFinite(lineWidth) && lineWidth > 0 ? lineWidth / 1.25 : 1
+  const shelf = resolveShelfBounds(bounds, ladderSpan)
+
   ctx.save()
   ctx.beginPath()
   ctx.rect(bounds.left, bounds.top, bounds.width, bounds.height)
   ctx.clip()
 
-  paintVwapBand(ctx, {
+  paintSegmentedBand(ctx, {
     upper: overlays.utc24hUpper ?? [],
     lower: overlays.utc24hLower ?? [],
     projectX,
     projectY,
-    fill: dark ? 'rgba(56, 189, 248, 0.08)' : 'rgba(14, 165, 233, 0.08)',
-    stroke: dark ? 'rgba(56, 189, 248, 0.42)' : 'rgba(2, 132, 199, 0.35)',
+    fill: showBandFill ? pal.vwapFill : null,
+    stroke: pal.vwapStroke,
+    lineWidth: 0.95 * wScale,
+    dashed: [3, 3],
   })
 
   paintCurve(ctx, overlays.utc24hVwap ?? [], {
     projectX,
     projectY,
-    color: dark ? '#38bdf8' : '#0284c7',
-    width: 1.5,
+    color: pal.vwapLine,
+    width: 1.35 * wScale,
     dashed: false,
   })
 
   paintCurve(ctx, overlays.funding8hVwap ?? [], {
     projectX,
     projectY,
-    color: dark ? '#fbbf24' : '#d97706',
-    width: 1.35,
+    color: pal.fundingLine,
+    width: 1.2 * wScale,
     dashed: [5, 4],
   })
 
-  paintResonanceZone(ctx, overlays.resonanceZone, { dark, projectY, bounds })
-  paintBarrierLine(ctx, overlays.targetLine, { dark, projectY, bounds, kind: 'target' })
-  paintBarrierLine(ctx, overlays.stopLine, { dark, projectY, bounds, kind: 'stop' })
-  paintMakerLadder(ctx, overlays.makerRungs ?? [], { dark, projectY, bounds })
+  paintResonanceZone(ctx, overlays.resonanceZone, { pal, projectY, bounds: shelf })
+  paintBarrierLine(ctx, overlays.targetLine, { pal, projectY, bounds: shelf, kind: 'target', wScale })
+  paintBarrierLine(ctx, overlays.stopLine, { pal, projectY, bounds: shelf, kind: 'stop', wScale })
+  paintMakerLadder(ctx, overlays.makerRungs ?? [], { dark, projectY, bounds: shelf, wScale })
 
   ctx.restore()
 }
@@ -45,6 +65,9 @@ export function paintV2Bands(
     formulaPath = [],
     showCostBand = false,
     showDeltaBand = false,
+    deltaBandMode = 'auto',
+    lineWidth = 1.25,
+    showBandFill = true,
     dark = false,
     projectX,
     projectY,
@@ -52,124 +75,215 @@ export function paintV2Bands(
   },
 ) {
   if (!ctx || !bounds || (!showCostBand && !showDeltaBand)) return
+  const pal = dark ? PALETTE.dark : PALETTE.light
+  const wScale = Number.isFinite(lineWidth) && lineWidth > 0 ? lineWidth / 1.25 : 1
+
   ctx.save()
   ctx.beginPath()
   ctx.rect(bounds.left, bounds.top, bounds.width, bounds.height)
   ctx.clip()
 
-  if (showCostBand && Array.isArray(costPath) && costPath.length) {
-    const anchorPts = []
-    const upperPts = []
-    const lowerPts = []
+  const anchorByDate = new Map()
+  if (Array.isArray(costPath)) {
     for (const pt of costPath) {
-      if (!pt?.date) continue
-      if (Number.isFinite(pt.anchor)) anchorPts.push({ date: pt.date, value: pt.anchor })
-      if (Number.isFinite(pt.upper)) upperPts.push({ date: pt.date, value: pt.upper })
-      if (Number.isFinite(pt.lower)) lowerPts.push({ date: pt.date, value: pt.lower })
+      if (pt?.date && Number.isFinite(pt.anchor)) anchorByDate.set(pt.date, pt)
     }
-    paintCurve(ctx, anchorPts, { projectX, projectY, color: dark ? '#34d399' : '#0e7558', width: 1.6, dashed: false })
-    paintCurve(ctx, upperPts, { projectX, projectY, color: dark ? '#f59e0b' : '#8b5a16', width: 1, dashed: [4, 3] })
-    paintCurve(ctx, lowerPts, { projectX, projectY, color: dark ? '#60a5fa' : '#274f9f', width: 1, dashed: [4, 3] })
+  }
+
+  if (showCostBand && Array.isArray(costPath) && costPath.length) {
+    // Preserve null values at invalid bars so paintCurve lifts the pen instead of bridging gaps!
+    const anchorPts = costPath.map((pt) => ({
+      date: pt?.date,
+      value: Number.isFinite(pt?.anchor) ? pt.anchor : null,
+    }))
+    const upperPts = costPath.map((pt) => ({
+      date: pt?.date,
+      value: Number.isFinite(pt?.upper) ? pt.upper : null,
+    }))
+    const lowerPts = costPath.map((pt) => ({
+      date: pt?.date,
+      value: Number.isFinite(pt?.lower) ? pt.lower : null,
+    }))
+    if (showBandFill) {
+      paintSegmentedBand(ctx, {
+        upper: upperPts,
+        lower: lowerPts,
+        projectX,
+        projectY,
+        fill: pal.costFill,
+        stroke: null,
+      })
+    }
+    paintCurve(ctx, anchorPts, { projectX, projectY, color: pal.costAnchor, width: 1.65 * wScale, dashed: false })
+    paintCurve(ctx, upperPts, { projectX, projectY, color: pal.costUpper, width: 1.0 * wScale, dashed: [4, 3] })
+    paintCurve(ctx, lowerPts, { projectX, projectY, color: pal.costLower, width: 1.0 * wScale, dashed: [4, 3] })
   }
 
   if (showDeltaBand && Array.isArray(formulaPath) && formulaPath.length) {
+    const mode = ['auto', 'long', 'short', 'both'].includes(deltaBandMode) ? deltaBandMode : 'auto'
     const longUp = []
     const longLow = []
     const shortUp = []
     const shortLow = []
+
     for (const pt of formulaPath) {
-      if (!pt?.date) continue
-      if (Number.isFinite(pt.deltaUpper)) longUp.push({ date: pt.date, value: pt.deltaUpper })
-      if (Number.isFinite(pt.deltaLower)) longLow.push({ date: pt.date, value: pt.deltaLower })
-      if (Number.isFinite(pt.deltaShortUpper)) shortUp.push({ date: pt.date, value: pt.deltaShortUpper })
-      if (Number.isFinite(pt.deltaShortLower)) shortLow.push({ date: pt.date, value: pt.deltaShortLower })
+      const date = pt?.date
+      const costRef = date ? anchorByDate.get(date) : null
+      const closeVal = Number.isFinite(pt?.close) ? pt.close : costRef?.close
+      const anchorVal = Number.isFinite(pt?.costAnchor) ? pt.costAnchor : costRef?.anchor
+      const isShortRegime = Number.isFinite(closeVal) && Number.isFinite(anchorVal) && closeVal > anchorVal
+
+      const allowLong = mode === 'long' || mode === 'both' || (mode === 'auto' && !isShortRegime)
+      const allowShort = mode === 'short' || mode === 'both' || (mode === 'auto' && isShortRegime)
+
+      // Emit explicit null sentinels whenever gated or out-of-regime so segments break cleanly!
+      longUp.push({ date, value: allowLong && Number.isFinite(pt?.deltaUpper) ? pt.deltaUpper : null })
+      longLow.push({ date, value: allowLong && Number.isFinite(pt?.deltaLower) ? pt.deltaLower : null })
+      shortUp.push({ date, value: allowShort && Number.isFinite(pt?.deltaShortUpper) ? pt.deltaShortUpper : null })
+      shortLow.push({ date, value: allowShort && Number.isFinite(pt?.deltaShortLower) ? pt.deltaShortLower : null })
     }
-    paintCurve(ctx, longUp, { projectX, projectY, color: dark ? '#fb923c' : '#9a4f00', width: 1.1, dashed: [2, 3] })
-    paintCurve(ctx, longLow, { projectX, projectY, color: dark ? '#38bdf8' : '#1f5fbf', width: 1.1, dashed: [2, 3] })
-    paintCurve(ctx, shortUp, { projectX, projectY, color: dark ? '#f87171' : '#b3261e', width: 1, dashed: [2, 4] })
-    paintCurve(ctx, shortLow, { projectX, projectY, color: dark ? '#fb7185' : '#c2410c', width: 1, dashed: [2, 4] })
+
+    if (showBandFill) {
+      paintSegmentedBand(ctx, {
+        upper: longUp,
+        lower: longLow,
+        projectX,
+        projectY,
+        fill: pal.deltaLongFill,
+        stroke: null,
+      })
+      paintSegmentedBand(ctx, {
+        upper: shortUp,
+        lower: shortLow,
+        projectX,
+        projectY,
+        fill: pal.deltaShortFill,
+        stroke: null,
+      })
+    }
+
+    paintCurve(ctx, longUp, { projectX, projectY, color: pal.deltaLongUpper, width: 1.15 * wScale, dashed: [3, 3] })
+    paintCurve(ctx, longLow, { projectX, projectY, color: pal.deltaLongLower, width: 1.15 * wScale, dashed: [3, 3] })
+    paintCurve(ctx, shortUp, { projectX, projectY, color: pal.deltaShortUpper, width: 1.1 * wScale, dashed: [2, 4] })
+    paintCurve(ctx, shortLow, { projectX, projectY, color: pal.deltaShortLower, width: 1.1 * wScale, dashed: [2, 4] })
   }
 
   ctx.restore()
 }
 
-function paintVwapBand(ctx, { upper, lower, projectX, projectY, fill, stroke }) {
+function paintSegmentedBand(ctx, { upper, lower, projectX, projectY, fill, stroke, lineWidth = 1, dashed = [3, 3] }) {
   if (!Array.isArray(upper) || !Array.isArray(lower) || !upper.length || !lower.length) return
-  const lowerByKey = new Map()
-  for (const pt of lower) {
-    if (!pt) continue
-    const key = Number.isFinite(pt.timestamp) ? pt.timestamp : pt.date
-    if (key !== undefined && key !== null) lowerByKey.set(key, pt)
+  const count = Math.min(upper.length, lower.length)
+  const segments = []
+  let curUp = []
+  let curLow = []
+  let prevBucket = null
+
+  const flush = () => {
+    if (curUp.length >= 2) segments.push({ ptsUp: curUp, ptsLow: curLow })
+    curUp = []
+    curLow = []
+    prevBucket = null
   }
-  const ptsUp = []
-  const ptsLow = []
-  for (const up of upper) {
-    if (!up) continue
-    const key = Number.isFinite(up.timestamp) ? up.timestamp : up.date
-    const low = lowerByKey.get(key)
-    if (!low) continue
+
+  for (let i = 0; i < count; i += 1) {
+    const up = upper[i]
+    const low = lower[i]
+    if (!up?.date || !Number.isFinite(up.value) || !Number.isFinite(low?.value)) {
+      flush()
+      continue
+    }
+    if (prevBucket !== null && up.bucket !== undefined && up.bucket !== prevBucket) {
+      flush()
+    }
     const x = projectX(up.date)
     const yU = projectY(up.value)
     const yL = projectY(low.value)
-    if (Number.isFinite(x) && Number.isFinite(yU) && Number.isFinite(yL)) {
-      ptsUp.push([x, yU])
-      ptsLow.push([x, yL])
+    if (!Number.isFinite(x) || !Number.isFinite(yU) || !Number.isFinite(yL)) {
+      flush()
+      continue
+    }
+    curUp.push([x, yU])
+    curLow.push([x, yL])
+    prevBucket = up.bucket ?? null
+  }
+  flush()
+
+  for (const { ptsUp, ptsLow } of segments) {
+    if (fill) {
+      ctx.fillStyle = fill
+      ctx.beginPath()
+      ctx.moveTo(ptsUp[0][0], ptsUp[0][1])
+      for (let i = 1; i < ptsUp.length; i += 1) ctx.lineTo(ptsUp[i][0], ptsUp[i][1])
+      for (let i = ptsLow.length - 1; i >= 0; i -= 1) ctx.lineTo(ptsLow[i][0], ptsLow[i][1])
+      ctx.closePath()
+      ctx.fill()
+    }
+    if (stroke) {
+      ctx.strokeStyle = stroke
+      ctx.lineWidth = lineWidth
+      ctx.setLineDash(dashed)
+      for (const line of [ptsUp, ptsLow]) {
+        ctx.beginPath()
+        ctx.moveTo(line[0][0], line[0][1])
+        for (let i = 1; i < line.length; i += 1) ctx.lineTo(line[i][0], line[i][1])
+        ctx.stroke()
+      }
+      ctx.setLineDash([])
     }
   }
-  if (ptsUp.length < 2) return
-  ctx.fillStyle = fill
-  ctx.beginPath()
-  ctx.moveTo(ptsUp[0][0], ptsUp[0][1])
-  for (let i = 1; i < ptsUp.length; i += 1) ctx.lineTo(ptsUp[i][0], ptsUp[i][1])
-  for (let i = ptsLow.length - 1; i >= 0; i -= 1) ctx.lineTo(ptsLow[i][0], ptsLow[i][1])
-  ctx.closePath()
-  ctx.fill()
-
-  ctx.strokeStyle = stroke
-  ctx.lineWidth = 1
-  ctx.setLineDash([3, 3])
-  for (const line of [ptsUp, ptsLow]) {
-    ctx.beginPath()
-    ctx.moveTo(line[0][0], line[0][1])
-    for (let i = 1; i < line.length; i += 1) ctx.lineTo(line[i][0], line[i][1])
-    ctx.stroke()
-  }
-  ctx.setLineDash([])
 }
 
 function paintCurve(ctx, points, { projectX, projectY, color, width, dashed }) {
-  if (!Array.isArray(points) || points.length < 2) return
+  if (!Array.isArray(points) || !points.length) return
   ctx.strokeStyle = color
   ctx.lineWidth = width
   ctx.setLineDash(Array.isArray(dashed) ? dashed : [])
   ctx.beginPath()
-  let started = false
+  let segLen = 0,
+    lastX = 0,
+    lastY = 0,
+    prevBucket = null
+  const endSeg = () => {
+    if (segLen === 1) {
+      ctx.moveTo(lastX - 3, lastY)
+      ctx.lineTo(lastX + 3, lastY)
+    }
+    segLen = 0
+    prevBucket = null
+  }
   for (const pt of points) {
+    if (!pt?.date || !Number.isFinite(pt.value)) {
+      endSeg()
+      continue
+    }
+    if (prevBucket !== null && pt.bucket !== undefined && pt.bucket !== prevBucket) endSeg()
     const x = projectX(pt.date)
     const y = projectY(pt.value)
     if (!Number.isFinite(x) || !Number.isFinite(y)) {
-      started = false
+      endSeg()
       continue
     }
-    if (!started) {
-      ctx.moveTo(x, y)
-      started = true
-    } else {
-      ctx.lineTo(x, y)
-    }
+    if (segLen === 0) ctx.moveTo(x, y)
+    else ctx.lineTo(x, y)
+    segLen += 1
+    lastX = x
+    lastY = y
+    prevBucket = pt.bucket ?? null
   }
+  endSeg()
   ctx.stroke()
   ctx.setLineDash([])
 }
 
-function paintBarrierLine(ctx, line, { dark, projectY, bounds, kind }) {
+function paintBarrierLine(ctx, line, { pal, projectY, bounds, kind, wScale = 1 }) {
   if (!line || !Number.isFinite(line.price)) return
   const y = projectY(line.price)
   if (!Number.isFinite(y) || y < bounds.top || y > bounds.top + bounds.height) return
   const isStop = kind === 'stop'
   ctx.save()
-  ctx.strokeStyle = isStop ? (dark ? '#f87171' : '#dc2626') : dark ? '#34d399' : '#059669'
-  ctx.lineWidth = isStop ? 1.4 : 1.25
+  ctx.strokeStyle = isStop ? pal.stopStroke : pal.targetStroke
+  ctx.lineWidth = (isStop ? 1.35 : 1.25) * wScale
   ctx.setLineDash(isStop ? [6, 3] : [4, 3])
   ctx.beginPath()
   ctx.moveTo(bounds.left, y)
@@ -180,21 +294,15 @@ function paintBarrierLine(ctx, line, { dark, projectY, bounds, kind }) {
   const tag = line.label ?? (isStop ? '止损壁' : '止盈壁')
   ctx.font = '600 10px ui-sans-serif, system-ui, sans-serif'
   const tw = ctx.measureText(tag).width + 8
-  const tx = bounds.left + 8
-  ctx.fillStyle = isStop
-    ? dark
-      ? 'rgba(127, 29, 29, 0.85)'
-      : 'rgba(254, 226, 226, 0.92)'
-    : dark
-      ? 'rgba(6, 78, 59, 0.85)'
-      : 'rgba(209, 250, 229, 0.92)'
+  const tx = bounds.left + 6
+  ctx.fillStyle = isStop ? pal.stopBg : pal.targetBg
   ctx.fillRect(tx, y - 13, tw, 12)
-  ctx.fillStyle = isStop ? (dark ? '#fca5a5' : '#991b1b') : dark ? '#6ee7b7' : '#065f46'
+  ctx.fillStyle = isStop ? pal.stopText : pal.targetText
   ctx.fillText(tag, tx + 4, y - 3)
   ctx.restore()
 }
 
-function paintMakerLadder(ctx, rungs, { dark, projectY, bounds }) {
+function paintMakerLadder(ctx, rungs, { dark, projectY, bounds, wScale = 1 }) {
   if (!Array.isArray(rungs) || !rungs.length) return
   ctx.font = '600 10px ui-monospace, SFMono-Regular, Menlo, monospace'
   for (const rung of rungs) {
@@ -203,19 +311,19 @@ function paintMakerLadder(ctx, rungs, { dark, projectY, bounds }) {
     const isSell = rung.side === 'sell'
     const isBlocked = Boolean(rung.blocked) || !(Number(rung.weight) > 0)
     ctx.save()
-    ctx.globalAlpha = isBlocked ? 0.35 : 0.92
+    ctx.globalAlpha = isBlocked ? 0.38 : 0.92
     ctx.strokeStyle = isBlocked
       ? dark
-        ? 'rgba(148, 163, 184, 0.55)'
-        : 'rgba(100, 116, 139, 0.55)'
+        ? 'rgba(148, 163, 184, 0.5)'
+        : 'rgba(100, 116, 139, 0.5)'
       : isSell
         ? dark
-          ? 'rgba(248, 113, 113, 0.82)'
-          : 'rgba(220, 38, 38, 0.78)'
+          ? 'rgba(208, 107, 111, 0.85)'
+          : 'rgba(139, 30, 36, 0.82)'
         : dark
-          ? 'rgba(52, 211, 153, 0.82)'
-          : 'rgba(5, 150, 105, 0.78)'
-    ctx.lineWidth = isBlocked ? 0.95 : 1.2
+          ? 'rgba(60, 163, 139, 0.85)'
+          : 'rgba(15, 107, 88, 0.82)'
+    ctx.lineWidth = (isBlocked ? 0.95 : 1.15) * wScale
     ctx.setLineDash(isBlocked ? [2, 4] : [4, 3])
     ctx.beginPath()
     ctx.moveTo(bounds.left, y)
@@ -231,18 +339,18 @@ function paintMakerLadder(ctx, rungs, { dark, projectY, bounds }) {
     const suffix = isBlocked ? ' [抑制]' : prob
     const tag = `${dirTag} L${(rung.index ?? 0) + 1} w*=${weightPct}${suffix}`
     const tw = ctx.measureText(tag).width + 10
-    const tx = Math.max(bounds.left + 8, bounds.left + bounds.width - tw - 12)
+    const tx = Math.max(bounds.left + 6, bounds.left + bounds.width - tw - 10)
     ctx.fillStyle = isBlocked
       ? dark
-        ? 'rgba(30, 41, 59, 0.85)'
-        : 'rgba(241, 245, 249, 0.9)'
+        ? 'rgba(30, 41, 59, 0.86)'
+        : 'rgba(241, 245, 249, 0.92)'
       : isSell
         ? dark
-          ? 'rgba(127, 29, 29, 0.85)'
-          : 'rgba(254, 242, 242, 0.92)'
+          ? 'rgba(76, 24, 28, 0.88)'
+          : 'rgba(252, 238, 238, 0.94)'
         : dark
-          ? 'rgba(6, 78, 59, 0.85)'
-          : 'rgba(236, 253, 245, 0.92)'
+          ? 'rgba(15, 58, 49, 0.88)'
+          : 'rgba(232, 246, 242, 0.94)'
     ctx.fillRect(tx, y - 14, tw, 13)
     ctx.fillStyle = isBlocked
       ? dark
@@ -250,17 +358,17 @@ function paintMakerLadder(ctx, rungs, { dark, projectY, bounds }) {
         : '#64748b'
       : isSell
         ? dark
-          ? '#fca5a5'
-          : '#b91c1c'
+          ? '#f3b7ba'
+          : '#7a1a1f'
         : dark
-          ? '#6ee7b7'
-          : '#047857'
+          ? '#a7e3d4'
+          : '#0b5344'
     ctx.fillText(tag, tx + 5, y - 4)
     ctx.restore()
   }
 }
 
-function paintResonanceZone(ctx, zone, { dark, projectY, bounds }) {
+function paintResonanceZone(ctx, zone, { pal, projectY, bounds }) {
   if (!zone?.corridor) return
   const yLow = projectY(zone.corridor.matchLow)
   const yHigh = projectY(zone.corridor.matchHigh)
@@ -268,22 +376,10 @@ function paintResonanceZone(ctx, zone, { dark, projectY, bounds }) {
   const top = Math.min(yLow, yHigh)
   const height = Math.max(2, Math.abs(yLow - yHigh))
 
-  ctx.fillStyle = zone.hasResonance
-    ? dark
-      ? 'rgba(168, 85, 247, 0.18)'
-      : 'rgba(147, 51, 234, 0.14)'
-    : dark
-      ? 'rgba(148, 163, 184, 0.08)'
-      : 'rgba(100, 116, 139, 0.07)'
+  ctx.fillStyle = zone.hasResonance ? pal.resFillActive : pal.resFillIdle
   ctx.fillRect(bounds.left, top, bounds.width, height)
 
-  ctx.strokeStyle = zone.hasResonance
-    ? dark
-      ? 'rgba(192, 132, 252, 0.7)'
-      : 'rgba(126, 34, 206, 0.65)'
-    : dark
-      ? 'rgba(148, 163, 184, 0.35)'
-      : 'rgba(100, 116, 139, 0.35)'
+  ctx.strokeStyle = zone.hasResonance ? pal.resStrokeActive : pal.resStrokeIdle
   ctx.lineWidth = 1
   ctx.strokeRect(bounds.left, top, bounds.width, height)
 
@@ -291,6 +387,6 @@ function paintResonanceZone(ctx, zone, { dark, projectY, bounds }) {
   const label = zone.hasResonance
     ? `LP/Gamma共振 ${(zone.resonanceStrength * 100).toFixed(0)}% · ×${zone.oddsBoost.toFixed(2)}`
     : '指数 GetDelta 共振观察带'
-  ctx.fillStyle = zone.hasResonance ? (dark ? '#e9d5ff' : '#6b21a8') : dark ? '#cbd5e1' : '#475569'
-  ctx.fillText(label, bounds.left + 10, Math.max(bounds.top + 12, top - 3))
+  ctx.fillStyle = zone.hasResonance ? pal.resTextActive : pal.resTextIdle
+  ctx.fillText(label, bounds.left + 8, Math.max(bounds.top + 12, top - 3))
 }

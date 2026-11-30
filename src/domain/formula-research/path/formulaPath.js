@@ -31,7 +31,9 @@ export function buildFormulaPath(rows, input = {}) {
   const intervalMinutes = positive(input.intervalMinutes) ?? positive(resolveIntervalMinutes(input.interval))
   const marketMode = input.marketMode ?? 'turnover-ewma-invariant'
   const deltaMode = input.deltaMode ?? 'exponential'
-  const costPath = buildCostPath(rows, { mode: marketMode }, annualBars)
+  const halfLifeBars = positive(input.costHalfLifeBars ?? input.halfLifeBars)
+  const costOpts = halfLifeBars ? { mode: marketMode, halfLifeBars } : { mode: marketMode }
+  const costPath = buildCostPath(rows, costOpts, annualBars)
   const costDistancePath = costPath.map((cost, index) =>
     cost?.anchor > 0 && rows[index]?.close > 0 ? (rows[index].close - cost.anchor) / cost.anchor : null,
   )

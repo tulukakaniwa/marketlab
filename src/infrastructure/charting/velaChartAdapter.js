@@ -6,14 +6,43 @@ import {
   LAB_MARKERS_STUDY_ID,
   LAB_QUANT_LAYER_ID,
   LAB_SUBPANE_PREFIX,
+  defaultQuantLayerInputs,
   ensureVelaQuantLayerRegistered,
   onQuantContextReady,
+  onQuantInputsChanged,
   pushQuantLayerData,
   setMarkersPayload,
   setSubpanePayload,
 } from './velaQuantLayer.js'
 
 const PROFILE_INPUTS = { rows: 36, valueAreaPct: 70, widthPct: 26, showPoc: true }
+
+function buildQuantHandleInputs(overlays = {}, labInput = {}) {
+  const defaults = defaultQuantLayerInputs()
+  return {
+    costHalfLifeBars: Number.isFinite(labInput.costHalfLifeBars)
+      ? labInput.costHalfLifeBars
+      : defaults.costHalfLifeBars,
+    deltaSlope: Number.isFinite(labInput.deltaSlope) ? labInput.deltaSlope : defaults.deltaSlope,
+    showCostBand: overlays.costBand !== false,
+    showDeltaBand: overlays.volBand !== false,
+    deltaBandMode: labInput.deltaBandMode ?? defaults.deltaBandMode,
+    showSessionVwap: overlays.sessionVwap !== false,
+    showFundingVwap: overlays.funding8hVwap !== false,
+    showMakerLadder: overlays.makerLadder !== false,
+    showResonance: overlays.resonanceOverlay !== false,
+    showImpactMap: overlays.impactReferenceMap !== false,
+    lineWidth: Number.isFinite(labInput.chartLineWidth) ? labInput.chartLineWidth : defaults.lineWidth,
+    showBandFill: labInput.chartBandFill !== false,
+    ladderSpan: labInput.chartLadderSpan ?? defaults.ladderSpan,
+  }
+}
+
+function shallowEqualObj(a, b) {
+  if (!a || !b) return false
+  const keys = Object.keys(b)
+  return keys.every((k) => a[k] === b[k])
+}
 
 /** Idiomatic Vela chart adapter using singleton quant layer + native indicators without WeakMap monkey-patching. */
 export async function createVelaChartAdapter({
@@ -26,6 +55,7 @@ export async function createVelaChartAdapter({
   onCursor,
   onBarClick,
   onOverlayChange,
+  onInputChange,
   onMarketChange,
   onError,
   signal,
@@ -77,6 +107,70 @@ export async function createVelaChartAdapter({
     const activePanes = new Set(chart.panes.list().map(({ id }) => id))
     const byKey = new Map([...paneKeys].filter(([id]) => activePanes.has(id)).map(([id, key]) => [key, id]))
     return mapDrawingPanes(document, (key) => byKey.get(paneKeys.get(key) ?? key) ?? key)
+  }
+
+  function ensureQuantHandle(overlays, labInput) {
+    if (quantHandle && !quantHandle.removed) return quantHandle
+    const existing = chart.indicators?.().find((handle) => handle.nativeType === LAB_QUANT_LAYER_ID) ?? null
+    if (existing) {
+      quantHandle = existing
+      return quantHandle
+    }
+    quantHandle = mutate(() =>
+      chart.addNativeIndicator(LAB_QUANT_LAYER_ID, { inputs: buildQuantHandleInputs(overlays, labInput) }),
+    )
+    return quantHandle
+  }
+
+  function syncQuantInputs(overlays, labInput) {
+    if (overlays?.priceBands === false) {
+      if (quantHandle && !quantHandle.removed) mutate(() => quantHandle.setVisible?.(false))
+      return
+    }
+    const handle = ensureQuantHandle(overlays, labInput)
+    if (!handle) return
+    const desired = buildQuantHandleInputs(overlays, labInput)
+    const current = handle.inputValues?.() ?? null
+    mutate(() => {
+      handle.setVisible?.(true)
+      if (!shallowEqualObj(current, desired)) {
+        handle.setInputs?.(desired)
+      }
+    })
+  }
+
+  function handleUserQuantInputs(next) {
+    if (internal || destroyed || !next) return
+    const overlayPairs = [
+      ['costBand', next.showCostBand],
+      ['volBand', next.showDeltaBand],
+      ['sessionVwap', next.showSessionVwap],
+      ['funding8hVwap', next.showFundingVwap],
+      ['makerLadder', next.showMakerLadder],
+      ['resonanceOverlay', next.showResonance],
+      ['impactReferenceMap', next.showImpactMap],
+    ]
+    for (const [key, val] of overlayPairs) {
+      if (typeof val === 'boolean') onOverlayChange?.(key, val)
+    }
+    if (Number.isFinite(Number(next.costHalfLifeBars)) && Number(next.costHalfLifeBars) >= 2) {
+      onInputChange?.('costHalfLifeBars', Math.round(Number(next.costHalfLifeBars)))
+    }
+    if (Number.isFinite(Number(next.deltaSlope)) && Number(next.deltaSlope) > 0) {
+      onInputChange?.('deltaSlope', Number(next.deltaSlope))
+    }
+    if (typeof next.deltaBandMode === 'string') {
+      onInputChange?.('deltaBandMode', next.deltaBandMode)
+    }
+    if (Number.isFinite(Number(next.lineWidth)) && Number(next.lineWidth) > 0) {
+      onInputChange?.('chartLineWidth', Number(next.lineWidth))
+    }
+    if (typeof next.showBandFill === 'boolean') {
+      onInputChange?.('chartBandFill', next.showBandFill)
+    }
+    if (typeof next.ladderSpan === 'string') {
+      onInputChange?.('chartLadderSpan', next.ladderSpan)
+    }
   }
 
   function syncNativeVolume(enabled) {
@@ -141,15 +235,23 @@ export async function createVelaChartAdapter({
 
   function sync(model, input) {
     if (destroyed) return Promise.resolve()
+    const labInput = input.labInput ?? {}
+    syncQuantInputs(input.overlays, labInput)
+    const hidden = input.overlays?.priceBands === false
     const payload = {
       revision: ++revision,
       destroyed: false,
+      hidden,
       costPath: input.costPath ?? [],
       formulaPath: input.formulaPath ?? [],
-      showCostBand: input.overlays?.priceBands !== false && input.overlays?.costBand !== false,
-      showDeltaBand: input.overlays?.priceBands !== false && input.overlays?.volBand !== false,
+      showCostBand: !hidden && input.overlays?.costBand !== false,
+      showDeltaBand: !hidden && input.overlays?.volBand !== false,
+      deltaBandMode: labInput.deltaBandMode ?? 'auto',
+      lineWidth: Number.isFinite(labInput.chartLineWidth) ? labInput.chartLineWidth : 1.25,
+      showBandFill: labInput.chartBandFill !== false,
+      ladderSpan: labInput.chartLadderSpan ?? 'right-shelf',
       impactMap: input.impactMap ?? null,
-      impactEnabled: input.overlays?.impactReferenceMap !== false,
+      impactEnabled: !hidden && input.overlays?.impactReferenceMap !== false,
       intradayOverlays: input.intradayOverlays ?? null,
       onPaint: () => resolvePaint(true),
     }
@@ -172,6 +274,21 @@ export async function createVelaChartAdapter({
     return shell.setRows(nextRows, nextSource)
   }
 
+  function openQuantSettings() {
+    if (destroyed || !chart) return false
+    const handle = ensureQuantHandle({}, {})
+    if (!handle?.id) return false
+    if (typeof chart.openIndicatorSettings === 'function') {
+      chart.openIndicatorSettings(handle.id)
+      return true
+    }
+    if (typeof chart.renderer?.openIndicatorSettings === 'function') {
+      chart.renderer.openIndicatorSettings(handle.id)
+      return true
+    }
+    return false
+  }
+
   function destroy() {
     if (destroyed) return
     destroyed = true
@@ -180,7 +297,10 @@ export async function createVelaChartAdapter({
     unsubscribeCrosshair?.()
     unsubscribeClick?.()
     subscriptions.forEach((unsub) => unsub())
-    if (chart?.data) pushQuantLayerData(chart.data, { revision: ++revision, destroyed: true })
+    if (chart?.data) {
+      onQuantInputsChanged(chart.data, null)
+      pushQuantLayerData(chart.data, { revision: ++revision, destroyed: true })
+    }
     shell?.destroy()
   }
 
@@ -204,6 +324,7 @@ export async function createVelaChartAdapter({
     chart = shell.chart
     quantHandle = mutate(() => chart.addNativeIndicator(LAB_QUANT_LAYER_ID))
     markersHandle = mutate(() => chart.addNativeIndicator(LAB_MARKERS_STUDY_ID))
+    onQuantInputsChanged(chart.data, handleUserQuantInputs)
     onQuantContextReady(chart.data, () => {
       if (!destroyed) resolvePaint(true)
     })
@@ -216,9 +337,22 @@ export async function createVelaChartAdapter({
     )
     subscriptions.push(chart.on('indicator:moved', rememberPanes))
     subscriptions.push(
+      chart.on('indicator:added', ({ id }) => {
+        if (internal || destroyed) return
+        const found = chart.indicators?.().find((h) => h.id === id && h.nativeType === LAB_QUANT_LAYER_ID)
+        if (found) {
+          quantHandle = found
+          onOverlayChange?.('priceBands', true)
+        }
+      }),
+    )
+    subscriptions.push(
       chart.on('indicator:removed', ({ id }) => {
         if (internal || destroyed) return
-        if (id === vpvrHandle?.id) {
+        if (id === quantHandle?.id) {
+          quantHandle = null
+          onOverlayChange?.('priceBands', false)
+        } else if (id === vpvrHandle?.id) {
           vpvrHandle = null
           onOverlayChange?.('stockChipProfile', false)
         } else if (id === volumeHandle?.id) {
@@ -230,7 +364,8 @@ export async function createVelaChartAdapter({
     subscriptions.push(
       chart.on('indicator:visibility', ({ id, visible }) => {
         if (internal || destroyed) return
-        if (id === vpvrHandle?.id) onOverlayChange?.('stockChipProfile', visible)
+        if (id === quantHandle?.id) onOverlayChange?.('priceBands', visible)
+        else if (id === vpvrHandle?.id) onOverlayChange?.('stockChipProfile', visible)
         else if (id === volumeHandle?.id) onOverlayChange?.('volume', visible)
       }),
     )
@@ -243,6 +378,7 @@ export async function createVelaChartAdapter({
       chart,
       sync,
       whenReady,
+      openQuantSettings,
       repaint: () => pushQuantLayerData(chart?.data, { revision: ++revision, destroyed }),
       destroy,
       painted,

@@ -6,7 +6,7 @@ import {
   fromVelaTimeframe,
   stripMarketLabPrefix,
 } from '../marketLabDataProvider.js'
-import { paintIntradayOverlays } from '../velaIntradayPainter.js'
+import { paintIntradayOverlays, paintV2Bands } from '../velaIntradayPainter.js'
 
 function mockCtx() {
   return {
@@ -114,5 +114,62 @@ describe('marketLabDataProvider and bidirectional intraday painter', () => {
     expect(drawnTexts).toContain('空头止损')
     expect(drawnTexts.some((t) => t.includes('空 L1 w*=60%'))).toBe(true)
     expect(drawnTexts.some((t) => t.includes('空 L2 w*=0% [抑制]'))).toBe(true)
+  })
+
+  it('lifts the pen across null GetDelta gaps instead of bridging distant islands, and filters sides in auto mode', () => {
+    const ctx = mockCtx()
+    const costPath = [
+      { date: 'd1', close: 95, anchor: 100, lower: 96, upper: 104 },
+      { date: 'd2', close: 94, anchor: 100, lower: 96, upper: 104 },
+      { date: 'd3', close: 98, anchor: 100, lower: 96, upper: 104 },
+      { date: 'd4', close: 106, anchor: 100, lower: 96, upper: 104 },
+      { date: 'd5', close: 107, anchor: 100, lower: 96, upper: 104 },
+    ]
+    const formulaPath = [
+      { date: 'd1', close: 95, deltaLower: 90, deltaUpper: 105, deltaShortLower: 95, deltaShortUpper: 112 },
+      { date: 'd2', close: 94, deltaLower: 91, deltaUpper: 106, deltaShortLower: 96, deltaShortUpper: 113 },
+      { date: 'd3', close: 98, deltaLower: null, deltaUpper: null, deltaShortLower: null, deltaShortUpper: null },
+      { date: 'd4', close: 106, deltaLower: 92, deltaUpper: 107, deltaShortLower: 97, deltaShortUpper: 114 },
+      { date: 'd5', close: 107, deltaLower: 93, deltaUpper: 108, deltaShortLower: 98, deltaShortUpper: 115 },
+    ]
+    const xMap = { d1: 10, d2: 20, d3: 30, d4: 40, d5: 50 }
+    paintV2Bands(ctx, {
+      costPath,
+      formulaPath,
+      showCostBand: false,
+      showDeltaBand: true,
+      deltaBandMode: 'both',
+      showBandFill: false,
+      projectX: (d) => xMap[d],
+      projectY: (p) => 200 - p,
+      bounds: { left: 0, top: 0, width: 100, height: 200 },
+    })
+
+    // Across d2 (x=20) -> d3 (null) -> d4 (x=40), d4 MUST start with moveTo(40, ...), NEVER lineTo(40, ...)
+    const lineToXs = ctx.lineTo.mock.calls.map((c) => c[0])
+    const moveToXs = ctx.moveTo.mock.calls.map((c) => c[0])
+    expect(moveToXs).toContain(40)
+    expect(lineToXs).not.toContain(40)
+  })
+
+  it('breaks session VWAP segments across UTC day bucket rollovers so resets never draw vertical cliff lines', () => {
+    const ctx = mockCtx()
+    const xMap = { t1: 10, t2: 20, t3: 30, t4: 40 }
+    paintIntradayOverlays(ctx, {
+      overlays: {
+        utc24hVwap: [
+          { date: 't1', value: 100, bucket: 10 },
+          { date: 't2', value: 102, bucket: 10 },
+          { date: 't3', value: 94, bucket: 11 },
+          { date: 't4', value: 95, bucket: 11 },
+        ],
+      },
+      showBandFill: false,
+      projectX: (d) => xMap[d],
+      projectY: (p) => 200 - p,
+      bounds: { left: 0, top: 0, width: 100, height: 200 },
+    })
+    expect(ctx.moveTo.mock.calls.map((c) => c[0])).toContain(30)
+    expect(ctx.lineTo.mock.calls.map((c) => c[0])).not.toContain(30)
   })
 })

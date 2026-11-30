@@ -102,4 +102,45 @@ describe('idiomatic Vela chart adapter', () => {
     expect(onOverlayChange).toHaveBeenCalledWith('volume', false)
     view.destroy()
   })
+
+  it('exposes native legend + gear settings schema on quant layer and routes user input changes to Pinia callbacks', async () => {
+    const onOverlayChange = vi.fn()
+    const onInputChange = vi.fn()
+    const view = await createVelaChartAdapter({
+      element: {},
+      rows,
+      theme: 'light',
+      onOverlayChange,
+      onInputChange,
+    })
+    const chart = state.charts[0]
+    chart.openIndicatorSettings = vi.fn()
+    await view.sync(model, input)
+
+    const quantDescriptor = state.descriptors.get(LAB_QUANT_LAYER_ID)
+    expect(quantDescriptor.legend).toBe(true)
+    expect(quantDescriptor.inputsSchema().map((s) => s.key)).toEqual(
+      expect.arrayContaining(['costHalfLifeBars', 'deltaSlope', 'deltaBandMode', 'lineWidth', 'ladderSpan']),
+    )
+
+    const quantHandle = chart.handles.find((h) => h.nativeType === LAB_QUANT_LAYER_ID)
+    expect(view.openQuantSettings()).toBe(true)
+    expect(chart.openIndicatorSettings).toHaveBeenCalledWith(quantHandle.id)
+
+    quantHandle.setInputs({
+      costHalfLifeBars: 28,
+      deltaSlope: 0.45,
+      deltaBandMode: 'both',
+      showDeltaBand: false,
+      lineWidth: 2,
+      ladderSpan: 'full',
+    })
+    expect(onInputChange).toHaveBeenCalledWith('costHalfLifeBars', 28)
+    expect(onInputChange).toHaveBeenCalledWith('deltaSlope', 0.45)
+    expect(onInputChange).toHaveBeenCalledWith('deltaBandMode', 'both')
+    expect(onInputChange).toHaveBeenCalledWith('chartLineWidth', 2)
+    expect(onInputChange).toHaveBeenCalledWith('chartLadderSpan', 'full')
+    expect(onOverlayChange).toHaveBeenCalledWith('volBand', false)
+    view.destroy()
+  })
 })

@@ -15,12 +15,13 @@ const FIXTURES = [
 
 const rel = (a, b) => Math.abs(a - b) / Math.max(Math.abs(b), 1e-9)
 
-function latestEligiblePrefix(rows, tradingDaysPerYear) {
+function latestEligiblePrefix(rows, tradingDaysPerYear, { marketMode, deltaMode, halfLifeBars = 16 } = {}) {
   const path = buildFormulaPath(rows, {
     tradingDaysPerYear,
+    costHalfLifeBars: halfLifeBars,
     deltaSlope: PINE_DEFAULTS.delta_slope,
-    marketMode: 'adaptive-prefix',
-    deltaMode: 'pade-legacy',
+    marketMode,
+    deltaMode,
   })
   for (let index = path.length - 1; index >= 0; index -= 1) {
     if (path[index].formulaHorizonSessions) return { rows: rows.slice(0, index + 1), point: path[index] }
@@ -29,17 +30,69 @@ function latestEligiblePrefix(rows, tradingDaysPerYear) {
 }
 
 for (const { symbol, path } of FIXTURES) {
-  describe(`Pine ↔ JS prefix-causal alignment: ${symbol}`, () => {
+  describe(`Pine v2.1 Exact ↔ JS domain alignment: ${symbol}`, () => {
+    const rows = loadCsv(path)
+    const tdpy = inferTdpy({ symbol }).value
+    const jsV2 = buildMarketState(rows, { tradingDaysPerYear: tdpy, barsPerYear: tdpy, halfLifeBars: 16 })
+    const pineV2 = pineEquivalent(rows, { engine_mode: 'v2.1 Exact', trading_sessions_per_year: tdpy })
+
+    it('默认启用 v2.1 Exact（EWMA N_eff + Yang-Zhang k*_w + 指数律 GetDelta）并逐字段对齐', () => {
+      expect(PINE_DEFAULTS.engine_mode).toBe('v2.1 Exact')
+      expect(rel(pineV2.cost_anchor, jsV2.costAnchor)).toBeLessThan(1e-10)
+      expect(rel(pineV2.n_eff, jsV2.nEff)).toBeLessThan(1e-10)
+      expect(rel(pineV2.cost_low, jsV2.costLow)).toBeLessThan(1e-9)
+      expect(rel(pineV2.cost_high, jsV2.costHigh)).toBeLessThan(1e-9)
+      expect(rel(pineV2.annual_vol, jsV2.yangZhangAnnualVol)).toBeLessThan(1e-9)
+      expect(rel(pineV2.atr_pct, jsV2.atrPercent)).toBeLessThan(1e-10)
+    })
+
+    it('v2.1 最近可用前缀对齐 Stambaugh-Kendall κ_{P,adj}、HL_P、指数律多空双侧 GetDelta', () => {
+      const eligible = latestEligiblePrefix(rows, tdpy, {
+        marketMode: 'turnover-ewma-invariant',
+        deltaMode: 'exponential',
+      })
+      const twin = pineEquivalent(eligible.rows, { engine_mode: 'v2.1 Exact', trading_sessions_per_year: tdpy })
+      const point = eligible.point
+      const context = point.fieldStates.formulaHorizonSessions.context
+
+      expect(twin.kappa_p_adj).toBeGreaterThan(0)
+      expect(rel(twin.kappa_p_adj, context.meanReversion.kappaPAdj)).toBeLessThan(1e-9)
+      expect(rel(twin.half_life_sessions, context.meanReversion.halfLifeSessions)).toBeLessThan(1e-9)
+      expect(twin.formula_horizon_sessions).toBe(point.formulaHorizonSessions)
+      expect(rel(twin.long_low, point.deltaLower)).toBeLessThan(1e-9)
+      expect(rel(twin.long_high, point.deltaUpper)).toBeLessThan(1e-9)
+      expect(rel(twin.short_low, point.deltaShortLower)).toBeLessThan(1e-9)
+      expect(rel(twin.short_high, point.deltaShortUpper)).toBeLessThan(1e-9)
+    })
+
+    it('支持用户调节半衰期 h (cost_half_life) 与斜率 d (delta_slope) 并与 JS 域计算联动一致', () => {
+      const customH = 32
+      const customD = 0.45
+      const jsCustom = buildMarketState(rows, { tradingDaysPerYear: tdpy, barsPerYear: tdpy, halfLifeBars: customH })
+      const pineCustom = pineEquivalent(rows, {
+        engine_mode: 'v2.1 Exact',
+        trading_sessions_per_year: tdpy,
+        cost_half_life: customH,
+        yz_half_life: customH,
+        delta_slope: customD,
+      })
+      expect(pineCustom.cost_anchor).not.toBeCloseTo(pineV2.cost_anchor, 3)
+      expect(rel(pineCustom.cost_anchor, jsCustom.costAnchor)).toBeLessThan(1e-10)
+      expect(rel(pineCustom.annual_vol, jsCustom.yangZhangAnnualVol)).toBeLessThan(1e-9)
+    })
+  })
+
+  describe(`Pine v1 Legacy Parity ↔ JS prefix-causal alignment: ${symbol}`, () => {
     const rows = loadCsv(path)
     const tdpy = inferTdpy({ symbol }).value
     const jsRef = buildMarketState(rows, { tradingDaysPerYear: tdpy, mode: 'adaptive-prefix' })
-    const pine = pineEquivalent(rows, { trading_sessions_per_year: tdpy })
+    const pine = pineEquivalent(rows, { engine_mode: 'v1 Legacy Parity', trading_sessions_per_year: tdpy })
 
     it('使用网站推导的交易日年化口径', () => {
       expect(tdpy).toBe(symbol === 'BTCUSDT' ? 365 : symbol === '600519' ? 242 : 252)
     })
 
-    it('窗口由当前前缀推导，不含 30/60 默认周期', () => {
+    it('Legacy 窗口由当前前缀推导，不含 30/60 默认周期', () => {
       const windows = derivePineWindows(rows.length)
       expect(pine.prefix_n).toBe(rows.length)
       expect(pine.cost_window).toBe(windows.cost_window)
@@ -53,7 +106,7 @@ for (const { symbol, path } of FIXTURES) {
       })
     })
 
-    it('成本锚、成本带、年化波动率与 recent ATR 对齐', () => {
+    it('Legacy 成本锚、成本带、年化波动率与 recent ATR 对齐', () => {
       expect(rel(pine.cost_anchor, jsRef.costAnchor)).toBeLessThan(1e-10)
       expect(rel(pine.cost_low, jsRef.costLow)).toBeLessThan(1e-10)
       expect(rel(pine.cost_high, jsRef.costHigh)).toBeLessThan(1e-10)
@@ -71,8 +124,14 @@ for (const { symbol, path } of FIXTURES) {
     })
 
     it('在最近可用前缀对齐 expanding rho、q、H、GetDelta 和 z', () => {
-      const eligible = latestEligiblePrefix(rows, tdpy)
-      const twin = pineEquivalent(eligible.rows, { trading_sessions_per_year: tdpy })
+      const eligible = latestEligiblePrefix(rows, tdpy, {
+        marketMode: 'adaptive-prefix',
+        deltaMode: 'pade-legacy',
+      })
+      const twin = pineEquivalent(eligible.rows, {
+        engine_mode: 'v1 Legacy Parity',
+        trading_sessions_per_year: tdpy,
+      })
       const point = eligible.point
       const context = point.fieldStates.formulaHorizonSessions.context
 
@@ -138,7 +197,10 @@ describe('Pine ↔ JS 动态周期结构分支', () => {
       expect(index).toBeGreaterThanOrEqual(0)
       const point = path[index]
       const context = point.fieldStates.formulaHorizonSessions.context
-      const twin = pineEquivalent(rows.slice(0, index + 1), { trading_sessions_per_year: tdpy })
+      const twin = pineEquivalent(rows.slice(0, index + 1), {
+        engine_mode: 'v1 Legacy Parity',
+        trading_sessions_per_year: tdpy,
+      })
 
       expect(twin.side).toBe(context.side)
       expect(twin.target_source).toBe(context.targetSource)
@@ -154,25 +216,17 @@ describe('Pine ↔ JS 动态周期结构分支', () => {
   }
 })
 
-describe('周期参数语义隔离', () => {
-  it('canonical DEFAULTS 没有人工 holding/cost/recent/vol 周期', () => {
-    for (const forbidden of [
-      'holding_days',
-      'formula_horizon_days',
-      'formula_horizon_sessions',
-      'cost_len',
-      'recent_len',
-      'vol_len',
-      'target_return_pct',
-    ]) {
-      expect(PINE_DEFAULTS).not.toHaveProperty(forbidden)
-    }
-    expect(PINE_DEFAULTS).not.toHaveProperty('trading_days')
-    expect(PINE_DEFAULTS).toHaveProperty('trading_sessions_per_year')
-    expect(PINE_DEFAULTS).toHaveProperty('delta_slope')
+describe('参数配置能力与固定持有期防污染', () => {
+  it('暴露可调半衰期 h、斜率 d 与多空显示侧，同时禁止固定 holding_days 覆盖前缀恢复周期', () => {
+    expect(PINE_DEFAULTS).toHaveProperty('cost_half_life', 16)
+    expect(PINE_DEFAULTS).toHaveProperty('yz_half_life', 16)
+    expect(PINE_DEFAULTS).toHaveProperty('delta_slope', 0.3)
+    expect(PINE_DEFAULTS).toHaveProperty('delta_band_mode', 'Auto')
+    expect(PINE_DEFAULTS).not.toHaveProperty('holding_days')
+    expect(PINE_DEFAULTS).not.toHaveProperty('formula_horizon_sessions')
   })
 
-  it('旧 holding_days 输入不能悄悄改写 canonical 结果', () => {
+  it('旧 holding_days 输入不能悄悄改写恢复周期 H', () => {
     const rows = loadCsv('public/data/AAPL-1d.csv')
     const a = pineEquivalent(rows, { trading_sessions_per_year: 252 })
     const b = pineEquivalent(rows, {

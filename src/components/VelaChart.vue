@@ -79,6 +79,7 @@ onMounted(async () => {
       onCursor: handleCursor,
       onBarClick: handleBarClick,
       onOverlayChange: (key, value) => lab.setChartOverlay?.(key, value),
+      onInputChange: (field, value) => lab.setInputField?.(field, value),
       onMarketChange: ({ symbol, interval }) => {
         if (disposed) return
         const cleanSymbol = symbol ? stripMarketLabPrefix(symbol) : symbol
@@ -192,6 +193,7 @@ async function sync() {
     impactMap: props.impactMap,
     intradayOverlays: lab.intradayChartOverlays,
     overlays: lab.chartOverlays,
+    labInput: lab.input,
     profilePaintEnabled: !isMobile.value,
     markers: buildChartMarkers({
       rows: lab.activeRows,
@@ -244,6 +246,7 @@ function handleBarClick(time) {
           :chip-available="!isMobile"
           chip-source="Vela 可见区间成交量分布（OHLCV 代理）"
           @set-overlay="(key, value) => lab.setChartOverlay(key, value)"
+          @open-settings="() => adapter?.openQuantSettings?.()"
         />
         <ChartStatusBar :input="lab.input" @change="(field, value) => lab.setInputField(field, value)" />
       </div>

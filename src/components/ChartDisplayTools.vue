@@ -6,7 +6,7 @@ const props = defineProps({
   chipSource: { type: String, default: '成交量按价格分布代理' },
 })
 
-const emit = defineEmits(['set-overlay'])
+const emit = defineEmits(['set-overlay', 'open-settings'])
 
 const intradayTools = [
   { key: 'costBand', label: '成本锚 N_eff', title: '左截断无关 Kish N_eff 成交量加权成本锚与带宽（核心公式）' },
@@ -80,6 +80,16 @@ function toggle(key, available = true) {
     >
       {{ tool.label }}
     </button>
+    <i class="cdt-sep" aria-hidden="true" />
+    <button
+      type="button"
+      class="cdt-settings-btn"
+      :disabled="!ready"
+      title="打开主图量化轨道参数与线型设置（h / d / 多空侧 / 线宽 / 横线跨度）"
+      @click="emit('open-settings')"
+    >
+      轨道调参
+    </button>
     <span class="chart-scale-badge" title="主图价格轴使用对数坐标">主图 Log</span>
   </div>
 </template>
@@ -111,12 +121,9 @@ function toggle(key, available = true) {
   margin: 0 3px;
   flex-shrink: 0;
 }
-.cdt-dot-purple {
-  width: 6px;
-  height: 2px;
-  border-radius: 2px;
-  background: #a855f7;
-  display: inline-block;
+.cdt-settings-btn {
+  border-color: var(--line-strong) !important;
+  color: var(--ink) !important;
 }
 .chart-display-tools button,
 .chart-scale-badge {

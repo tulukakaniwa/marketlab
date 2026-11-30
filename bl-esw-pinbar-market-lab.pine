@@ -1,134 +1,354 @@
 //@version=6
-indicator(title="BL-ESW Pinbar Market Lab", shorttitle="BLEMBI", overlay=true, max_labels_count=500)
+indicator(title="Market Lab Quant v2.1 (EWMA N_eff + Yang-Zhang + Exp GetDelta)", shorttitle="MLQuant", overlay=true, max_labels_count=500)
 
 // ============================================================
-// Inputs
+// 1. Core Engine & Mathematical Parameters
 // ============================================================
-price_src = input.source(close, "Source")
-exponential = input.bool(true, "Exponential MA")
-
-// Pinbar
-grp_pin = "Pinbar"
-show_pinbar = input.bool(true, "Show Pinbar Black", group=grp_pin)
-pin_ratio = input.float(2.0, "Wick Body Ratio", minval=1.0, step=0.1, group=grp_pin)
-
-// Market Lab（与 marketlab 项目 JS 的 prefix-causal 口径同步）
-grp_lab = "Market Lab"
-show_lab = input.bool(true, "Enable Cost Strategy", group=grp_lab)
-show_cost_band = input.bool(true, "Show Cost Band", group=grp_lab)
-show_delta_band = input.bool(true, "Show GetDelta Band", group=grp_lab)
-show_lab_bg = input.bool(true, "Show Discount Premium BG", group=grp_lab)
-show_lab_panel = input.bool(true, "Show Status Panel", group=grp_lab)
-show_legend = input.bool(true, "Show Legend", group=grp_lab)
+grp_lab = "1 · Core Math (v2.1 Exact)"
+show_lab = input.bool(true, "Enable Market Lab Engine", group=grp_lab)
+engine_mode = input.string("v2.1 Exact", "Engine Mode", options=["v2.1 Exact", "v1 Legacy Parity"], group=grp_lab)
+cost_half_life = input.int(16, "Cost EWMA Half-Life h (bars)", minval=2, maxval=240, step=1, group=grp_lab)
+yz_half_life = input.int(16, "Yang-Zhang Vol Half-Life (bars)", minval=2, maxval=240, step=1, group=grp_lab)
+trading_sessions_per_year = input.int(365, "Trading Sessions / Year (365 Crypto, 252 US, 242 CN)", minval=50, maxval=105120, group=grp_lab)
+delta_slope = input.float(0.30, "GetDelta Local Slope d", minval=0.05, maxval=0.95, step=0.05, group=grp_lab)
+iv_override = input.float(0.0, "Scenario IV Override (0 = Auto σ_YZ)", minval=0.0, maxval=5.0, step=0.01, group=grp_lab)
+min_mr_tstat = input.float(1.5, "Orthogonal MR Min t-Stat", minval=0.0, maxval=6.0, step=0.1, group=grp_lab)
+profile = input.string("Balanced", "Profile", options=["Conservative", "Balanced", "Aggressive"], group=grp_lab)
 auto_adapt = input.bool(false, "Auto Adapt Profile (extension, OFF=site aligned)", group=grp_lab)
 relax_mode = input.bool(false, "Relax Mode (extension, OFF=site aligned)", group=grp_lab)
 
-trading_sessions_per_year = input.int(365, "Trading Sessions / Year", options=[365, 252, 242, 179], group=grp_lab)
-delta_slope = input.float(0.30, "GetDelta Local Slope d", minval=0.0, step=0.01, group=grp_lab)
-lp_range_width = input.float(0.10, "LP Range Width", minval=0.001, maxval=0.95, step=0.01, group=grp_lab)
-lp_skew = input.float(1.0, "LP Skew", minval=0.01, step=0.05, group=grp_lab)
-show_lp_band = input.bool(true, "Show LP Range", group=grp_lab)
-show_position_row = input.bool(true, "Show Position Row", group=grp_lab)
-show_match_row = input.bool(true, "Show Match Row", group=grp_lab)
-profile = input.string("Balanced", "Profile", options=["Conservative", "Balanced", "Aggressive"], group=grp_lab)
+// ============================================================
+// 2. Corridors, Display & Line Styling
+// ============================================================
+grp_style = "2 · Corridors & Line Style"
+show_cost_band = input.bool(true, "Show Cost Anchor & Band", group=grp_style)
+show_delta_band = input.bool(true, "Show GetDelta Band", group=grp_style)
+delta_band_mode = input.string("Auto", "GetDelta Side Display", options=["Auto", "Long", "Short", "Both"], group=grp_style)
+cost_line_width = input.int(2, "Cost Anchor Width", minval=1, maxval=4, group=grp_style)
+band_line_width = input.int(1, "Corridor Line Width", minval=1, maxval=4, group=grp_style)
+show_band_fill = input.bool(true, "Show Subtle Corridor Fill", group=grp_style)
+show_lab_bg = input.bool(false, "Show Discount / Premium BG", group=grp_style)
+show_signals = input.bool(true, "Show Entry / Trim Signal Markers", group=grp_style)
+show_lp_band = input.bool(false, "Show LP Scenario Range", group=grp_style)
+lp_range_width = input.float(0.10, "LP Range Width", minval=0.001, maxval=0.95, step=0.01, group=grp_style)
+lp_skew = input.float(1.0, "LP Skew", minval=0.01, step=0.05, group=grp_style)
+show_lab_panel = input.bool(true, "Show Status Panel", group=grp_style)
+show_position_row = input.bool(true, "Show Position Row", group=grp_style)
+show_match_row = input.bool(true, "Show Match Row", group=grp_style)
+show_legend = input.bool(false, "Show Signal Legend Table", group=grp_style)
 
 // ============================================================
-// MA / BBI
+// 3. Optional Trend MA / BBI & Pinbar Overlays (OFF by default)
 // ============================================================
-ema_10 = ta.ema(price_src, 10)
-sma_10 = ta.sma(price_src, 10)
-ema_20 = ta.ema(price_src, 20)
-sma_20 = ta.sma(price_src, 20)
-ema_200 = ta.ema(price_src, 200)
-sma_200 = ta.sma(price_src, 200)
-ema_55 = ta.ema(price_src, 55)
-sma_55 = ta.sma(price_src, 55)
+grp_ma = "3 · Optional MA / BBI / Pinbar"
+price_src = input.source(close, "MA Source", group=grp_ma)
+show_ma = input.bool(false, "Show Trend MAs", group=grp_ma)
+exponential = input.bool(true, "Use Exponential MA", group=grp_ma)
+ma_fast_len = input.int(10, "Fast MA Length", minval=2, maxval=500, group=grp_ma)
+ma_mid_len = input.int(20, "Mid MA Length", minval=2, maxval=500, group=grp_ma)
+ma_slow_len = input.int(55, "Slow MA Length", minval=2, maxval=500, group=grp_ma)
+ma_trend_len = input.int(200, "Trend MA Length", minval=2, maxval=1000, group=grp_ma)
+show_ma_signals = input.bool(false, "Show MA Cross Signals", group=grp_ma)
+show_bbi = input.bool(false, "Show BBI", group=grp_ma)
+bbi_len1 = input.int(6, "BBI Length 1", minval=2, maxval=200, group=grp_ma)
+bbi_len2 = input.int(12, "BBI Length 2", minval=2, maxval=200, group=grp_ma)
+bbi_len3 = input.int(24, "BBI Length 3", minval=2, maxval=200, group=grp_ma)
+show_pinbar = input.bool(false, "Highlight Pinbar Candles", group=grp_ma)
+pin_ratio = input.float(2.0, "Pinbar Wick / Body Ratio", minval=1.0, step=0.1, group=grp_ma)
 
-ma8 = exponential ? ema_10 : sma_10
-ma13 = exponential ? ema_20 : sma_20
-ma21 = exponential ? ema_200 : sma_200
-ma55 = exponential ? ema_55 : sma_55
-
-M1 = ta.sma(close, 6)
-M2 = ta.sma(close, 12)
-M3 = ta.sma(close, 24)
-BBI = (M1 + M2 + M3) / 3
-
-buy_cond = ta.cross(ma21, ma55) and ma8 > ma13 and ma21 > ma55
-sell_cond = ta.cross(ma21, ma55) and ma8 < ma13 and ma21 < ma55
+is_legacy_mode = engine_mode == "v1 Legacy Parity"
 
 // ============================================================
-// Prefix-causal windows / cost anchor
-// 每根历史 K 线只用当时可见前缀，追加未来数据不能改写旧值。
-// cost=max(5,floor(sqrt(prefix_n)))；recent=max(3,floor(sqrt(cost)))；vol=cost；ATR=recent。
+// Optional MA / BBI
+// ============================================================
+ema_fast = ta.ema(price_src, ma_fast_len)
+sma_fast = ta.sma(price_src, ma_fast_len)
+ema_mid = ta.ema(price_src, ma_mid_len)
+sma_mid = ta.sma(price_src, ma_mid_len)
+ema_slow = ta.ema(price_src, ma_slow_len)
+sma_slow = ta.sma(price_src, ma_slow_len)
+ema_trend = ta.ema(price_src, ma_trend_len)
+sma_trend = ta.sma(price_src, ma_trend_len)
+
+ma8 = exponential ? ema_fast : sma_fast
+ma13 = exponential ? ema_mid : sma_mid
+ma55 = exponential ? ema_slow : sma_slow
+ma21 = exponential ? ema_trend : sma_trend
+
+M1 = ta.sma(close, bbi_len1)
+M2 = ta.sma(close, bbi_len2)
+M3 = ta.sma(close, bbi_len3)
+BBI = (M1 + M2 + M3) / 3.0
+
+buy_cond = show_ma_signals and ta.cross(ma21, ma55) and ma8 > ma13 and ma21 > ma55
+sell_cond = show_ma_signals and ta.cross(ma21, ma55) and ma8 < ma13 and ma21 < ma55
+
+// ============================================================
+// Prefix-Causal Market State: v2.1 EWMA N_eff + Yang-Zhang vs v1 Legacy
 // ============================================================
 prefix_n = bar_index + 1
-cost_window = math.max(5, int(math.floor(math.sqrt(prefix_n))))
-recent_window = math.max(3, int(math.floor(math.sqrt(cost_window))))
-vol_window = cost_window
-cost_observed = math.min(prefix_n, cost_window)
-return_observed = math.max(1, math.min(bar_index, vol_window))
-atr_observed = math.max(1, math.min(bar_index, recent_window))
-
 typical_price = (high + low + close) / 3.0
+bar_vol = not na(volume) and volume > 0 ? volume : 0.0
+
+// --- v2.1 Streaming Turnover-Weighted EWMA & Kish N_eff ---
+beta_cost = math.pow(2.0, -1.0 / math.max(cost_half_life, 2))
+beta_cost_sq = beta_cost * beta_cost
+recent_hl = math.max(2.0, math.sqrt(cost_half_life))
+beta_recent = math.pow(2.0, -1.0 / recent_hl)
+recent_atr_alpha = 1.0 - beta_recent
+
+var float s_w = 0.0
+var float s_w2 = 0.0
+var float s_wp = 0.0
+var float e_1 = 0.0
+var float e_2 = 0.0
+var float e_p = 0.0
+var float ewma_atr = 0.0
+var bool had_atr = false
+
+s_w := beta_cost * s_w + bar_vol
+s_w2 := beta_cost_sq * s_w2 + bar_vol * bar_vol
+s_wp := beta_cost * s_wp + bar_vol * typical_price
+e_1 := beta_cost * e_1 + 1.0
+e_2 := beta_cost_sq * e_2 + 1.0
+e_p := beta_cost * e_p + typical_price
+
+use_vol_weight = s_w > 0.0 and s_w2 > 0.0
+v2_anchor = use_vol_weight ? s_wp / s_w : e_1 > 0.0 ? e_p / e_1 : typical_price
+n_eff = use_vol_weight ? (s_w * s_w) / s_w2 : e_2 > 0.0 ? (e_1 * e_1) / e_2 : 1.0
+
+true_range = na(close[1]) ? 0.0 : math.max(high - low, math.max(math.abs(high - close[1]), math.abs(low - close[1])))
+if bar_index > 0
+    ewma_atr := not had_atr ? true_range : (1.0 - recent_atr_alpha) * ewma_atr + recent_atr_alpha * true_range
+    had_atr := true
+
+// --- v2.1 Streaming Weighted Min-Variance Yang-Zhang Volatility (k*_w(s2, s3)) ---
+beta_yz = math.pow(2.0, -1.0 / math.max(yz_half_life, 2))
+beta_yz_sq = beta_yz * beta_yz
+beta_yz_cb = beta_yz_sq * beta_yz
+
+var float w_o = 0.0
+var float w2_o = 0.0
+var float mean_o = 0.0
+var float m2_o = 0.0
+var float w_c = 0.0
+var float w2_c = 0.0
+var float w3_c = 0.0
+var float mean_c = 0.0
+var float m2_c = 0.0
+var float rs_ewma = 0.0
+
+eff_high = math.max(high, math.max(open, close))
+eff_low = math.min(low, math.min(open, close))
+u_yz = open > 0 ? math.log(eff_high / open) : 0.0
+d_yz = open > 0 ? math.log(eff_low / open) : 0.0
+c_yz = open > 0 ? math.log(close / open) : 0.0
+rs_term = math.max(0.0, u_yz * (u_yz - c_yz) + d_yz * (d_yz - c_yz))
+has_overnight = not na(close[1]) and close[1] > 0 and open > 0
+
+if has_overnight
+    o_yz = math.log(open / close[1])
+    w_o := beta_yz * w_o + 1.0
+    w2_o := beta_yz_sq * w2_o + 1.0
+    delta_o = o_yz - mean_o
+    mean_o := mean_o + delta_o / w_o
+    m2_o := beta_yz * m2_o + delta_o * (o_yz - mean_o)
+else
+    w_o := beta_yz * w_o
+    w2_o := beta_yz_sq * w2_o
+    m2_o := beta_yz * m2_o
+
+w_c := beta_yz * w_c + 1.0
+w2_c := beta_yz_sq * w2_c + 1.0
+w3_c := beta_yz_cb * w3_c + 1.0
+delta_c = c_yz - mean_c
+mean_c := mean_c + delta_c / w_c
+m2_c := beta_yz * m2_c + delta_c * (c_yz - mean_c)
+rs_ewma := beta_yz * rs_ewma + rs_term
+
+n_time_o = w2_o > 0.0 ? (w_o * w_o) / w2_o : 0.0
+n_time_c = w2_c > 0.0 ? (w_c * w_c) / w2_c : 0.0
+overnight_var = n_time_o > 1.0 and w_o > 0.0 ? math.max(0.0, (n_time_o / (n_time_o - 1.0)) * (m2_o / w_o)) : 0.0
+open_close_var = n_time_c > 1.0 and w_c > 0.0 ? math.max(0.0, (n_time_c / (n_time_c - 1.0)) * (m2_c / w_c)) : 0.0
+rs_var = w_c > 0.0 ? math.max(0.0, rs_ewma / w_c) : 0.0
+
+s2_yz = w_c > 0.0 ? w2_c / (w_c * w_c) : 1.0
+s3_yz = w_c > 0.0 ? w3_c / (w_c * w_c * w_c) : 1.0
+one_minus_s2 = 1.0 - s2_yz
+rs_trace_term = 0.34 * s2_yz * one_minus_s2 * one_minus_s2
+oc_trace_term = math.max(0.0, s2_yz - 2.0 * s3_yz + s2_yz * s2_yz)
+yz_k_denom = rs_trace_term + 2.0 * oc_trace_term
+k_yz_opt = s2_yz > 0.0 and s2_yz < 1.0 - 1e-12 and yz_k_denom > 0.0 ? math.max(0.0, math.min(1.0, rs_trace_term / yz_k_denom)) : 0.0
+
+yz_var_bar = math.max(0.0, overnight_var + k_yz_opt * open_close_var + (1.0 - k_yz_opt) * rs_var)
+yz_sigma_bar = math.sqrt(yz_var_bar)
+yz_annual_vol = yz_sigma_bar * math.sqrt(trading_sessions_per_year)
+
+v2_cost_window = math.max(5, int(math.round(n_eff)))
+v2_recent_window = math.max(3, int(math.floor(math.sqrt(v2_cost_window))))
+v2_band_width = math.max(yz_sigma_bar * math.sqrt(v2_recent_window), 0.005)
+
+// --- v1 Legacy Adaptive-Prefix State (kept strictly for optional parity mode) ---
+legacy_cost_window = math.max(5, int(math.floor(math.sqrt(prefix_n))))
+legacy_recent_window = math.max(3, int(math.floor(math.sqrt(legacy_cost_window))))
+cost_window = is_legacy_mode ? legacy_cost_window : v2_cost_window
+recent_window = is_legacy_mode ? legacy_recent_window : v2_recent_window
+vol_window = cost_window
+cost_observed = math.min(prefix_n, legacy_cost_window)
+return_observed = math.max(1, math.min(bar_index, legacy_cost_window))
+atr_observed = math.max(1, math.min(bar_index, legacy_recent_window))
+
 cost_vol_sum = math.sum(volume, cost_observed)
 cost_weighted_sum = math.sum(typical_price * volume, cost_observed)
 cost_sma = ta.sma(typical_price, cost_observed)
-cost_anchor = cost_vol_sum > 0 ? cost_weighted_sum / cost_vol_sum : cost_sma
+legacy_anchor = cost_vol_sum > 0 ? cost_weighted_sum / cost_vol_sum : cost_sma
 
-// ============================================================
-// Volatility / band（同步 JS rollingCost 的 sample stdev 口径）
-// ============================================================
 log_ret = not na(close[1]) and close[1] > 0 ? math.log(close / close[1]) : 0.0
-annual_vol_raw = nz(ta.stdev(log_ret, return_observed, false), 0.0) * math.sqrt(trading_sessions_per_year)
-annual_vol = annual_vol_raw
-annual_vol_valid = bar_index >= 5 and annual_vol > 0
+legacy_stdev = nz(ta.stdev(log_ret, return_observed, false), 0.0)
+legacy_annual_vol = bar_index >= 5 ? legacy_stdev * math.sqrt(trading_sessions_per_year) : 0.0
+legacy_atr = nz(ta.sma(true_range, atr_observed), 0.0)
+legacy_vol_est = legacy_stdev * math.sqrt(math.min(legacy_recent_window, return_observed))
+legacy_band_width = math.max(legacy_vol_est, math.max(legacy_vol_est * 0.25, 0.005))
 
-true_range = na(close[1]) ? 0.0 : math.max(high - low, math.max(math.abs(high - close[1]), math.abs(low - close[1])))
-atr_recent = nz(ta.sma(true_range, atr_observed), 0.0)
+// --- Unified Active State ---
+cost_anchor = is_legacy_mode ? legacy_anchor : v2_anchor
+band_width = is_legacy_mode ? legacy_band_width : v2_band_width
+cost_low = cost_anchor * (1.0 - band_width)
+cost_high = cost_anchor * (1.0 + band_width)
+annual_vol_model = is_legacy_mode ? legacy_annual_vol : yz_annual_vol
+annual_vol = iv_override > 0.0 ? iv_override : annual_vol_model
+annual_vol_valid = (is_legacy_mode ? bar_index >= 5 : prefix_n >= 2) and annual_vol > 0.0
+atr_recent = is_legacy_mode ? legacy_atr : ewma_atr
 atr_pct = close > 0 ? atr_recent / close : 0.0
 
-vol_estimate_raw = nz(ta.stdev(log_ret, return_observed, false), 0.0)
-vol_estimate = vol_estimate_raw * math.sqrt(math.min(recent_window, return_observed))
-min_band = math.max(vol_estimate * 0.25, 0.005)
-band_width = math.max(vol_estimate, min_band)
-
-cost_low = cost_anchor * (1 - band_width)
-cost_high = cost_anchor * (1 + band_width)
-lp_lower = cost_anchor * math.max(1 - lp_range_width, 0.001)
-lp_upper = cost_anchor * (1 + lp_range_width * lp_skew)
+lp_lower = cost_anchor * math.max(1.0 - lp_range_width, 0.001)
+lp_upper = cost_anchor * (1.0 + lp_range_width * lp_skew)
 position_label = close > cost_high ? "高于成本带" : close < cost_low ? "低于成本带" : "成本带内"
 
-momentum_fast = bar_index >= recent_window and close[recent_window] > 0 ? close / close[recent_window] - 1 : 0.0
-cost_slope_recent = bar_index >= recent_window and cost_anchor[recent_window] > 0 ? cost_anchor / cost_anchor[recent_window] - 1 : 0.0
+var anchor_hist = array.new_float()
+var price_hist = array.new_float()
+var low_hist = array.new_float()
+var high_hist = array.new_float()
+var cost_low_hist = array.new_float()
+var cost_high_hist = array.new_float()
+
+array.push(anchor_hist, cost_anchor)
+array.push(price_hist, close)
+array.push(low_hist, low)
+array.push(high_hist, high)
+array.push(cost_low_hist, cost_low)
+array.push(cost_high_hist, cost_high)
+
+slope_lag = is_legacy_mode ? recent_window : math.min(bar_index, recent_window)
+prev_anchor_ref = slope_lag > 0 and bar_index >= slope_lag ? array.get(anchor_hist, bar_index - slope_lag) : cost_anchor
+cost_slope_recent = (not is_legacy_mode or bar_index >= recent_window) and prev_anchor_ref > 0 ? (cost_anchor - prev_anchor_ref) / prev_anchor_ref : 0.0
+momentum_fast = bar_index >= recent_window and close[recent_window] > 0 ? close / close[recent_window] - 1.0 : 0.0
 
 // ============================================================
-// Expanding AR(1)-through-origin / dynamic recovery horizon
-// rho 是前缀样本估计；H 是冻结当前成本沿目标后的条件情景坐标，不是预测。
-// side 由 close 相对 cost_anchor 决定；long/short 分别以 cost_low/cost_high 为目标。
-// cycle start 优先取当前自适应成本窗口的 low/high 极值；若目标不严格位于极值与锚之间，
-// 则回扫最近一次当日 low<动态 cost_low / high>动态 cost_high 的穿越，并用当前目标/锚复核。
-// q=(target-cycleStart)/(anchor-cycleStart)（按 side 归一方向），H=HL*log2(1/(1-q)).
+// Mean Reversion & Dynamic Horizon:
+//   v2.1 Exact: Bivariate Stambaugh-Kendall Orthogonal Decomposition (κ_{P,adj})
+//   v1 Legacy:  Expanding AR(1)-through-origin
 // ============================================================
 cost_distance = cost_anchor > 0 ? (close - cost_anchor) / cost_anchor : na
 ar_xy = not na(cost_distance[1]) ? cost_distance * cost_distance[1] : 0.0
 ar_x2 = not na(cost_distance[1]) ? cost_distance[1] * cost_distance[1] : 0.0
 ar_sum_xy = ta.cum(ar_xy)
 ar_sum_x2 = ta.cum(ar_x2)
-rho = prefix_n >= 5 and ar_sum_x2 > 0 ? ar_sum_xy / ar_sum_x2 : na
-rho_valid = not na(rho) and rho > 0 and rho < 1
-ar_decay = rho_valid ? -math.log(rho) : na
-half_life_sessions = rho_valid and ar_decay > 0 ? math.log(2.0) / ar_decay : na
+legacy_rho = prefix_n >= 5 and ar_sum_x2 > 0 ? ar_sum_xy / ar_sum_x2 : na
 
+float v2_kappa_p_adj = na
+float v2_rho_adj = na
+float v2_hl = na
+bool v2_mr_valid = false
+bool anchor_collapse = false
+
+if not is_legacy_mode and prefix_n >= 12
+    mr_lookback = math.min(prefix_n, math.max(48, int(math.round(n_eff * 4.0))))
+    mr_start = prefix_n - mr_lookback
+    mr_T = mr_lookback - 1
+    if mr_T >= 5
+        float sum_x = 0.0
+        float sum_yp = 0.0
+        float sum_ya = 0.0
+        for idx = mr_start + 1 to prefix_n - 1
+            p_prev = array.get(price_hist, idx - 1)
+            p_curr = array.get(price_hist, idx)
+            a_prev = array.get(anchor_hist, idx - 1)
+            a_curr = array.get(anchor_hist, idx)
+            sum_x := sum_x + math.log(p_prev / a_prev)
+            sum_yp := sum_yp + math.log(p_curr / p_prev)
+            sum_ya := sum_ya + math.log(a_curr / a_prev)
+        x_bar = sum_x / mr_T
+        yp_bar = sum_yp / mr_T
+        ya_bar = sum_ya / mr_T
+        float sxx = 0.0
+        float sxp = 0.0
+        float sxa = 0.0
+        float spp = 0.0
+        float saa = 0.0
+        float spa = 0.0
+        for idx = mr_start + 1 to prefix_n - 1
+            p_prev2 = array.get(price_hist, idx - 1)
+            p_curr2 = array.get(price_hist, idx)
+            a_prev2 = array.get(anchor_hist, idx - 1)
+            a_curr2 = array.get(anchor_hist, idx)
+            dx = math.log(p_prev2 / a_prev2) - x_bar
+            dyp = math.log(p_curr2 / p_prev2) - yp_bar
+            dya = math.log(a_curr2 / a_prev2) - ya_bar
+            sxx := sxx + dx * dx
+            sxp := sxp + dx * dyp
+            sxa := sxa + dx * dya
+            spp := spp + dyp * dyp
+            saa := saa + dya * dya
+            spa := spa + dyp * dya
+        last_dev = math.log(close / cost_anchor)
+        ref_dev = math.abs(last_dev) > 1e-12 ? last_dev : x_bar
+        if sxx > 1e-18
+            kp = -sxp / sxx
+            ka = sxa / sxx
+            mu_a = ya_bar - ka * x_bar
+            sse_p = math.max(0.0, spp - (sxp * sxp) / sxx)
+            sse_a = math.max(0.0, saa - (sxa * sxa) / sxx)
+            sse_pa = spa - (sxp * sxa) / sxx
+            t_stat_p = mr_T > 2 and sse_p > 1e-18 ? kp / math.sqrt(sse_p / ((mr_T - 2.0) * sxx)) : (kp > 0.0 ? 999.0 : 0.0)
+            rho_state = math.max(-0.999, math.min(1.5, 1.0 - (kp + ka)))
+            sse_u = math.max(0.0, sse_p - 2.0 * sse_pa + sse_a)
+            noise_scale = math.max(sse_p + sse_a, math.max(sxx, 1e-30))
+            gamma_pu = mr_T > 3 and sse_u > 1e-16 * noise_scale ? math.max(-4.0, math.min(4.0, (sse_p - sse_pa) / sse_u)) : 0.0
+            kendall_bias = mr_T > 3 and sse_u > 1e-16 * noise_scale ? (1.0 + 3.0 * rho_state) / (mr_T - 3.0) : 0.0
+            kp_adj = kp - gamma_pu * kendall_bias
+            sigma_x = math.sqrt(sxx / mr_T)
+            same_dir = (ref_dev < 0.0 and mu_a < 0.0) or (ref_dev > 0.0 and mu_a > 0.0)
+            anchor_collapse := same_dir and (kp_adj <= 0.0 or math.abs(mu_a) >= kp_adj * math.max(math.abs(ref_dev), math.max(sigma_x, 1e-6)))
+            v2_kappa_p_adj := kp_adj
+            v2_rho_adj := math.exp(-kp_adj)
+            if kp < 1.0 and kp_adj > 0.0 and kp_adj < 1.0 and not anchor_collapse and t_stat_p >= min_mr_tstat
+                v2_mr_valid := true
+                v2_hl := math.log(2.0) / kp_adj
+
+rho = is_legacy_mode ? legacy_rho : v2_rho_adj
+rho_valid = is_legacy_mode ? (not na(rho) and rho > 0.0 and rho < 1.0) : v2_mr_valid
+ar_decay = rho_valid and not na(rho) and rho > 0.0 ? -math.log(rho) : na
+half_life_sessions = is_legacy_mode ? (rho_valid and ar_decay > 0.0 ? math.log(2.0) / ar_decay : na) : v2_hl
+
+// --- Cycle Start & Monotonic Recovery Horizon ---
 cycle_side_short = close > cost_anchor
 target_price = cycle_side_short ? cost_high : cost_low
 target_source = cycle_side_short ? "adaptive-cost-upper" : "adaptive-cost-lower"
-window_low_extreme = ta.lowest(low, cost_observed)
-window_high_extreme = ta.highest(high, cost_observed)
+
+win_sessions = math.min(prefix_n, cost_window)
+win_start = prefix_n - win_sessions
+float window_low_extreme = na
+float window_high_extreme = na
+for c_idx = win_start to prefix_n - 1
+    l_v = array.get(low_hist, c_idx)
+    h_v = array.get(high_hist, c_idx)
+    window_low_extreme := na(window_low_extreme) or l_v <= window_low_extreme ? l_v : window_low_extreme
+    window_high_extreme := na(window_high_extreme) or h_v >= window_high_extreme ? h_v : window_high_extreme
+
 window_cycle_start = cycle_side_short ? window_high_extreme : window_low_extreme
 window_structure_valid = cycle_side_short ? window_cycle_start > target_price and target_price > cost_anchor : window_cycle_start < target_price and target_price < cost_anchor
 
-// 保存逐日前缀中真正发生过的动态成本沿穿越；当前窗口极值无效时从最新记录向前回扫。
 var lower_cross_prices = array.new_float()
 var upper_cross_prices = array.new_float()
 lower_crossed = low > 0 and cost_low > 0 and low < cost_low
@@ -154,74 +374,62 @@ cycle_start_source = window_structure_valid ? (cycle_side_short ? "adaptive-cost
 cycle_direction = cycle_side_short ? -1.0 : 1.0
 anchor_gap = (cost_anchor - cycle_start_price) * cycle_direction
 target_gap = (target_price - cycle_start_price) * cycle_direction
-recovery_fraction = not na(cycle_start_price) and anchor_gap != 0 ? target_gap / anchor_gap : na
-recovery_valid = anchor_gap > 0 and target_gap > 0 and not na(recovery_fraction) and recovery_fraction > 0 and recovery_fraction < 1
-formula_horizon_raw_sessions = rho_valid and recovery_valid ? half_life_sessions * math.log(1.0 / (1.0 - recovery_fraction)) / math.log(2.0) : na
-formula_horizon_sessions = not na(formula_horizon_raw_sessions) and formula_horizon_raw_sessions > 0 ? int(math.ceil(formula_horizon_raw_sessions)) : na
+recovery_fraction = not na(cycle_start_price) and anchor_gap != 0.0 ? target_gap / anchor_gap : na
+recovery_valid = anchor_gap > 0.0 and target_gap > 0.0 and not na(recovery_fraction) and recovery_fraction > 0.0 and recovery_fraction < 1.0
+formula_horizon_raw_sessions = rho_valid and recovery_valid and not na(half_life_sessions) ? half_life_sessions * math.log(1.0 / (1.0 - recovery_fraction)) / math.log(2.0) : na
+formula_horizon_sessions = not na(formula_horizon_raw_sessions) and formula_horizon_raw_sessions > 0.0 ? int(math.ceil(formula_horizon_raw_sessions)) : na
 dynamic_horizon_valid = not na(formula_horizon_sessions) and formula_horizon_sessions > 0
 
 // ============================================================
-// GetDelta band（P=当时成本锚，T=动态恢复周期，d=deltaSlope）
-// JS: timeScale = sqrt(T/(N·2π)); wave = s·timeScale; r_T = ((1+wave)/(1-wave))²
-//     longCost = P·(d·r_T - d + 1)²/r_T；high = longCost·r_T；low = longCost/r_T
+// Singularity-Free Exponential GetDelta (v2.1) & Legacy Padé
 // ============================================================
-effective_iv = annual_vol
-wave = dynamic_horizon_valid and annual_vol_valid ? effective_iv * math.sqrt(formula_horizon_sessions / (trading_sessions_per_year * 2.0 * math.pi)) : na
-delta_ok = show_lab and dynamic_horizon_valid and annual_vol_valid and close > 0 and wave > 0 and wave < 1
+wave = dynamic_horizon_valid and annual_vol_valid ? annual_vol * math.sqrt(formula_horizon_sessions / (trading_sessions_per_year * 2.0 * math.pi)) : na
+delta_ok = show_lab and dynamic_horizon_valid and annual_vol_valid and close > 0.0 and not na(wave) and wave > 0.0 and (not is_legacy_mode or wave < 1.0)
 
-// 网站 formulaPath.js: entryPrice = costPath[index].anchor，不是 close
-// 这意味着 GetDelta 上下沿是围绕成本锚展开的价格带，不是围绕现价
 entry_price = cost_anchor
-raw_ratio = delta_ok ? math.pow((1 + wave) / (1 - wave), 2) : na
-long_ratio = raw_ratio
-long_cost = delta_ok ? entry_price * math.pow(delta_slope * long_ratio - delta_slope + 1, 2) / long_ratio : na
+exp_ratio = delta_ok ? math.exp(math.min(4.0 * wave, 50.0)) : na
+pade_ratio = delta_ok and wave < 1.0 ? math.pow((1.0 + wave) / (1.0 - wave), 2.0) : na
+long_ratio = is_legacy_mode ? pade_ratio : exp_ratio
+long_cost = delta_ok ? entry_price * math.pow(delta_slope * long_ratio - delta_slope + 1.0, 2.0) / long_ratio : na
 long_high = delta_ok ? long_cost * long_ratio : na
 long_low = delta_ok ? long_cost / long_ratio : na
 
-short_ratio = delta_ok ? 1 / long_ratio : na
-short_cost = delta_ok ? entry_price * math.pow(delta_slope * short_ratio - delta_slope + 1, 2) / short_ratio : na
-short_high = delta_ok ? short_cost / short_ratio : na
+// Covered-short slope duality (v2.1) vs legacy reciprocal ratio
+v2_short_cost = delta_ok ? entry_price * math.pow((1.0 - delta_slope) * long_ratio + delta_slope, 2.0) / long_ratio : na
+legacy_short_ratio = delta_ok ? 1.0 / long_ratio : na
+legacy_short_cost = delta_ok ? entry_price * math.pow(delta_slope * legacy_short_ratio - delta_slope + 1.0, 2.0) / legacy_short_ratio : na
+short_cost = is_legacy_mode ? legacy_short_cost : v2_short_cost
+short_high = delta_ok ? (is_legacy_mode ? legacy_short_cost / legacy_short_ratio : v2_short_cost * long_ratio) : na
+short_low = delta_ok ? (is_legacy_mode ? legacy_short_cost * legacy_short_ratio : v2_short_cost / long_ratio) : na
+self_dual_d = delta_ok and long_ratio > 0.0 ? 1.0 / (math.sqrt(long_ratio) + 1.0) : na
 
 // ============================================================
-// Profile（数值同步 JS strategyProfile.js）
+// Profile & Signal Gating
 // ============================================================
-// auto_profile 是 pine 私有：高波动期偏保守，低波动期偏激进
 annual_vol_mean = ta.cum(annual_vol) / prefix_n
-annual_vol_ratio = annual_vol_mean > 0 ? annual_vol / annual_vol_mean : 1.0
+annual_vol_ratio = annual_vol_mean > 0.0 ? annual_vol / annual_vol_mean : 1.0
 auto_profile = annual_vol_ratio > 1.25 ? "Conservative" : annual_vol_ratio < 0.80 ? "Aggressive" : "Balanced"
 active_profile = auto_adapt ? auto_profile : profile
 
-// JS 数值：Conservative(1.15/0.5/0.75) Balanced(1.0/0.25/0.6) Aggressive(0.75/0/0.45)
 edge_sigma_base = active_profile == "Conservative" ? 1.15 : active_profile == "Balanced" ? 1.00 : 0.75
 momentum_sigma_base = active_profile == "Conservative" ? 0.50 : active_profile == "Balanced" ? 0.25 : 0.00
 cost_slope_sigma_base = active_profile == "Conservative" ? 0.75 : active_profile == "Balanced" ? 0.60 : 0.45
 
-// Relax Mode 下统一放宽门槛（pine 私有；默认 false 保持 JS 口径）
 edge_sigma = relax_mode ? edge_sigma_base * 0.65 : edge_sigma_base
 momentum_sigma = relax_mode ? momentum_sigma_base - 0.30 : momentum_sigma_base
 cost_slope_sigma = relax_mode ? cost_slope_sigma_base * 0.75 : cost_slope_sigma_base
 
 session_vol = annual_vol / math.sqrt(trading_sessions_per_year)
 vol_ratio = session_vol / 0.02
-
-// JS scaleProfileToMarket：minEdge = max(edgeSigma * atr * 0.3, 0.005)
-//                          buildEntryTiming: minEdge_used = max(atr * edgeAtr, profile.minEdge)
 js_min_edge = math.max(edge_sigma * atr_pct * 0.3, 0.005)
 min_edge = math.max(atr_pct * edge_sigma, js_min_edge)
 trim_edge = min_edge
-
 momentum_min = momentum_sigma * session_vol
-// JS: costStillFalling = costSlopeRecent < -max(atr * costSlopeAtr, costSlopeMin)
-//     costSlopeAtr = costSlopeSigma * volRatio
-//     costSlopeMin = max(costSlopeSigma * dailyVol * 0.3, 0.003)
 cost_slope_threshold = math.max(atr_pct * cost_slope_sigma * vol_ratio, math.max(cost_slope_sigma * session_vol * 0.3, 0.003))
 
 buy_edge = cost_anchor > close ? (cost_anchor - close) / close : 0.0
 sell_edge = close > cost_anchor ? (close - cost_anchor) / close : 0.0
 
-// ============================================================
-// Signals（按 JS buildEntryTiming 的 5 个核心分支）
-// ============================================================
 formula_ready = delta_ok
 below_cost = show_lab and formula_ready and close < cost_low
 above_cost = show_lab and formula_ready and close > cost_high
@@ -231,18 +439,12 @@ inside_short_band = formula_ready and close <= short_high
 cost_still_falling = cost_slope_recent < -cost_slope_threshold
 momentum_rising = momentum_fast > momentum_min
 
-// 1) Deep Discount: 低于成本下沿 且 低于 GetDelta 长仓下沿（超出默认入场带）
 lab_deep_discount = below_cost and not inside_long_band
-// 2) Wait Stop: 低于成本下沿 但止跌条件未同时满足
 lab_wait_stop = below_cost and inside_long_band and (cost_still_falling or not momentum_rising)
-// 3) Low Buy: 低于成本下沿 且条件全部满足
 lab_buy = below_cost and inside_long_band and not cost_still_falling and momentum_rising and buy_edge >= min_edge
-// 4) No Chase: 高于成本上沿 且 高于 GetDelta 空仓上沿
 lab_overheat = above_cost and not inside_short_band
-// 5) Trim: 高于成本上沿 且溢价幅度达到阈值
 lab_sell = above_cost and inside_short_band and sell_edge >= trim_edge
 
-// 状态切换（首根触发）
 lab_buy_sig = lab_buy and not lab_buy[1]
 lab_sell_sig = lab_sell and not lab_sell[1]
 lab_wait_sig = lab_wait_stop and not lab_wait_stop[1]
@@ -250,142 +452,134 @@ lab_deep_sig = lab_deep_discount and not lab_deep_discount[1]
 lab_overheat_sig = lab_overheat and not lab_overheat[1]
 
 // ============================================================
-// z-score（只在公式周期有效时输出）
+// Deviation z-Score & Match Percentile
 // ============================================================
 period_vol = formula_ready ? annual_vol * math.sqrt(formula_horizon_sessions / trading_sessions_per_year) : na
-z_score = formula_ready and period_vol > 0 ? cost_distance / period_vol : na
+z_score = formula_ready and period_vol > 0.0 ? cost_distance / period_vol : na
 z_abs = math.abs(z_score)
 z_strength = not formula_ready ? "不可用" : z_abs < 0.5 ? "弱" : z_abs < 1.5 ? "中" : "强"
 
 norm_cdf_abs(x) =>
-    a1 =  0.254829592
+    a1 = 0.254829592
     a2 = -0.284496736
-    a3 =  1.421413741
+    a3 = 1.421413741
     a4 = -1.453152027
-    a5 =  1.061405429
-    p  =  0.3275911
-    sign_x = x >= 0 ? 1.0 : -1.0
+    a5 = 1.061405429
+    p_c = 0.3275911
+    sign_x = x >= 0.0 ? 1.0 : -1.0
     abs_x = math.abs(x)
-    t = 1.0 / (1.0 + p * abs_x)
-    y = 1.0 - (((((a5 * t + a4) * t) + a3) * t + a2) * t + a1) * t * math.exp(-abs_x * abs_x)
-    0.5 * (1.0 + sign_x * y)
+    t_v = 1.0 / (1.0 + p_c * abs_x)
+    y_v = 1.0 - (((((a5 * t_v + a4) * t_v) + a3) * t_v + a2) * t_v + a1) * t_v * math.exp(-abs_x * abs_x)
+    0.5 * (1.0 + sign_x * y_v)
 
 phi_z = norm_cdf_abs(z_abs / math.sqrt(2.0))
 match_pct = formula_ready ? (z_abs >= 8.0 ? 1.0 : math.max(0.0, math.min(1.0, 2.0 * phi_z - 1.0))) : na
 
-// 状态文字
 lab_state = not formula_ready ? "Cycle unavailable" : lab_buy ? "Low Buy" : lab_sell ? "Trim" : lab_deep_discount ? "Deep Discount" : lab_overheat ? "No Chase" : lab_wait_stop ? "Wait Stop" : z_abs < 0.5 ? "Neutral" : "Wait"
-lab_reason = not rho_valid ? "rho must be in (0,1)" : not recovery_valid ? "q must be in (0,1)" : not annual_vol_valid ? "need >=5 causal returns" : lab_buy ? "Discount + 止跌 + 折扣边际达标" : lab_sell ? "Premium + 溢价边际达标" : lab_deep_discount ? "Below GetDelta lower band" : lab_overheat ? "Above GetDelta upper band" : lab_wait_stop ? "Discount but 成本仍跌或动量未起" : z_abs < 0.5 ? "偏离 < 0.5σ，等待" : "未达到信号条件"
+lab_reason = anchor_collapse ? "Anchor collapse blocked (伪回归拦截)" : not rho_valid ? "κ_P,adj <= 0 or insufficient t-stat" : not recovery_valid ? "q must be in (0,1)" : not annual_vol_valid ? "need valid causal vol" : lab_buy ? "Discount + 止跌 + 边际达标" : lab_sell ? "Premium + 溢价边际达标" : lab_deep_discount ? "Below GetDelta lower band" : lab_overheat ? "Above GetDelta upper band" : lab_wait_stop ? "Discount but 成本仍跌或动量未起" : z_abs < 0.5 ? "偏离 < 0.5σ，等待" : "未达到信号条件"
 
 // ============================================================
-// Plots（极简单色：黑/灰/蓝/橙）
+// Plots: Low-Saturation Academic Palette & Clean Pen-Lift (style_linebr)
 // ============================================================
-// MA / BBI 主线：保留辨识度高的暖色调
-plot(ma21, color=color.new(#f47608, 0), title="200", linewidth=2)
-plot(ma55, color=color.new(#e49b13, 0), title="55", linewidth=2)
-plot(BBI, color=color.new(#000000, 50), linewidth=2, title="BBI")
+plot(show_ma ? ma21 : na, color=color.new(#7c5821, 15), title="Trend MA", linewidth=2)
+plot(show_ma ? ma55 : na, color=color.new(#475569, 20), title="Slow MA", linewidth=1)
+plot(show_bbi ? BBI : na, color=color.new(#1e293b, 35), linewidth=1, title="BBI")
 
-plotshape(buy_cond, title="MA Buy", style=shape.triangleup, location=location.belowbar, color=color.new(color.lime, 35), text="Buy", textcolor=color.new(color.lime, 35), size=size.normal)
-plotshape(sell_cond, title="MA Sell", style=shape.triangledown, location=location.abovebar, color=color.new(color.red, 35), text="Sell", textcolor=color.new(color.red, 35), size=size.normal)
+plotshape(buy_cond, title="MA Buy", style=shape.triangleup, location=location.belowbar, color=color.new(#0f6b58, 20), text="MA+", textcolor=color.new(#0f6b58, 20), size=size.tiny)
+plotshape(sell_cond, title="MA Sell", style=shape.triangledown, location=location.abovebar, color=color.new(#8b1e24, 20), text="MA-", textcolor=color.new(#8b1e24, 20), size=size.tiny)
 
-// Cost band：紫罗兰主锚 + 红/绿上下沿（白底优化，下冷上暖）
-cost_low_plot = plot(show_lab and show_cost_band ? cost_low : na, title="ML Cost Low", color=color.new(#059669, 15), linewidth=2)
-cost_high_plot = plot(show_lab and show_cost_band ? cost_high : na, title="ML Cost High", color=color.new(#dc2626, 15), linewidth=2)
-plot(show_lab and show_cost_band ? cost_anchor : na, title="ML Cost", color=color.new(#7c3aed, 0), linewidth=3)
-// 不填充 cost zone（极简风格）
-fill(cost_low_plot, cost_high_plot, color=na, title="ML Cost Zone")
+cost_low_plot = plot(show_lab and show_cost_band ? cost_low : na, title="ML Cost Low", color=color.new(#1b4b7a, 20), linewidth=band_line_width)
+cost_high_plot = plot(show_lab and show_cost_band ? cost_high : na, title="ML Cost High", color=color.new(#8b1e24, 20), linewidth=band_line_width)
+plot(show_lab and show_cost_band ? cost_anchor : na, title="ML Cost", color=color.new(#0f6b58, 0), linewidth=cost_line_width)
+fill(cost_low_plot, cost_high_plot, color=show_lab and show_cost_band and show_band_fill ? color.new(#0f6b58, 94) : na, title="ML Cost Zone")
 
-// GetDelta band：与成本沿同色系但更淡（下青上橙，与短头红区分层级）
-plot(show_lab and show_delta_band ? long_low : na, title="GetDelta Long Low", color=color.new(#0891b2, 55), linewidth=1)
-plot(show_lab and show_delta_band ? long_high : na, title="GetDelta Long High", color=color.new(#f97316, 55), linewidth=1)
-plot(show_lab and show_delta_band ? short_high : na, title="GetDelta Short High", color=color.new(#dc2626, 50), linewidth=1)
-plot(show_lab and show_lp_band ? lp_lower : na, title="LP Range Low", color=color.new(#a855f7, 40), linewidth=1, style=plot.style_circles)
-plot(show_lab and show_lp_band ? lp_upper : na, title="LP Range High", color=color.new(#a855f7, 40), linewidth=1, style=plot.style_circles)
+allow_long_delta = delta_band_mode == "Long" or delta_band_mode == "Both" or (delta_band_mode == "Auto" and not cycle_side_short)
+allow_short_delta = delta_band_mode == "Short" or delta_band_mode == "Both" or (delta_band_mode == "Auto" and cycle_side_short)
 
-// 折扣 / 溢价区背景：极淡（绿冷红暖）
-bgcolor(show_lab and show_lab_bg and below_cost ? color.new(#10b981, 95) : na, title="Discount BG")
-bgcolor(show_lab and show_lab_bg and above_cost ? color.new(#dc2626, 95) : na, title="Premium BG")
+// CRITICAL: style=plot.style_linebr lifts the pen on `na` bars instead of drawing straight diagonal bridges!
+delta_ll_plot = plot(show_lab and show_delta_band and allow_long_delta ? long_low : na, title="GetDelta Long Low", color=color.new(#1b4b7a, 25), linewidth=band_line_width, style=plot.style_linebr)
+delta_lh_plot = plot(show_lab and show_delta_band and allow_long_delta ? long_high : na, title="GetDelta Long High", color=color.new(#8a5600, 25), linewidth=band_line_width, style=plot.style_linebr)
+delta_sl_plot = plot(show_lab and show_delta_band and allow_short_delta ? short_low : na, title="GetDelta Short Low", color=color.new(#475569, 30), linewidth=band_line_width, style=plot.style_linebr)
+delta_sh_plot = plot(show_lab and show_delta_band and allow_short_delta ? short_high : na, title="GetDelta Short High", color=color.new(#8b1e24, 25), linewidth=band_line_width, style=plot.style_linebr)
+fill(delta_ll_plot, delta_lh_plot, color=show_lab and show_delta_band and show_band_fill and allow_long_delta ? color.new(#1b4b7a, 95) : na, title="GetDelta Long Fill")
+fill(delta_sl_plot, delta_sh_plot, color=show_lab and show_delta_band and show_band_fill and allow_short_delta ? color.new(#8b1e24, 95) : na, title="GetDelta Short Fill")
 
-// 信号 plotshape（5 类核心信号，下冷上暖）
-plotshape(lab_buy_sig, title="ML Low Buy", style=shape.triangleup, location=location.belowbar, color=color.new(#10b981, 15), size=size.small)
-plotshape(lab_wait_sig, title="ML Wait Stop", style=shape.circle, location=location.belowbar, color=color.new(#0891b2, 50), size=size.tiny)
-plotshape(lab_deep_sig, title="ML Deep Discount", style=shape.diamond, location=location.belowbar, color=color.new(#7c3aed, 25), size=size.tiny)
-plotshape(lab_sell_sig, title="ML Trim", style=shape.triangledown, location=location.abovebar, color=color.new(#f97316, 15), size=size.small)
-plotshape(lab_overheat_sig, title="ML No Chase", style=shape.xcross, location=location.abovebar, color=color.new(#dc2626, 25), size=size.tiny)
+plot(show_lab and show_lp_band ? lp_lower : na, title="LP Range Low", color=color.new(#526071, 45), linewidth=1, style=plot.style_linebr)
+plot(show_lab and show_lp_band ? lp_upper : na, title="LP Range High", color=color.new(#526071, 45), linewidth=1, style=plot.style_linebr)
 
-// ============================================================
-// Pinbar
-// ============================================================
+bgcolor(show_lab and show_lab_bg and below_cost ? color.new(#0f6b58, 95) : na, title="Discount BG")
+bgcolor(show_lab and show_lab_bg and above_cost ? color.new(#8b1e24, 95) : na, title="Premium BG")
+
+plotshape(show_signals and lab_buy_sig, title="ML Low Buy", style=shape.triangleup, location=location.belowbar, color=color.new(#0f6b58, 10), size=size.small)
+plotshape(show_signals and lab_wait_sig, title="ML Wait Stop", style=shape.circle, location=location.belowbar, color=color.new(#1b4b7a, 35), size=size.tiny)
+plotshape(show_signals and lab_deep_sig, title="ML Deep Discount", style=shape.diamond, location=location.belowbar, color=color.new(#475569, 20), size=size.tiny)
+plotshape(show_signals and lab_sell_sig, title="ML Trim", style=shape.triangledown, location=location.abovebar, color=color.new(#8a5600, 10), size=size.small)
+plotshape(show_signals and lab_overheat_sig, title="ML No Chase", style=shape.xcross, location=location.abovebar, color=color.new(#8b1e24, 15), size=size.tiny)
+
+// Optional Pinbar Highlight
 body_size = math.abs(close - open)
 upper_wick = high - math.max(close, open)
 lower_wick = math.min(close, open) - low
-
 is_bull_pin = lower_wick > body_size * pin_ratio and lower_wick > upper_wick
 is_bear_pin = upper_wick > body_size * pin_ratio and upper_wick > lower_wick
 is_pinbar = show_pinbar and (is_bull_pin or is_bear_pin)
-
-p_open = is_pinbar ? open : na
-pin_high = is_pinbar ? high : na
-p_low_candle = is_pinbar ? low : na
-p_close = is_pinbar ? close : na
-
-barcolor(is_pinbar ? color.black : na, title="Pinbar Body Color")
-plotcandle(p_open, pin_high, p_low_candle, p_close, title="Pinbar Black Overlay", color=color.black, wickcolor=color.black, bordercolor=color.black)
+barcolor(is_pinbar ? #1e293b : na, title="Pinbar Body Color")
 
 // ============================================================
-// Status Panel
+// Status Panel (Low-Saturation Paper & Ink Table)
 // ============================================================
-var table lab_table = table.new(position.top_right, 2, 10, border_width=1)
-
+var table lab_table = table.new(position.top_right, 2, 11, border_width=1)
 if barstate.islast
-    table.clear(lab_table, 0, 0, 1, 9)
+    table.clear(lab_table, 0, 0, 1, 10)
 
 if barstate.islast and show_lab and show_lab_panel
-    state_color = lab_buy ? color.new(#10b981, 15) : lab_sell ? color.new(#f97316, 15) : lab_deep_discount ? color.new(#7c3aed, 75) : lab_overheat ? color.new(#dc2626, 75) : lab_wait_stop ? color.new(#0891b2, 75) : color.new(color.gray, 88)
-    table.cell(lab_table, 0, 0, "Market Lab", text_color=color.white, bgcolor=color.black)
-    profile_label = active_profile + " (auto: " + (auto_adapt ? "on" : "off") + (relax_mode ? ", relax" : "") + ")"
-    table.cell(lab_table, 1, 0, profile_label, text_color=color.white, bgcolor=color.black)
+    state_color = lab_buy ? color.new(#0f6b58, 82) : lab_sell ? color.new(#8a5600, 82) : lab_deep_discount ? color.new(#1b4b7a, 84) : lab_overheat ? color.new(#8b1e24, 84) : lab_wait_stop ? color.new(#475569, 86) : color.new(#cbd5e1, 70)
+    table.cell(lab_table, 0, 0, "Market Lab · " + (is_legacy_mode ? "v1 Legacy" : "v2.1 Exact"), text_color=#ffffff, bgcolor=#141923)
+    profile_label = active_profile + " · h=" + str.tostring(cost_half_life) + " · d=" + str.tostring(delta_slope, "#.##")
+    table.cell(lab_table, 1, 0, profile_label, text_color=#ffffff, bgcolor=#141923)
     if show_position_row
-        table.cell(lab_table, 0, 1, "Position", text_color=color.black, bgcolor=color.white)
-        table.cell(lab_table, 1, 1, position_label, text_color=color.black, bgcolor=color.white)
+        table.cell(lab_table, 0, 1, "Position / N_eff", text_color=#141923, bgcolor=#fdfdfb)
+        table.cell(lab_table, 1, 1, position_label + " (N_eff=" + str.tostring(is_legacy_mode ? cost_window : n_eff, "#.#") + ")", text_color=#141923, bgcolor=#fdfdfb)
     if show_match_row
-        table.cell(lab_table, 0, 2, "Match", text_color=color.black, bgcolor=color.white)
-        table.cell(lab_table, 1, 2, str.tostring(match_pct * 100, "#") + "%", text_color=color.black, bgcolor=color.white)
-    table.cell(lab_table, 0, 3, "State", text_color=color.black, bgcolor=color.white)
-    table.cell(lab_table, 1, 3, lab_state, text_color=color.black, bgcolor=state_color)
-    table.cell(lab_table, 0, 4, "Cost Dev", text_color=color.black, bgcolor=color.white)
-    table.cell(lab_table, 1, 4, str.tostring(cost_distance * 100, "#.##") + "%", text_color=color.black, bgcolor=color.white)
-    table.cell(lab_table, 0, 5, "Z (H=" + (formula_ready ? str.tostring(formula_horizon_sessions) : "—") + " sessions)", text_color=color.black, bgcolor=color.white)
-    table.cell(lab_table, 1, 5, str.tostring(z_score, "#.##") + "σ · " + z_strength, text_color=color.black, bgcolor=color.white)
-    table.cell(lab_table, 0, 6, "Ann Vol", text_color=color.black, bgcolor=color.white)
-    table.cell(lab_table, 1, 6, str.tostring(annual_vol * 100, "#.##") + "%", text_color=color.black, bgcolor=color.white)
-    table.cell(lab_table, 0, 7, "ATR%", text_color=color.black, bgcolor=color.white)
-    table.cell(lab_table, 1, 7, str.tostring(atr_pct * 100, "#.##") + "%", text_color=color.black, bgcolor=color.white)
-    table.cell(lab_table, 0, 8, "Cost", text_color=color.black, bgcolor=color.white)
-    table.cell(lab_table, 1, 8, str.tostring(cost_anchor, "#.##"), text_color=color.black, bgcolor=color.white)
-    table.cell(lab_table, 0, 9, "Reason", text_color=color.black, bgcolor=color.white)
-    table.cell(lab_table, 1, 9, lab_reason, text_color=color.black, bgcolor=color.white)
+        table.cell(lab_table, 0, 2, "Match / d*", text_color=#141923, bgcolor=#fdfdfb)
+        d_star_txt = not na(self_dual_d) ? " · d*=" + str.tostring(self_dual_d * 100.0, "#.#") + "%" : ""
+        table.cell(lab_table, 1, 2, (not na(match_pct) ? str.tostring(match_pct * 100.0, "#") + "%" : "—") + d_star_txt, text_color=#141923, bgcolor=#fdfdfb)
+    table.cell(lab_table, 0, 3, "State", text_color=#141923, bgcolor=#fdfdfb)
+    table.cell(lab_table, 1, 3, lab_state, text_color=#141923, bgcolor=state_color)
+    table.cell(lab_table, 0, 4, "Cost Anchor", text_color=#141923, bgcolor=#fdfdfb)
+    table.cell(lab_table, 1, 4, str.tostring(cost_anchor, "#.##") + " (" + str.tostring(cost_distance * 100.0, "#.##") + "%)", text_color=#141923, bgcolor=#fdfdfb)
+    table.cell(lab_table, 0, 5, "Orthogonal MR", text_color=#141923, bgcolor=#fdfdfb)
+    mr_txt = is_legacy_mode ? ("ρ=" + str.tostring(rho, "#.###")) : (not na(v2_kappa_p_adj) ? "κ_P=" + str.tostring(v2_kappa_p_adj, "#.###") + " / HL=" + (not na(half_life_sessions) ? str.tostring(half_life_sessions, "#.#") + "b" : "—") : "—")
+    table.cell(lab_table, 1, 5, mr_txt, text_color=#141923, bgcolor=#fdfdfb)
+    table.cell(lab_table, 0, 6, "Z (H=" + (formula_ready ? str.tostring(formula_horizon_sessions) : "—") + "b)", text_color=#141923, bgcolor=#fdfdfb)
+    table.cell(lab_table, 1, 6, (not na(z_score) ? str.tostring(z_score, "#.##") + "σ · " : "") + z_strength, text_color=#141923, bgcolor=#fdfdfb)
+    table.cell(lab_table, 0, 7, "σ_YZ Ann Vol", text_color=#141923, bgcolor=#fdfdfb)
+    table.cell(lab_table, 1, 7, str.tostring(annual_vol * 100.0, "#.##") + "% (k*=" + str.tostring(k_yz_opt, "#.###") + ")", text_color=#141923, bgcolor=#fdfdfb)
+    table.cell(lab_table, 0, 8, "ATR%", text_color=#141923, bgcolor=#fdfdfb)
+    table.cell(lab_table, 1, 8, str.tostring(atr_pct * 100.0, "#.##") + "%", text_color=#141923, bgcolor=#fdfdfb)
+    table.cell(lab_table, 0, 9, "GetDelta Corridor", text_color=#141923, bgcolor=#fdfdfb)
+    corridor_txt = formula_ready ? ("[" + str.tostring(cycle_side_short ? short_low : long_low, "#.##") + ", " + str.tostring(cycle_side_short ? short_high : long_high, "#.##") + "]") : "Gated (na)"
+    table.cell(lab_table, 1, 9, corridor_txt, text_color=#141923, bgcolor=#fdfdfb)
+    table.cell(lab_table, 0, 10, "Reason", text_color=#141923, bgcolor=#fdfdfb)
+    table.cell(lab_table, 1, 10, lab_reason, text_color=#141923, bgcolor=#fdfdfb)
 
-// ============================================================
-// Legend（5 类核心信号）
-// ============================================================
 var table legend_table = table.new(position.bottom_right, 2, 6, border_width=1)
 if barstate.islast
     table.clear(legend_table, 0, 0, 1, 5)
 
 if barstate.islast and show_lab and show_legend
-    table.cell(legend_table, 0, 0, "Symbol", text_color=color.white, bgcolor=color.black)
-    table.cell(legend_table, 1, 0, "Meaning", text_color=color.white, bgcolor=color.black)
-    table.cell(legend_table, 0, 1, "▲", text_color=#10b981, bgcolor=color.white)
-    table.cell(legend_table, 1, 1, "Low Buy", text_color=color.black, bgcolor=color.white)
-    table.cell(legend_table, 0, 2, "●", text_color=#0891b2, bgcolor=color.white)
-    table.cell(legend_table, 1, 2, "Wait Stop", text_color=color.black, bgcolor=color.white)
-    table.cell(legend_table, 0, 3, "◆", text_color=#7c3aed, bgcolor=color.white)
-    table.cell(legend_table, 1, 3, "Deep Discount", text_color=color.black, bgcolor=color.white)
-    table.cell(legend_table, 0, 4, "▼", text_color=#f97316, bgcolor=color.white)
-    table.cell(legend_table, 1, 4, "Trim", text_color=color.black, bgcolor=color.white)
-    table.cell(legend_table, 0, 5, "✕", text_color=#dc2626, bgcolor=color.white)
-    table.cell(legend_table, 1, 5, "No Chase", text_color=color.black, bgcolor=color.white)
+    table.cell(legend_table, 0, 0, "Symbol", text_color=#ffffff, bgcolor=#141923)
+    table.cell(legend_table, 1, 0, "Meaning", text_color=#ffffff, bgcolor=#141923)
+    table.cell(legend_table, 0, 1, "▲", text_color=#0f6b58, bgcolor=#fdfdfb)
+    table.cell(legend_table, 1, 1, "Low Buy", text_color=#141923, bgcolor=#fdfdfb)
+    table.cell(legend_table, 0, 2, "●", text_color=#1b4b7a, bgcolor=#fdfdfb)
+    table.cell(legend_table, 1, 2, "Wait Stop", text_color=#141923, bgcolor=#fdfdfb)
+    table.cell(legend_table, 0, 3, "◆", text_color=#475569, bgcolor=#fdfdfb)
+    table.cell(legend_table, 1, 3, "Deep Discount", text_color=#141923, bgcolor=#fdfdfb)
+    table.cell(legend_table, 0, 4, "▼", text_color=#8a5600, bgcolor=#fdfdfb)
+    table.cell(legend_table, 1, 4, "Trim", text_color=#141923, bgcolor=#fdfdfb)
+    table.cell(legend_table, 0, 5, "✕", text_color=#8b1e24, bgcolor=#fdfdfb)
+    table.cell(legend_table, 1, 5, "No Chase", text_color=#141923, bgcolor=#fdfdfb)
 
 // ============================================================
 // Alerts
