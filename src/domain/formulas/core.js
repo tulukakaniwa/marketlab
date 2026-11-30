@@ -14,13 +14,19 @@ export {
   riskSurface,
 } from './options.js'
 export { resolveAnnualBars } from './deltaBandOperators.js'
-export { getExponentialDeltaBands, invertExponentialDeltaBand } from './exponentialDeltaBands.js'
+export {
+  getExponentialDeltaBands,
+  invertExponentialDeltaBand,
+  mobiusReciprocalDelta,
+  neutralSelfDualDelta,
+} from './exponentialDeltaBands.js'
 export {
   computeExactConvexityBleed,
   concentratedLpCurvature,
   concentratedLpDerivative,
   concentratedLpValue,
   exactBregmanLoss,
+  gaussianDeadbandAttenuation,
 } from './exactConvexityBleed.js'
 export { decomposeAnchoredMeanReversion } from './orthogonalMeanReversion.js'
 export { solveOuBarrierPassage } from './ouBarrierPassage.js'

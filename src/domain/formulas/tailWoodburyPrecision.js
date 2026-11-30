@@ -180,8 +180,13 @@ export function solveTailAwareWoodburyPrecision({
   }
 
   let fTailEnergy = 0
-  for (const s of crashIndices) fTailEnergy += marketRet[s] * marketRet[s]
-  const fTailVar = Math.max(minFactorVar, fTailEnergy / crashFrameCount)
+  let fTailSum = 0
+  for (const s of crashIndices) {
+    fTailEnergy += marketRet[s] * marketRet[s]
+    fTailSum += marketRet[s]
+  }
+  const fTailRawSecondMoment = fTailEnergy / crashFrameCount
+  const tailMeanMarketReturn = fTailSum / crashFrameCount
 
   const normalMeans = rawSlice.map((row, i) => {
     let sum = 0
@@ -231,16 +236,23 @@ export function solveTailAwareWoodburyPrecision({
     return Math.max(minIdioVar, blended)
   })
   const B_tail = tailBetas.map((b) => [b])
-  const F_tail = [[fTailVar]]
-
   const clampedTailWeight = Math.max(0, Math.min(0.95, isFiniteNum(tailWeight) ? tailWeight : 0.5))
   const minFrames = Math.max(1, Math.floor(Number(minTailFrames) || 3))
   const alpha = clampedTailWeight * Math.min(1, crashFrameCount / minFrames)
+  // Exact Law of Total Covariance for 2-regime mixture (1 - alpha)*P_0 + alpha*P_tail:
+  // Cov(r) = (1 - alpha)*Sigma_0 + alpha*[D_tail + B_tail * Var(r_m | tail) * B_tail^T] + alpha*(1 - alpha)*B_tail*mu_{m,tail}^2*B_tail^T
+  //        = D_aug + (1 - alpha)*B_0 F_0 B_0^T + alpha * [E[r_m^2 | tail] - alpha * E[r_m | tail]^2] * B_tail B_tail^T.
+  const fTailExactMixtureVar = Math.max(
+    minFactorVar,
+    fTailRawSecondMoment - alpha * tailMeanMarketReturn * tailMeanMarketReturn,
+  )
+  const fTailVar = Math.max(minFactorVar, fTailRawSecondMoment)
+  const F_tail = [[fTailVar]]
   const sqrtBase = Math.sqrt(1 - alpha)
   const sqrtTail = Math.sqrt(alpha)
 
   const B_aug = baseModel.B.map((row, i) => [...row.map((v) => v * sqrtBase), tailBetas[i] * sqrtTail])
-  const F_aug = blockDiagF(baseModel.F, fTailVar)
+  const F_aug = blockDiagF(baseModel.F, fTailExactMixtureVar)
   const D_aug = baseModel.D.map((dBase, i) => Math.max(minIdioVar, (1 - alpha) * dBase + alpha * D_tail[i]))
 
   const operator = solveWoodburyPrecision({ B: B_aug, F: F_aug, D: D_aug })
@@ -295,6 +307,8 @@ export function solveTailAwareWoodburyPrecision({
     baseModel,
     tailBetaMap,
     crashFrameCount,
+    tailMeanMarketReturn,
+    fTailExactMixtureVar,
     tailFactorVarianceShare,
     penaltyAppliedSymbols,
     tailWeight: alpha,

@@ -124,7 +124,6 @@ export function buildInvariantMarketStatePath(rows, barsPerYearOrOptions = null,
 
   const yzPath = buildYangZhangVolatilityPath(rows, {
     barsPerYear: annualBars,
-    nEffSeries,
     halfLifeBars,
   })
 
