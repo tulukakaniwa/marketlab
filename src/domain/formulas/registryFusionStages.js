@@ -79,7 +79,7 @@ export const formulaFusionStages = [
     id: 'mean-reversion',
     layer: '二阶',
     label: '正交均值回归与 OU 穿越',
-    role: '正交分解 Δln P_t 与 Δln A_t + Hurwicz–Kendall 修正 + 统一 OU 双吸收壁求解，拦截慢熊锚跌伪回归',
+    role: '正交分解 Δln P_t 与 Δln A_t + Stambaugh–Kendall 二元偏误修正 + 对数坐标 OU 双吸收壁求解，拦截慢熊锚跌伪回归',
     inputs: ['价格序列 P_t', '成本锚序列 A_t', '止盈壁 T / 止损壁 S'],
     outputs: [
       'kappaPAdj（价格主动回归率）',

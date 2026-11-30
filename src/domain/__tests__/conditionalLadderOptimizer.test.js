@@ -92,10 +92,33 @@ describe('optimizeConditionalLadderWeights (R4.1)', () => {
 
     expect(buyOpt.allBlocked).toBe(false)
     expect(sellOpt.allBlocked).toBe(false)
+    expect(buyOpt.kktResidual).toBeLessThan(1e-12)
+    expect(sellOpt.kktResidual).toBeLessThan(1e-12)
     expect(sellOpt.weights[0]).toBeGreaterThan(0)
     for (let i = 0; i < 3; i += 1) {
-      expect(Math.abs(sellOpt.rungMetrics[i].fillProb - buyOpt.rungMetrics[i].fillProb)).toBeLessThan(0.05)
-      expect(Math.abs(sellOpt.weights[i] - buyOpt.weights[i])).toBeLessThan(0.05)
+      expect(Math.abs(sellOpt.rungMetrics[i].fillProb - buyOpt.rungMetrics[i].fillProb)).toBeLessThan(0.01)
+      expect(Math.abs(sellOpt.weights[i] - buyOpt.weights[i])).toBeLessThan(0.01)
+    }
+
+    // Exact reciprocal rungs J(P_j) = P0^2 / P_j exhibit machine-precision (< 1e-13) mirror invariance
+    const exactRecipSellRungs = buyRungs.map((r) => ({ ...r, limitPrice: (p0 * p0) / r.limitPrice }))
+    const exactSellOpt = optimizeConditionalLadderWeights({
+      side: 'sell',
+      spotPrice: p0,
+      rungs: exactRecipSellRungs,
+      targetPrice: (p0 * p0) / 108,
+      stopPrice: (p0 * p0) / 91,
+      anchorPrice: (p0 * p0) / 108,
+      kappaP: 0.06,
+      muA: 0,
+      sigmaAnnual: 0.4,
+      barsPerYear: 365,
+      fundingRate: -0.0015,
+      feeRate: 0.001,
+    })
+    for (let i = 0; i < 3; i += 1) {
+      expect(Math.abs(exactSellOpt.rungMetrics[i].fillProb - buyOpt.rungMetrics[i].fillProb)).toBeLessThan(1e-13)
+      expect(Math.abs(exactSellOpt.weights[i] - buyOpt.weights[i])).toBeLessThan(1e-13)
     }
   })
 

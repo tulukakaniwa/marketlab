@@ -1,4 +1,6 @@
 const DEFAULT_HALF_LIFE_BARS = 16
+// Yang & Zhang (2000) conservative drift-buffered normalized RS variance constant (0.3309 at zero drift, 0.34 buffered)
+export const YANG_ZHANG_RS_VAR_COEFF = 0.34
 
 function resolveDecay({ decay, halfLifeBars } = {}) {
   if (Number.isFinite(decay) && decay > 0 && decay < 1) return decay
@@ -6,9 +8,31 @@ function resolveDecay({ decay, halfLifeBars } = {}) {
   return Math.pow(2, -1 / hl)
 }
 
-function kishWeight(effN) {
+/**
+ * Equal-weight Yang-Zhang minimum-variance combination weight:
+ *   k*(n) = V_RS / (V_RS + 2n / (n - 1)) = 0.34 / (1.34 + (n + 1) / (n - 1))
+ */
+export function kishWeight(effN) {
   if (!Number.isFinite(effN) || effN <= 1) return 0
-  return 0.34 / (1.34 + (effN + 1) / (effN - 1))
+  return YANG_ZHANG_RS_VAR_COEFF / (1 + YANG_ZHANG_RS_VAR_COEFF + (effN + 1) / (effN - 1))
+}
+
+/**
+ * Exact minimum-variance convex combination weight k*_w for general normalized weights w_i
+ * (sum w_i = 1, s2 = sum w_i^2, s3 = sum w_i^3):
+ *   Var(sigma^2_{OC,w}) = 2 * sigma^4 * (s2 - 2*s3 + s2^2) / (1 - s2)^2
+ *   Var(sigma^2_{RS,w}) = V_RS * sigma^4 * s2,   Cov(sigma^2_{OC,w}, sigma^2_{RS,w}) = 0
+ *   => k*_w = [V_RS * s2 * (1 - s2)^2] / [V_RS * s2 * (1 - s2)^2 + 2 * (s2 - 2*s3 + s2^2)]
+ * Collapses algebraically to kishWeight(n) when w_i = 1/n (s2 = 1/n, s3 = 1/n^2).
+ */
+export function optimalWeightedYzK(s2, s3, vRs = YANG_ZHANG_RS_VAR_COEFF) {
+  if (!Number.isFinite(s2) || !Number.isFinite(s3) || s2 <= 0 || s2 >= 1 - 1e-12) return 0
+  const oneMinusS2 = 1 - s2
+  const rsTerm = vRs * s2 * oneMinusS2 * oneMinusS2
+  const ocTrace = Math.max(0, s2 - 2 * s3 + s2 * s2)
+  const denom = rsTerm + 2 * ocTrace
+  if (!(denom > 0)) return 0
+  return Math.max(0, Math.min(1, rsTerm / denom))
 }
 
 function extractBarTerms(row, prevClose) {
@@ -102,6 +126,7 @@ export function buildYangZhangVolatilityPath(
   if (!Array.isArray(rows) || rows.length === 0) return []
   const beta = resolveDecay({ decay, halfLifeBars })
   const betaSq = beta * beta
+  const betaCube = betaSq * beta
   const hasAnnualScale = Number.isFinite(barsPerYear) && barsPerYear > 0
   const annualFactor = hasAnnualScale ? Math.sqrt(barsPerYear) : null
 
@@ -113,6 +138,7 @@ export function buildYangZhangVolatilityPath(
 
   let wC = 0
   let w2C = 0
+  let w3C = 0
   let meanC = 0
   let m2C = 0
   let rsEwmaSum = 0
@@ -136,6 +162,7 @@ export function buildYangZhangVolatilityPath(
 
       wC = beta * wC + 1
       w2C = betaSq * w2C + 1
+      w3C = betaCube * w3C + 1
       const deltaC = terms.c - meanC
       meanC += deltaC / wC
       m2C = beta * m2C + deltaC * (terms.c - meanC)
@@ -146,6 +173,7 @@ export function buildYangZhangVolatilityPath(
       m2O *= beta
       wC *= beta
       w2C *= betaSq
+      w3C *= betaCube
       m2C *= beta
       rsEwmaSum *= beta
     }
@@ -158,8 +186,11 @@ export function buildYangZhangVolatilityPath(
 
     const hasExternalNEff = Array.isArray(nEffSeries) || ArrayBuffer.isView(nEffSeries)
     const extNEff = hasExternalNEff && index < nEffSeries.length ? Number(nEffSeries[index]) : NaN
-    const effN = Number.isFinite(extNEff) && extNEff > 0 ? extNEff : nTimeC
-    const k = kishWeight(effN)
+    const useExternal = Number.isFinite(extNEff) && extNEff > 0
+    const effN = useExternal ? extNEff : nTimeC
+    const s2 = wC > 0 ? w2C / (wC * wC) : 1
+    const s3 = wC > 0 ? w3C / (wC * wC * wC) : 1
+    const k = useExternal ? kishWeight(extNEff) : optimalWeightedYzK(s2, s3)
     const varianceBar = Math.max(0, overnightVar + k * openCloseVar + (1 - k) * rogersSatchellVar)
     const sigmaBar = Math.sqrt(varianceBar)
     const annualVol = annualFactor !== null ? sigmaBar * annualFactor : null
@@ -168,8 +199,13 @@ export function buildYangZhangVolatilityPath(
       sigmaBar,
       annualVol,
       varianceBar,
+      overnightVar,
+      openCloseVar,
+      rogersSatchellVar,
       k,
       nEff: effN,
+      s2,
+      s3,
     }
   })
 }

@@ -149,13 +149,22 @@ def decompose_anchored_mr(prices: list[float], anchors: list[float]) -> dict:
     sxp = sum((p[0] - xb) * (p[1] - ypb) for p in pairs)
     sxa = sum((p[0] - xb) * (p[2] - yab) for p in pairs)
     spp = sum((p[1] - ypb) ** 2 for p in pairs)
+    saa = sum((p[2] - yab) ** 2 for p in pairs)
+    spa = sum((p[1] - ypb) * (p[2] - yab) for p in pairs)
     kappa_p = -sxp / sxx
-    r_squared_p = max(0.0, min(1.0, (sxp * sxp) / (sxx * spp))) if spp > 1e-18 else 0.0
-    noise_ratio = 1.0 - r_squared_p
-    kappa_p_adj = (t * kappa_p - 4.0 * noise_ratio) / (t - 3.0 * noise_ratio)
-    sse_p = max(0.0, spp - (sxp * sxp) / sxx)
-    t_stat_p = kappa_p / math.sqrt(sse_p / ((t - 2) * sxx)) if (t > 2 and sse_p > 1e-18) else (float("inf") if kappa_p > 0 else 0.0)
     kappa_a = sxa / sxx
+    sse_p = max(0.0, spp - (sxp * sxp) / sxx)
+    sse_a = max(0.0, saa - (sxa * sxa) / sxx)
+    sse_pa = spa - (sxp * sxa) / sxx
+    sse_u = max(0.0, sse_p - 2.0 * sse_pa + sse_a)
+    rho_state = max(-0.999, min(1.5, 1.0 - (kappa_p + kappa_a)))
+    noise_scale = max(sse_p + sse_a, sxx, 1e-30)
+    if t > 3 and sse_u > 1e-16 * noise_scale:
+        gamma_pu = max(-4.0, min(4.0, (sse_p - sse_pa) / sse_u))
+        kappa_p_adj = kappa_p - gamma_pu * (1.0 + 3.0 * rho_state) / (t - 3.0)
+    else:
+        kappa_p_adj = kappa_p
+    t_stat_p = kappa_p / math.sqrt(sse_p / ((t - 2) * sxx)) if (t > 2 and sse_p > 1e-18) else (float("inf") if kappa_p > 0 else 0.0)
     mu_a = yab - kappa_a * xb
     return {
         "kappaP": kappa_p,
@@ -325,8 +334,8 @@ def js_values(yz_rows: list[dict], mr_prices: list[float], mr_anchors: list[floa
       const ouInteriorBuy = solveOuBarrierPassage({{ spotPrice: 100, anchorPrice: 108, stopPrice: 92, targetPrice: 112, side: 'buy', kappaP: 0.15, muA: 0.001, sigmaAnnual: 0.25, barsPerYear: 35040, gridSize: 160 }})
       const ouInteriorSell = solveOuBarrierPassage({{ spotPrice: 100, anchorPrice: 92, stopPrice: 108, targetPrice: 88, side: 'sell', kappaP: 0.15, muA: -0.001, sigmaAnnual: 0.25, barsPerYear: 35040, gridSize: 160 }})
       const ouExtremeTrap = solveOuBarrierPassage({{ spotPrice: 100, anchorPrice: 105, stopPrice: 90, targetPrice: 110, side: 'buy', kappaP: 0.2, muA: -0.005, sigmaAnnual: 0.02, barsPerYear: 105120 }})
-      const ouZeroDrift = solveOuBarrierPassage({{ spotPrice: 100, anchorPrice: 100, stopPrice: 80, targetPrice: 120, side: 'buy', kappaP: 0, muA: 0, sigmaAnnual: 0.5, barsPerYear: 365, gridSize: 300 }})
-      const ouLogMartingale = solveOuBarrierPassage({{ spotPrice: 100, anchorPrice: 100, stopPrice: 80, targetPrice: 120, side: 'buy', kappaP: 0, muA: (0.5 * 0.5) / (2 * 365), sigmaAnnual: 0.5, barsPerYear: 365, gridSize: 300 }})
+      const ouLogMartingale = solveOuBarrierPassage({{ spotPrice: 100, anchorPrice: 100, stopPrice: 80, targetPrice: 120, side: 'buy', kappaP: 0, muA: 0, sigmaAnnual: 0.5, barsPerYear: 365, gridSize: 300 }})
+      const ouPriceMartingale = solveOuBarrierPassage({{ spotPrice: 100, anchorPrice: 100, stopPrice: 80, targetPrice: 120, side: 'buy', kappaP: 0, muA: -(0.5 * 0.5) / (2 * 365), sigmaAnnual: 0.5, barsPerYear: 365, gridSize: 300 }})
       const bs = blackScholes({{ entryPrice: 100, strikePrice: 105, timeToExpirySessions: 30, iv: 0.4, riskFreeRate: 0.04, type: 'put', tradingDaysPerYear: 365 }})
       const bach = bachelierOption({{ entryPrice: 100, strikePrice: 105, timeToExpirySessions: 30, normalVol: 40, riskFreeRate: 0.04, type: 'put', tradingDaysPerYear: 365 }})
       const bachCarry = bachelierCarryOption({{ entryPrice: 100, strikePrice: 105, timeToExpirySessions: 30, normalVol: 40, riskFreeRate: 0.04, dividendYield: 0.01, type: 'put', tradingDaysPerYear: 365 }})
@@ -342,7 +351,7 @@ def js_values(yz_rows: list[dict], mr_prices: list[float], mr_anchors: list[floa
       const mr = meanReversionHalfLife({{ costDistanceSeries: [-0.1, -0.08, -0.064, -0.0512, -0.04096, -0.032768] }})
       const qh = deriveFiniteQuantileHorizon({{ entryPrice: 90, anchorPrice: 100, recoveryFraction: 0.68, halfLifeBars: mr.halfLifeBars, annualVol: 0.6, barsPerYear: 35040 }})
       const qRejected = deriveFiniteQuantileHorizon({{ entryPrice: 90, anchorPrice: 100, recoveryFraction: 1, halfLifeBars: mr.halfLifeBars }})
-      console.log(JSON.stringify({{ bands, inv, highVolBands, highVolInv, padeLegacy, padeNull, bregman, exactBleedJump, yz, yzDoji, orthoMr, orthoBear, ouBuy, ouSell, ouInteriorBuy, ouInteriorSell, ouExtremeTrap, ouZeroDrift, ouLogMartingale, bs, bach, bachCarry, lp, il, ce, funding, bleed, crypto15mScale, us1hScale, bands15m, bandsUs1h, mr, qh, qRejected }}))
+      console.log(JSON.stringify({{ bands, inv, highVolBands, highVolInv, padeLegacy, padeNull, bregman, exactBleedJump, yz, yzDoji, orthoMr, orthoBear, ouBuy, ouSell, ouInteriorBuy, ouInteriorSell, ouExtremeTrap, ouPriceMartingale, ouLogMartingale, bs, bach, bachCarry, lp, il, ce, funding, bleed, crypto15mScale, us1hScale, bands15m, bandsUs1h, mr, qh, qRejected }}))
     """
     result = subprocess.run(["node", "--input-type=module", "-e", code], cwd=ROOT, check=True, capture_output=True, text=True)
     return json.loads(result.stdout)
@@ -383,7 +392,7 @@ def main() -> int:
         "bregman": exact_bregman_loss(100, 82, py_bands["longCost"], py_bands["ratio"]),
         "yz": compute_yang_zhang_volatility(yz_rows, 365),
         "orthoMr": decompose_anchored_mr(mr_prices, mr_anchors),
-        "ouZeroDriftU": (100 - 80) / (120 - 80),
+        "ouPriceMartingaleU": (100 - 80) / (120 - 80),
         "ouLogMartingaleU": math.log(100 / 80) / math.log(120 / 80),
         "bs": black_scholes(100, 105, 30, 0.4, 0.04, "put", 365),
         "bach": bachelier(100, 105, 30, 40, 0.04, "put", 365),
@@ -417,7 +426,7 @@ def main() -> int:
         ("ortho-mr.kappaP", js["orthoMr"]["kappaP"], py["orthoMr"]["kappaP"]),
         ("ortho-mr.kappaPAdj", js["orthoMr"]["kappaPAdj"], py["orthoMr"]["kappaPAdj"]),
         ("ortho-mr.tStatP", js["orthoMr"]["tStatP"], py["orthoMr"]["tStatP"]),
-        ("ou-zero-drift.uTargetProb", js["ouZeroDrift"]["uTargetProb"], py["ouZeroDriftU"]),
+        ("ou-price-martingale.uTargetProb", js["ouPriceMartingale"]["uTargetProb"], py["ouPriceMartingaleU"]),
         ("ou-log-martingale.uTargetProb", js["ouLogMartingale"]["uTargetProb"], py["ouLogMartingaleU"]),
         ("ou-buy.conservation", js["ouBuy"]["uTargetProb"] + js["ouBuy"]["stopProb"], 1.0),
         ("ou-sell.conservation", js["ouSell"]["uTargetProb"] + js["ouSell"]["stopProb"], 1.0),

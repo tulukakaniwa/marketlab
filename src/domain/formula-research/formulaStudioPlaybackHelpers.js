@@ -1,3 +1,4 @@
+import { computeStambaughKendallBias } from '../formulas/orthogonalMeanReversion.js'
 import { solveOuBarrierPassage } from '../formulas/ouBarrierPassage.js'
 import {
   computeFiniteHorizonCore,
@@ -30,6 +31,8 @@ export function createOnlineOrthogonalMrTracker() {
     sxP: 0,
     sxA: 0,
     sPP: 0,
+    sAA: 0,
+    sPA: 0,
   }
 }
 
@@ -43,6 +46,8 @@ function invalidMr(regime, st, extras = {}) {
     muP: null,
     muA: null,
     rhoPAdj: null,
+    rhoState: null,
+    stambaughGamma: null,
     halfLifeBars: null,
     rSquaredP: null,
     tStatP: null,
@@ -70,10 +75,13 @@ export function stepOnlineOrthogonalMr(st, price, anchor, minSamples = 12, minTS
       st.meanX += dx * invT
       st.meanYP += dyP * invT
       st.meanYA += dyA * invT
+      const postDyA = yA - st.meanYA
       st.sxx += dx * (x - st.meanX)
       st.sxP += dx * (yP - st.meanYP)
-      st.sxA += dx * (yA - st.meanYA)
+      st.sxA += dx * postDyA
       st.sPP += dyP * (yP - st.meanYP)
+      st.sAA += dyA * postDyA
+      st.sPA += dyP * postDyA
     }
     st.prevP = price
     st.prevA = anchor
@@ -92,6 +100,8 @@ export function stepOnlineOrthogonalMr(st, price, anchor, minSamples = 12, minTS
       muP: st.meanYP,
       muA: st.meanYA,
       rhoPAdj: 1,
+      rhoState: 1,
+      stambaughGamma: 0,
       rSquaredP: 0,
       tStatP: 0,
       anchorCollapseDetected: collapse,
@@ -103,11 +113,20 @@ export function stepOnlineOrthogonalMr(st, price, anchor, minSamples = 12, minTS
   const muA = st.meanYA - kappaA * st.meanX
   const rSquaredP = st.sPP > 1e-18 ? Math.max(0, Math.min(1, (st.sxP * st.sxP) / (st.sxx * st.sPP))) : 0
   const sseP = Math.max(0, st.sPP - (st.sxP * st.sxP) / st.sxx)
+  const sseA = Math.max(0, st.sAA - (st.sxA * st.sxA) / st.sxx)
+  const ssePA = st.sPA - (st.sxP * st.sxA) / st.sxx
   const tStatP = T > 2 && sseP > 1e-18 ? kappaP / Math.sqrt(sseP / ((T - 2) * st.sxx)) : kappaP > 0 ? Infinity : 0
-  const noiseRatio = 1 - rSquaredP
-  const kappaPAdj = (T * kappaP - 4 * noiseRatio) / (T - 3 * noiseRatio)
+  const { kappaPAdj, rhoState, stambaughGamma } = computeStambaughKendallBias({
+    kappaP,
+    kappaA,
+    sseP,
+    sseA,
+    ssePA,
+    sxx: st.sxx,
+    T,
+  })
   const rhoPAdj = Math.exp(-kappaPAdj)
-  const baseStats = { kappaP, kappaPAdj, kappaA, muP, muA, rhoPAdj, rSquaredP, tStatP }
+  const baseStats = { kappaP, kappaPAdj, kappaA, muP, muA, rhoPAdj, rhoState, stambaughGamma, rSquaredP, tStatP }
 
   if (kappaP >= 1 || kappaPAdj >= 1) return invalidMr('oscillating', st, baseStats)
   const sigmaX = Math.sqrt(st.sxx / T)

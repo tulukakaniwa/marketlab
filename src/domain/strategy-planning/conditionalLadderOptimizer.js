@@ -1,7 +1,9 @@
 import { solveOuBarrierPassage } from '../formulas/ouBarrierPassage.js'
+import { buildNestedStoppingDistribution, solveConicSharpeKkt } from './ladderConicKktSolver.js'
 
 const DEFAULT_FEE_RATE = 0.001
 const DEFAULT_TOXIC_THRESHOLD = 0.0005
+const DIAGONAL_RISK_RIDGE = 0.25
 
 function positive(value) {
   const n = Number(value)
@@ -13,12 +15,15 @@ function clamp01(value) {
 }
 
 function fallbackOuProb({ spot, anchor, stop, target, side, kappaP, muA, sigmaBar }) {
-  const mid = 0.5 * (spot + target)
-  const drift = kappaP * (anchor - mid) + muA * mid
-  const favorableDrift = side === 'buy' ? drift > 0 : drift < 0
-  const span = Math.abs(target - stop)
+  // If kappaP >= 1 (violating discrete non-oscillatory admissibility) or solver rejected ill-conditioned Peclet,
+  // apply conservative 0.5x log-distance fallback rather than inflating favorable drift without barrier solution.
+  const span = Math.abs(Math.log(target / stop))
   if (!(span > 0)) return 0
-  const distFromStop = Math.abs(spot - stop) / span
+  const distFromStop = Math.abs(Math.log(spot / stop)) / span
+  if (kappaP >= 1) return clamp01(distFromStop * 0.5)
+  const yMid = 0.5 * (Math.log(spot) + Math.log(target))
+  const drift = -kappaP * (yMid - Math.log(anchor)) + muA
+  const favorableDrift = side === 'buy' ? drift > 0 : drift < 0
   if (sigmaBar <= 0) return favorableDrift ? clamp01(distFromStop) : 0
   return favorableDrift ? clamp01(distFromStop) : clamp01(distFromStop * 0.5)
 }
@@ -39,7 +44,6 @@ function solveTouchBeforeTarget({
   if (side === 'buy') {
     if (rungPrice >= spot - tol) return 1
     if (!(rungPrice < spot && spot < target)) return 0
-    // Probability of hitting lower rungPrice before upper targetPrice
     const ou = solveOuBarrierPassage({
       spotPrice: spot,
       anchorPrice: anchor,
@@ -59,7 +63,6 @@ function solveTouchBeforeTarget({
 
   if (rungPrice <= spot + tol) return 1
   if (!(target < spot && spot < rungPrice)) return 0
-  // Probability of hitting upper rungPrice before lower targetPrice
   const ou = solveOuBarrierPassage({
     spotPrice: spot,
     anchorPrice: anchor,
@@ -95,12 +98,33 @@ function solveWinAfterFill({ rungPrice, target, stop, anchor, side, kappaP, muA,
   return fallbackOuProb({ spot: rungPrice, anchor, stop, target, side, kappaP, muA, sigmaBar })
 }
 
+function blockedResponse(rawRungs) {
+  return {
+    weights: rawRungs.map(() => 0),
+    normalizedWeights: rawRungs.map(() => 0),
+    rungMetrics: rawRungs.map((r) => ({
+      price: positive(r?.limitPrice ?? r?.price ?? r) ?? 0,
+      fillProb: 0,
+      conditionalWinProb: 0,
+      netMarginalExpectation: 0,
+      riskAdjustedScore: 0,
+      weight: 0,
+      blocked: true,
+    })),
+    covarianceMatrix: [],
+    kktResidual: 0,
+    portfolioSharpe: 0,
+    allBlocked: true,
+    fallbackMode: 'blocked',
+  }
+}
+
 /**
- * R4.1 Path-Conditioned Optimal Maker Ladder Weights:
- * Eliminates fixed [0.25, 0.35, 0.40] winner's curse by computing each rung's
- * OU touch probability p_fill,j, post-fill win probability u(P_j) modulated by
- * mirror-symmetric Funding-Memory toxic flow penalty q_{win|j}, and net marginal
- * expectation e_j. Rungs with e_j <= 0 are automatically zeroed (blocked: true).
+ * R4.1 Path-Conditioned Optimal Maker Ladder Weights via Strong Markov Nested Covariance & Exact Conic KKT:
+ * 1. Computes OU first-passage fill probabilities p_j and post-fill win probabilities u(P_j) on log-price coordinates;
+ * 2. Constructs the exact (2d + 1)-state nested stopping partition covariance Sigma >= 0;
+ * 3. Prunes negative-expectation rungs (e_j <= 0 => w_j* = 0) and solves the strictly convex conic QP
+ *    min_{z >= 0} 0.5 * z^T Sigma_reg z - e^T z for the unique global Sharpe-maximizing simplex allocation w*.
  */
 export function optimizeConditionalLadderWeights({
   side = 'buy',
@@ -127,41 +151,11 @@ export function optimizeConditionalLadderWeights({
   const rawRungs = Array.isArray(rungs) ? rungs : []
 
   if (!spot || !target || !stop || !safeSigma || !safeBars || rawRungs.length === 0) {
-    return {
-      weights: rawRungs.map(() => 0),
-      normalizedWeights: rawRungs.map(() => 0),
-      rungMetrics: rawRungs.map((r) => ({
-        price: positive(r?.limitPrice ?? r?.price ?? r) ?? 0,
-        fillProb: 0,
-        conditionalWinProb: 0,
-        netMarginalExpectation: 0,
-        riskAdjustedScore: 0,
-        weight: 0,
-        blocked: true,
-      })),
-      allBlocked: true,
-      fallbackMode: 'blocked',
-    }
+    return blockedResponse(rawRungs)
   }
 
   const validOrdering = safeSide === 'buy' ? stop < target : target < stop
-  if (!validOrdering) {
-    return {
-      weights: rawRungs.map(() => 0),
-      normalizedWeights: rawRungs.map(() => 0),
-      rungMetrics: rawRungs.map((r) => ({
-        price: positive(r?.limitPrice ?? r?.price ?? r) ?? 0,
-        fillProb: 0,
-        conditionalWinProb: 0,
-        netMarginalExpectation: 0,
-        riskAdjustedScore: 0,
-        weight: 0,
-        blocked: true,
-      })),
-      allBlocked: true,
-      fallbackMode: 'blocked',
-    }
-  }
+  if (!validOrdering) return blockedResponse(rawRungs)
 
   const resolvedAnchor = positive(anchorPrice) ?? target
   const safeKappa = Number.isFinite(kappaP) && kappaP >= 0 ? kappaP : 0.05
@@ -173,29 +167,28 @@ export function optimizeConditionalLadderWeights({
     Number.isFinite(toxicThreshold) && toxicThreshold > 0 ? toxicThreshold : DEFAULT_TOXIC_THRESHOLD
   const sigmaBar = safeSigma / Math.sqrt(safeBars)
 
-  // Mirror-symmetric crowding sign: long dip buyers suffer when fundingRate > 0;
-  // short fade sellers suffer when fundingRate < 0.
   const signedCrowding = safeSide === 'buy' ? safeFunding : -safeFunding
   const crowdingExcess = signedCrowding > safeToxicThresh ? (signedCrowding - safeToxicThresh) / safeToxicThresh : 0
-  const stopSpan = Math.max(Math.abs(spot - stop), spot * 1e-6)
+  const logStopSpan = Math.max(Math.abs(Math.log(spot / stop)), 1e-6)
 
-  const metrics = rawRungs.map((rung) => {
+  const metrics = rawRungs.map((rung) => ({
+    price: positive(rung?.limitPrice ?? rung?.price ?? rung) ?? 0,
+    fillProb: 0,
+    conditionalWinProb: 0,
+    netMarginalExpectation: -1,
+    riskAdjustedScore: 0,
+    weight: 0,
+    blocked: true,
+  }))
+
+  const validEntries = []
+  rawRungs.forEach((rung, origIdx) => {
     const price = positive(rung?.limitPrice ?? rung?.price ?? rung)
     const insideCorridor =
       price !== null && (safeSide === 'buy' ? stop < price && price < target : target < price && price < stop)
-    if (!insideCorridor) {
-      return {
-        price: price ?? 0,
-        fillProb: 0,
-        conditionalWinProb: 0,
-        netMarginalExpectation: -1,
-        riskAdjustedScore: 0,
-        weight: 0,
-        blocked: true,
-      }
-    }
+    if (!insideCorridor) return
 
-    const fillProb = solveTouchBeforeTarget({
+    const rawFillProb = solveTouchBeforeTarget({
       spot,
       rungPrice: price,
       target,
@@ -207,7 +200,6 @@ export function optimizeConditionalLadderWeights({
       barsPerYear: safeBars,
       sigmaBar,
     })
-
     const uWin = solveWinAfterFill({
       rungPrice: price,
       target,
@@ -220,39 +212,75 @@ export function optimizeConditionalLadderWeights({
       barsPerYear: safeBars,
       sigmaBar,
     })
-
-    const depthFrac = clamp01(Math.abs(spot - price) / stopSpan)
+    const depthFrac = clamp01(Math.abs(Math.log(spot / price)) / logStopSpan)
+    // Constitutive Assumption 5.3: Funding-crowding toxic flow hazard attenuation
     const toxicFactor = crowdingExcess > 0 ? Math.exp(-0.35 * crowdingExcess * (0.1 + depthFrac * depthFrac)) : 1
-    const conditionalWinProb = clamp01(uWin * toxicFactor)
+    // Log-return payoffs preserve exact J(P) = P0^2 / P reciprocal invariance
+    const rNet = Math.max(0, Math.abs(Math.log(target / price)) - safeFee)
+    const lNet = Math.abs(Math.log(price / stop)) + safeFee + 2 * safeSlip
 
-    const grossReward = Math.abs(target - price) / price
-    const grossLoss = Math.abs(price - stop) / price
-    const rNet = Math.max(0, grossReward - safeFee)
-    const lNet = grossLoss + safeFee + 2 * safeSlip
-    const netMarginalExpectation = fillProb * (conditionalWinProb * rNet - (1 - conditionalWinProb) * lNet)
-
-    const blocked = !(netMarginalExpectation > 0)
-    const sigmaJ = Math.max(lNet, sigmaBar, 1e-6)
-    const riskAdjustedScore = blocked ? 0 : netMarginalExpectation / sigmaJ
-
-    return {
+    validEntries.push({
+      origIdx,
       price,
+      rawFillProb,
+      uWin,
+      toxicFactor,
+      rNet,
+      lNet,
+    })
+  })
+
+  // Order from shallowest (closest to spot) to deepest (closest to stop)
+  validEntries.sort((a, b) => (safeSide === 'buy' ? b.price - a.price : a.price - b.price))
+
+  const dist = buildNestedStoppingDistribution(validEntries)
+  const activePositions = []
+  validEntries.forEach((entry, orderPos) => {
+    const fillProb = dist.fillProbs[orderPos]
+    const conditionalWinProb = dist.conditionalWinProbs[orderPos]
+    const netMarginalExpectation = dist.means[orderPos]
+    const blocked = !(netMarginalExpectation > 0)
+    const diagVar = dist.covariance[orderPos][orderPos]
+    const sigmaJ = Math.sqrt(Math.max(diagVar, entry.lNet * entry.lNet, sigmaBar * sigmaBar, 1e-12))
+
+    metrics[entry.origIdx] = {
+      price: entry.price,
       fillProb,
       conditionalWinProb,
       netMarginalExpectation,
-      riskAdjustedScore,
+      riskAdjustedScore: blocked ? 0 : netMarginalExpectation / sigmaJ,
       weight: 0,
       blocked,
     }
+    if (!blocked) activePositions.push(orderPos)
   })
 
-  const totalScore = metrics.reduce((sum, item) => sum + item.riskAdjustedScore, 0)
-  const allBlocked = !(totalScore > 0)
-  const weights = metrics.map((item) => (allBlocked ? 0 : item.riskAdjustedScore / totalScore))
-  metrics.forEach((item, idx) => {
-    item.weight = weights[idx]
-  })
+  let kktResidual = 0
+  let portfolioSharpe = 0
+  if (activePositions.length > 0) {
+    const activeE = activePositions.map((pos) => dist.means[pos])
+    const activeSigma = activePositions.map((rPos, rIdx) =>
+      activePositions.map((cPos, cIdx) => {
+        const baseCov = dist.covariance[rPos][cPos]
+        if (rIdx !== cIdx) return baseCov
+        const entry = validEntries[rPos]
+        const floorVar = Math.max(entry.lNet * entry.lNet, sigmaBar * sigmaBar, 1e-12)
+        return baseCov + DIAGONAL_RISK_RIDGE * floorVar
+      }),
+    )
+    const solved = solveConicSharpeKkt(activeSigma, activeE)
+    kktResidual = solved.kktResidual
+    portfolioSharpe = solved.sharpeRatio
+    activePositions.forEach((orderPos, actIdx) => {
+      const origIdx = validEntries[orderPos].origIdx
+      metrics[origIdx].weight = solved.weights[actIdx]
+      metrics[origIdx].riskAdjustedScore = solved.z[actIdx]
+    })
+  }
 
+  const weights = metrics.map((m) => m.weight)
+  const totalWeight = weights.reduce((s, w) => s + w, 0)
+  const allBlocked = !(totalWeight > 0)
   const fallbackMode = !allBlocked
     ? 'conditional-ladder'
     : safeKappa <= 0 || crowdingExcess >= 1
@@ -263,6 +291,9 @@ export function optimizeConditionalLadderWeights({
     weights,
     normalizedWeights: [...weights],
     rungMetrics: metrics,
+    covarianceMatrix: dist.covariance,
+    kktResidual,
+    portfolioSharpe,
     allBlocked,
     fallbackMode,
   }

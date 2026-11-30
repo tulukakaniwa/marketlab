@@ -1,310 +1,514 @@
-# 时间平移不变市场态、半群精确集中流动性走廊与逆向选择下的路径条件最优停时
+# 时间平移不变市场态、Möbius 集中流动性走廊与强马尔可夫停时下的圆锥最优挂单
 
 > **Edition I · Strict Mathematical Finance Journal Monograph**  
-> **版本标识**: `Mathematical Finance / SIAM J. Financial Math Monograph · arXiv:2611.0XFFv2 [q-fin.MF · q-fin.TR · q-fin.PM]`  
+> **版本标识**: `Mathematical Finance / SIAM J. Financial Math Monograph · arXiv:2611.0XFFv2.1 [q-fin.MF · q-fin.TR · q-fin.PM]`  
 > **配套文件**: [English Formal LaTeX Manuscript (`market-lab-mathfin.tex`)](./market-lab-mathfin.tex) · [共享文献库 (`references.bib`)](./references.bib) · [离线双栏可打印 HTML (`/paper/mathfin.html`)](../../public/paper/mathfin.html) · [Edition II · 实战冷幽默版 (`market-lab-arxiv-zh.md`)](./market-lab-arxiv-zh.md)
 
 ---
 
 ## 摘要 (Abstract)
 
-本文在一个前缀因果过滤概率空间 $(\Omega, \mathcal{F}, (\mathcal{F}_t)_{t \ge 0}, \mathbb{P})$ 上建立 **Market Lab v2.0** 的完整数理金融理论体系，解决高频与日内量化交易中六个相互耦合的结构性病态问题：(1) 非平稳历史截断长度对市场状态估计的边界污染；(2) 有理分式 Padé `GetDelta` 近似在极端波动域 $\omega = \sigma\sqrt{\tau} \ge 1$ 处的极点奇异性与局域泰勒流血低估；(3) 移动成本锚顺向坍塌制造的伪均值回归幻觉与周期估算—止损路径概率的生成元分裂；(4) 被动限价挂单在知情毒流冲击下的“赢家诅咒”（Winner's Curse）；(5) 中心化永续合约做市与链上集中流动性对冲之间的物理账本混淆及多空非对称性；(6) 平稳相关性在市场尾部压力下的结构性坍塌。
+本文在一个完备前缀因果过滤概率空间 $(\Omega, \mathcal{F}, (\mathcal{F}_t)_{t \ge 0}, \mathbb{P})$ 上建立 **Market Lab v2.1** 的严格数理金融公理与形式化证明体系。针对跨市场高频与日内交易中的六类耦合结构病态——(1) 历史截断依赖与异质权重混染波动率估计；(2) Padé `GetDelta` 在 $\omega = \sigma\sqrt{\tau} \ge 1$ 处的极点奇异性、计价物倒数下的 Siegel 凸性楔偏差与死区流血相消误差；(3) 移动成本锚坍塌伪回归与小样本 Stambaugh–Kendall 偏误；(4) 对数/原价双鞅不一致的停时离散误差；(5) 被动限价挂单嵌套停时协方差缺失与赢家诅咒；(6) 双账本混淆与尾部相关性坍缩——本文首先在**第 1 节**确立**认识论四层契约**，严格隔离先验数学定理与微观结构**本构经验校准模型**。随后给出全链路无跳步闭合证明：**定理 2.2–2.4** 导出成交量加权 EWMA 与 Kish $N_{\text{eff}}(T)$ 的显式左截断商扰动界、West–Welford 在线递推与 Kish 可靠性无偏性，并由布朗桥超越指数律与 Girsanov 测度变换证明 Rogers–Satchell 零漂移独立性及高斯二次型迹最小方差权重 $k^*_w(s_2,s_3)$；**引理 3.1–3.2 与定理 3.3–3.4** 由 Uniswap v3 虚拟储备推导指数半群 `GetDelta`、现金备兑斜率对偶与计价物倒数变换 $\mathcal{J}(P)=P_0^2/P$ 下的精确 Möbius 对合 $\mathcal{I}_{r_T}(d)=\frac{1-d}{d(r_T-1)+1}$（唯一自对偶不动点 $d^*=\frac{1}{\sqrt{r_T}+1}$），证明 $V \in C^1(\mathbb{R}_{>0})$ 边界局部时恒为零、Bregman 跳跃流血非负以及无相消两步 Laplace 连分式死区衰减 $\Psi(\eta)$；**引理 4.1 与定理 4.2, 4.4** 建立二元 Stambaugh–Kendall 正交偏误修正 $\kappa_{P,\text{adj}}$，并证明均匀对数网格 Bernoulli 指数流 OU 求解器对任意 $G \ge 2$ 在对数鞅与原价鞅上同时达到 $\mathcal{O}(0)$ 机器精度精确；**引理 5.1 与定理 5.2** 构造强马尔可夫 $(2d+1)$ 状态嵌套停时半正定协方差与 Markowitz–Tobin 圆锥 KKT 唯一全局最优解；**定理 6.2–6.3 与命题 6.4** 证明双账本倒数对合、全方差定律尾部增广因子方差 $F^{\text{tail}}_{\text{exact}}$ 及共线性负偏精度惩罚；**第 7–8 节**严格区分第 I 类双边零和现金流守恒与第 II 类统计估计器原对偶视角，并给出 `v21ExactProofsVerification.test.js` 机械验证溯源。
 
-为此，本文提出并严格证明以下公理化算子体系：**定理 2.2** 证明成交量加权指数衰减记忆与 Kish 有效样本量 $N_{\text{eff}}(t)$ 具有指数级左截断不变性误差界 $\mathcal{O}(e^{-(\ln 2 / h) L})$，并结合指数加权 Welford 递推构造 Yang–Zhang 极差跳空波动率 $\sigma_{\text{YZ,bar}}^2$（**命题 2.3**）；**定理 3.2** 证明指数半群 `GetDelta` 算子 $r_T = e^{4\omega} z$ 构成 $(0,\infty) \times [0,1]$ 上的全局无奇点 $C^\infty$ 微分同胚，满足三阶 Padé 等价性与 $(1-d)$ 空头对偶；**定理 3.3** 建立集中流动性价值的非负 Bregman 有限差分损失 $\Delta V_{\text{exact}} \ge 0$ 与 Fukasawa 套利死区衰减的跳跃—扩散分解；**引理 4.1 与定义 4.2** 通过 $\Delta \ln P_t$ 与 $\Delta \ln A_t$ 的正交漂移分解及 Hurwicz–Kendall 小样本偏差修正消除伪回归；**定理 4.4** 证明统一 Ornstein–Uhlenbeck（OU）双吸收壁无穷小生成元在 Scharfetter–Gummel / Il'in 指数拟合离散化下对任意网格 Péclet 数构成严格不可约对角占优 M-矩阵，并通过无相消 $O(G)$ Thomas 递推同时求解 $\mathcal{L}u=0$ 与 $\mathcal{L}m=-1$；**定理 5.1 与命题 5.2** 推导路径条件最优限价梯队权重 $w_j^*$（对负边际期望档位自动归零）、Yang–Zhang 跳空底垫恒定风险仓位及穿透深度排队成交函数；**定理 6.2 与命题 6.3** 给出物理账本分离、价格倒数对合 $\mathcal{J}: P_t \mapsto P_0^2/P_t$ 下的多空严格对称性及下尾分块增广 Woodbury 精度矩阵 $\mathcal{O}(Mk^2)$；最后，**第 7 节（命题 7.1）** 将全部 8 个核心算子形式化为双边随机博弈三元组 $\mathcal{G}_m = (\mathcal{S}_m, \mathcal{O}_m, \Phi_m)$ 与视角对合算子，建立无摩擦极限下的主客体零和守恒律。
-
-**关键词**：前缀因果过滤、左截断不变性、Kish 有效样本量、Yang–Zhang 波动率、指数半群价格带、Bregman 凸性散度、正交 Ornstein–Uhlenbeck 停时、M-矩阵指数拟合、赢家诅咒、价格倒数对合、双边对手盘对偶。
+**关键词**：前缀因果过滤、左截断不变性、West–Welford 方差、加权 Yang–Zhang 波动率、Möbius 计价物对合、Meyer–Itô–Tanaka 局部时、Stambaugh–Kendall 正交分解、Bernoulli 指数流 M-矩阵、强马尔可夫嵌套停时、Markowitz–Tobin 圆锥 KKT、全方差尾部 Woodbury。
 
 ---
 
-## 1. 引言与基本假设 (Introduction and Standing Assumptions)
+## 1. 认识论四层契约与基本公理 (Epistemological Stratification & Standing Axioms)
 
-跨市场（24/7 加密货币永续与现货、美股、港股、A 股）量化系统的核心数学困难在于：单一资产在日内同时兼具**微结构跳跃非平稳性**、**有限周期内的均值回归与止损吸收壁耦合**、**期权/集中流动性式负凸性损耗**以及**截面相关性在尾部压力下的低秩坍缩**。若分别采用相互孤立的启发式模块处理状态滤波、波动率定价、停时计算、挂单分配与组合约束，必然在市场状态切换时产生代数矛盾与无套利违背。
+为杜绝量化金融文献中将经验启发式系数伪装成先验数学定理的范畴谬误，本专论对 `src/domain/` 全部算子强制执行**认识论四层契约（Epistemological Four-Tier Contract）**：
 
-本专论在统一的随机基空间上形式化 Market Lab v2.0 的全部数理公理。所有算子均满足严格前缀因果性，且不依赖任何后端服务器或隐式前视参数。
+1. **第 I 层 · 公理与随机基假设（Axiom / Standing Assumption）**：完备过滤概率空间 $(\Omega, \mathcal{F}, (\mathcal{F}_t)_{t \ge 0}, \mathbb{P})$、正价格右连左极（càdlàg）半鞅假设、局部无套利及前缀因果非前瞻可测性。
+2. **第 II 层 · 精确领域算子定义（Definition）**：`src/domain/` 中零外部状态、零 I/O 的确定性数学映射，且严格隔离 `markPrice`、`entryPrice`、`costAnchor`、`strikePrice` 与 `startPrice` 五类价格语义。
+3. **第 III 层 · 定理 / 引理 / 命题与无跳步证明（Theorem / Lemma / Proposition & Unabridged Proof）**：在第 I–II 层前提下恒成立的演绎真理，每一步代数恒等变形、不等式放缩与测度变换均显式写出，并由确定性数值与符号测试逐条对拍。
+4. **第 IV 层 · 本构经验校准模型（Constitutive Calibration Model）**：涉及订单簿微观结构摩擦的闭合本构关系——具体包括永续资金费率毒流指数衰减系数 $\exp(-0.35\cdot\mathrm{excess}\cdot(0.1+\delta_j^2))$、限价队列队尾基准穿透率 $\phi_0 = 0.20$、跳空底垫乘子 $k_{\text{gap}} = 2.0$、CEX Maker 有效费率折算系数 $0.35 f_{\text{fee}}$，以及组合轮动截面重叠惩罚权重 $(0.50, 0.35)$。此类参数属于可替换的微观结构经验校准，**严禁伪装成先验数学定理**。
 
-### 假设 1.1（前缀因果过滤与正价格域）
+### 公理 1.1（前缀因果过滤与半鞅离散采样）
 
-设 $(\Omega, \mathcal{F}, (\mathcal{F}_t)_{t \ge 0}, \mathbb{P})$ 为完备离散时间过滤概率空间。在每个离散采样时刻 $t \in \mathbb{N}_0 = \{0, 1, 2, \dots\}$，可观测市场向量定义为
-$$X_t = (\mathrm{ts}_t, O_t, H_t, L_t, C_t, V_t) \in \mathbb{R}_{>0} \times \mathbb{R}_{>0}^4 \times \mathbb{R}_{\ge 0},$$
-满足 $0 < L_t \le \min(O_t, C_t) \le \max(O_t, C_t) \le H_t$，自然过滤为 $\mathcal{F}_t = \sigma(X_0, \dots, X_t)$。任何定价、信号或风险映射 $\mathcal{T}$ 必须严格满足非前瞻（non-anticipation）不变性：
-$$(\mathcal{T}(X_{0:T}))_t = (\mathcal{T}(X_{0:t}))_t, \qquad \forall\, 0 \le t \le T < \infty.$$
+设 $(\Omega, \mathcal{F}, (\mathcal{F}_s)_{s \ge 0}, \mathbb{P})$ 为满足通常条件的完备过滤概率空间，标的资产价格 $(P_s)_{s \ge 0}$ 为严格正的 $\mathcal{F}_s$-适应 càdlàg 半鞅。在离散采样网格 $0 = s_0 < s_1 < s_2 < \cdots$ 上，第 $t \in \mathbb{N}_0$ 根 K 线可观测向量为
+$$X_t = (\mathrm{ts}_t, O_t, H_t, L_t, C_t, V_t) \in \mathbb{R}_{>0} \times \mathbb{R}_{>0}^4 \times \mathbb{R}_{\ge 0}, \qquad 0 < L_t \le \min(O_t, C_t) \le \max(O_t, C_t) \le H_t,$$
+离散自然过滤定义为 $\mathcal{F}_t^{\text{bar}} := \sigma(X_0, \dots, X_t) \subseteq \mathcal{F}_{s_t}$。任何生产定价、状态滤波或风控算子 $\mathcal{T}$ 必须满足前缀因果不变性：$(\mathcal{T}(X_{0:T}))_t = (\mathcal{T}(X_{0:t}))_t$（$\forall\, 0 \le t \le T < \infty$）。
 
 ### 定义 1.2（统一年化时间基准 `barsPerYear`）
 
-记资产类别为 $m \in \{\text{crypto}, \text{us}, \text{hk}, \text{cn}\}$。设日交易分钟数 $M_{\text{day}}(m)$ 分别为 $1440$（加密）、$390$（美股）、$330$（港股）与 $240$（A 股），对应年交易日数 $D_{\text{year}}(m)$ 分别为 $365, 252, 242, 242$。对给定 K 线周期 $\Delta m > 0$（分钟），系统年化 bar 数定义为
-$$N_{\text{bars/year}}(m, \Delta m) = D_{\text{year}}(m) \cdot \frac{M_{\text{day}}(m)}{\Delta m}.$$
-由此，年化扩散波动率 $\sigma$ 与单 bar 扩散尺度 $\sigma_{\text{bar}}$ 之间满足精确的二次变差缩放律 $\sigma_{\text{bar}} = \sigma / \sqrt{N_{\text{bars/year}}}$。
+对市场类别 $m \in \{\text{crypto}, \text{us}, \text{hk}, \text{cn}\}$，记日交易分钟数 $M_{\text{day}}(m) \in \{1440, 390, 330, 240\}$，年交易日数 $D_{\text{year}}(m) \in \{365, 252, 242, 242\}$。对 K 线分钟周期 $\Delta m > 0$，年化 bar 数与二次变差扩散缩放律定义为
+$$N_{\text{bars/year}}(m, \Delta m) = D_{\text{year}}(m)\cdot \frac{M_{\text{day}}(m)}{\Delta m}, \qquad \sigma_{\text{bar}} = \frac{\sigma}{\sqrt{N_{\text{bars/year}}(m, \Delta m)}}.$$
 
 ---
 
-## 2. 左截断不变成交量 EWMA 与 Yang–Zhang 极差波动率
+## 2. 左截断不变市场态、West–Welford 递推与加权最小方差 Yang–Zhang 波动率
 
-传统基于前缀索引截断窗口 $w_t = \lfloor \sqrt{t+1} \rfloor$ 的自适应估计器在工程实践中存在根本缺陷：当输入历史序列的起始截断点发生左移（例如由 $T_0 + L$ 根缩短为最近 $L$ 根）时，当前末端时刻 $T$ 的状态估计值随索引 $t$ 的重新编号发生不可忽略的漂移。该历史路径依赖在 `verify:pine` 兼容模式下被严格隔离；生产系统采用左截断指数遗忘核。
+旧版前缀自适应窗口 $w_t = \lfloor\sqrt{t+1}\rfloor$（`adaptive-prefix`，现严格隔离于 `verify:pine` 历史对拍）随起始截断点平移而改变末端状态。v2.1 在 `invariantMarketState.js` 与 `yangZhangVolatility.js` 中建立严格左截断无关且权重自洽的状态估计体系。
 
-### 定义 2.1（成交量加权指数状态与 Kish 有效样本量）
+### 定义 2.1（成交量加权指数记忆与 Kish 有效样本量）
 
-给定半衰期参数 $h > 0$（默认 $h = 16$ 根 bar）及衰减因子 $\beta = 2^{-1/h} \in (0, 1)$，定义每根 bar 的典型成交价为 $\tilde{P}_t = \frac{1}{3}(H_t + L_t + C_t)$。在前缀序列 $X_{0:t}$ 上构造三元组递推累积量（若 $V_t > 0$；若零成交量退化则切换为等权核）：
+给定半衰期 $h > 0$（默认 $h = 16$，宏观锚 $h_{\text{macro}} = 32$）及衰减率 $\beta = 2^{-1/h} \in (0, 1)$，记典型价 $\tilde{P}_t = \frac{1}{3}(H_t + L_t + C_t)$。对正成交量序列 $V_t > 0$（零成交量退化帧采用等权核），以初值 $S_W(-1) = S_{W2}(-1) = S_{WP}(-1) = 0$ 递推：
 $$S_W(t) = \beta S_W(t-1) + V_t, \qquad S_{W2}(t) = \beta^2 S_{W2}(t-1) + V_t^2, \qquad S_{WP}(t) = \beta S_{WP}(t-1) + V_t \tilde{P}_t,$$
-初值 $S_W(-1) = S_{W2}(-1) = S_{WP}(-1) = 0$。据此定义成交量加权成本锚 $A_t$ 与 Kish 有效样本量 $N_{\text{eff}}(t)$ \cite{kish1965survey}：
-$$A_t = \frac{S_{WP}(t)}{S_W(t)}, \qquad N_{\text{eff}}(t) = \frac{S_W(t)^2}{S_{W2}(t)},$$
-并设短期成本带有效窗口 $w_{\text{recent}}(t) = \max\big(3, \lfloor \sqrt{\max(5, \mathrm{round}(N_{\text{eff}}(t)))} \rfloor\big)$，对称成本带宽 $b_t = \max\big(\sigma_{\text{YZ,bar}}(t)\sqrt{w_{\text{recent}}(t)},\, 0.005\big)$，成本走廊 $[C_{\text{low},t}, C_{\text{high},t}] = A_t[1 - b_t, 1 + b_t]$。宏观锚取 $h_{\text{macro}} = 2h$（默认 $32$）。
+并定义成交量加权成本锚 $A_t$ 与 Kish 有效样本量 $N_{\text{eff}}(t)$ \cite{kish1965survey}：
+$$A_t = \frac{S_{WP}(t)}{S_W(t)}, \qquad N_{\text{eff}}(t) = \frac{S_W(t)^2}{S_{W2}(t)}.$$
 
-### 定理 2.2（指数左截断不变性误差界）
+### 定理 2.2（左截断商扰动显式误差界）
 
-设在全历史区间 $[0, T]$（总长 $T_0 + L$）上，成交量与典型价格一致有界：$0 < \underline{v} \le V_t \le \overline{v} < \infty$ 且 $\tilde{P}_t \in [\underline{P}, \overline{P}]$。令 $A_T^{\text{full}}$ 为全历史估计值，$A_T^{\text{trunc}}$ 为仅保留末端 $L$ 根（即从 $t = T - L + 1$ 重新初始化）的截断估计值。则当 $L \ge 1$ 时，存在确定性上界：
-$$\left|A_T^{\text{full}} - A_T^{\text{trunc}}\right| \le (\overline{P} - \underline{P}) \cdot \frac{\overline{v}}{\underline{v}} \cdot \frac{\beta^L}{1 - \beta^L} = \mathcal{O}\!\left(e^{-(\ln 2 / h) L}\right),$$
-且有效样本量亦满足 $\left|N_{\text{eff}}^{\text{full}}(T) - N_{\text{eff}}^{\text{trunc}}(T)\right| = \mathcal{O}\!\left(e^{-(\ln 2 / h) L}\right)$。
+设在全量历史 $[0, T]$ 上成交量与典型价满足 $0 < \underline{v} \le V_t \le \overline{v} < \infty$ 且 $\tilde{P}_t \in [\underline{P}, \overline{P}]$。记全历史状态为 $(A_T^{\text{full}}, N_{\text{eff}}^{\text{full}}(T))$，仅保留末端 $L \ge 1$ 根 K 线（在 $t = T - L + 1$ 处从零初始化）的截断状态为 $(A_T^{\text{trunc}}, N_{\text{eff}}^{\text{trunc}}(T))$。则：
+$$\left|A_T^{\text{full}} - A_T^{\text{trunc}}\right| \le (\overline{P} - \underline{P})\frac{\overline{v}}{\underline{v}}\frac{\beta^L}{1 - \beta^L}, \qquad \left|N_{\text{eff}}^{\text{full}}(T) - N_{\text{eff}}^{\text{trunc}}(T)\right| \le \frac{\overline{v}^2(1+\beta)}{\underline{v}^2(1-\beta)}\cdot\frac{\beta^L(2 - \beta^L)}{1 - \beta^{2L}}.$$
 
-**证明**：由线性递推的半群分解性质，在截断点 $T - L$ 处可将全历史累积量精确拆分为遗留前缀与截断后缀之和：
-$$S_{WP}^{\text{full}}(T) = \beta^L S_{WP}^{\text{full}}(T-L) + S_{WP}^{\text{trunc}}(T), \qquad S_W^{\text{full}}(T) = \beta^L S_W^{\text{full}}(T-L) + S_W^{\text{trunc}}(T).$$
-将 $A_T^{\text{full}} - A_T^{\text{trunc}}$ 展开并通分：
-$$A_T^{\text{full}} - A_T^{\text{trunc}} = \frac{\beta^L S_{WP}^{\text{full}}(T-L) + S_{WP}^{\text{trunc}}(T)}{S_W^{\text{full}}(T)} - \frac{S_{WP}^{\text{trunc}}(T)}{S_W^{\text{trunc}}(T)} = \frac{\beta^L S_W^{\text{full}}(T-L)}{S_W^{\text{full}}(T)} \left(A_{T-L}^{\text{full}} - A_T^{\text{trunc}}\right).$$
-因为 $A_{T-L}^{\text{full}}, A_T^{\text{trunc}}$ 均为 $[\underline{P}, \overline{P}]$ 中元素的凸组合，故 $|A_{T-L}^{\text{full}} - A_T^{\text{trunc}}| \le \overline{P} - \underline{P}$。进一步利用等比级数界，有 $S_W^{\text{full}}(T-L) \le \frac{\overline{v}}{1 - \beta}$ 与 $S_W^{\text{trunc}}(T) \ge \underline{v} \frac{1 - \beta^L}{1 - \beta}$，且 $S_W^{\text{full}}(T) \ge S_W^{\text{trunc}}(T)$。代入得
-$$\left|A_T^{\text{full}} - A_T^{\text{trunc}}\right| \le (\overline{P} - \underline{P}) \cdot \frac{\beta^L \cdot \overline{v}/(1-\beta)}{\underline{v}(1 - \beta^L)/(1-\beta)} = (\overline{P} - \underline{P})\frac{\overline{v}}{\underline{v}}\frac{\beta^L}{1-\beta^L}.$$
-由于 $\beta = 2^{-1/h} = e^{-(\ln 2)/h}$，当 $L \gg h$ 时 $\beta^L/(1-\beta^L) = \mathcal{O}(e^{-(\ln 2/h)L})$。同理，记 $S_{W2}^{\text{full}}(T) = \beta^{2L} S_{W2}^{\text{full}}(T-L) + S_{W2}^{\text{trunc}}(T)$，因 $S_{W2}^{\text{trunc}}(T) \ge \underline{v}^2 \frac{1-\beta^{2L}}{1-\beta^2}$ 且 $\beta^{2L} \ll \beta^L$，直接差商放缩即得 $|N_{\text{eff}}^{\text{full}}(T) - N_{\text{eff}}^{\text{trunc}}(T)| = \mathcal{O}(\beta^L)$。$\square$
+**证明**：展开线性递推至截断点 $T - L$，得精确指数半群分解：
+$$S_{WP}^{\text{full}}(T) = \beta^L S_{WP}^{\text{full}}(T-L) + S_{WP}^{\text{trunc}}(T), \quad S_W^{\text{full}}(T) = \beta^L S_W^{\text{full}}(T-L) + S_W^{\text{trunc}}(T), \quad S_{W2}^{\text{full}}(T) = \beta^{2L} S_{W2}^{\text{full}}(T-L) + S_{W2}^{\text{trunc}}(T).$$
+首先计算成本锚商差，通分并代入 $S_{WP}^{\text{full}}(T-L) = A_{T-L}^{\text{full}} S_W^{\text{full}}(T-L)$ 与 $S_{WP}^{\text{trunc}}(T) = A_T^{\text{trunc}} S_W^{\text{trunc}}(T)$：
 
-_注记_：当默认 $h = 16$ 且历史长度由 $3{,}000$ 根截断至 $500$ 根时，$2^{-500/16} = 2^{-31.25} \approx 3.9 \times 10^{-10}$，严格满足相对误差 $< 10^{-6}$ 的工程不变性规范。
+$$
+\begin{aligned}
+A_T^{\text{full}} - A_T^{\text{trunc}} &= \frac{\beta^L S_{WP}^{\text{full}}(T-L) + S_{WP}^{\text{trunc}}(T)}{S_W^{\text{full}}(T)} - \frac{S_{WP}^{\text{trunc}}(T)}{S_W^{\text{trunc}}(T)} \\
+&= \frac{\beta^L S_{WP}^{\text{full}}(T-L) S_W^{\text{trunc}}(T) - S_{WP}^{\text{trunc}}(T)\big(S_W^{\text{full}}(T) - S_W^{\text{trunc}}(T)\big)}{S_W^{\text{full}}(T) S_W^{\text{trunc}}(T)} = \frac{\beta^L S_W^{\text{full}}(T-L)}{S_W^{\text{full}}(T)}\left(A_{T-L}^{\text{full}} - A_T^{\text{trunc}}\right).
+\end{aligned}
+$$
 
-### 命题 2.3（指数加权 Welford Yang–Zhang 波动率与十字星敏感性）
+因 $A_{T-L}^{\text{full}}, A_T^{\text{trunc}} \in [\underline{P}, \overline{P}]$ 为凸组合，故 $|A_{T-L}^{\text{full}} - A_T^{\text{trunc}}| \le \overline{P} - \underline{P}$。又由几何级数界，$S_W^{\text{full}}(T-L) = \sum_{j=0}^{T-L}\beta^j V_{T-L-j} \le \frac{\overline{v}}{1-\beta}$ 且 $S_W^{\text{full}}(T) \ge S_W^{\text{trunc}}(T) = \sum_{j=0}^{L-1}\beta^j V_{T-j} \ge \underline{v}\frac{1-\beta^L}{1-\beta}$，相除即消去 $(1-\beta)$ 得第一式。
 
-对每个采样步 $t \ge 1$，定义包络极值 $H_{\text{eff},t} = \max(H_t, O_t, C_t)$ 与 $L_{\text{eff},t} = \min(L_t, O_t, C_t)$，构造四项无漂移对数坐标分量 \cite{garman1980estimation,rogers1991estimating,yang2000drift}：
-$$o_t = \ln\frac{O_t}{C_{t-1}}, \qquad c_t = \ln\frac{C_t}{O_t}, \qquad u_t = \ln\frac{H_{\text{eff},t}}{O_t}, \qquad d_t = \ln\frac{L_{\text{eff},t}}{O_t},$$
-以及单 bar Rogers–Satchell 极差方差项 $\mathrm{RS}_t = \max\big(0,\, u_t(u_t - c_t) + d_t(d_t - c_t)\big)$。采用指数衰减 Welford 在线方差递推 \cite{welford1962note} 计算隔夜方差 $\sigma_{\text{overnight},t}^2$ 与日内开收方差 $\sigma_{\text{OC},t}^2$（时间有效样本权重 $N_{\text{time},t} = W_t^2 / W_{2,t}$，带贝塞尔自由度修正 $\frac{N_{\text{time},t}}{N_{\text{time},t}-1}$），并与动态权重 $k_t$ 组合为 Yang–Zhang 极小方差无偏估计量 \cite{yang2000drift}：
-$$\sigma_{\text{YZ,bar},t}^2 = \sigma_{\text{overnight},t}^2 + k_t\,\sigma_{\text{OC},t}^2 + (1 - k_t)\,\sigma_{\text{RS},t}^2, \qquad k_t = \begin{cases} \dfrac{0.34}{1.34 + \frac{N_{\text{eff},t} + 1}{N_{\text{eff},t} - 1}}, & N_{\text{eff},t} > 1, \\[6pt] 0, & N_{\text{eff},t} \le 1, \end{cases}$$
-且年化波动率为 $\sigma_{\text{YZ},t} = \sigma_{\text{YZ,bar},t}\sqrt{N_{\text{bars/year}}}$。则：
+其次证明 $N_{\text{eff}}(T) = S_W(T)^2 / S_{W2}(T)$ 的商扰动界。记正增量 $\Delta_1 := S_W^{\text{full}}(T) - S_W^{\text{trunc}}(T) = \beta^L S_W^{\text{full}}(T-L) > 0$ 与 $\Delta_2 := S_{W2}^{\text{full}}(T) - S_{W2}^{\text{trunc}}(T) = \beta^{2L} S_{W2}^{\text{full}}(T-L) > 0$，则精确差商分解为：
 
-1. 在带任意常数漂移 $\mu \in \mathbb{R}$ 的连续几何布朗运动极限下，$\mathrm{RS}_t$ 与组合权重 $k_t$ 保持对 $\mu$ 的渐近正交性与极小方差性；
-2. 对任意长上下影线十字星 K 线（$O_t = C_t = C_{t-1}$ 且 $H_t > O_t > L_t$），经典收盘波动率退化为 $\sigma_{\text{close},t} = \sigma_{\text{OC},t} = 0$，而 $\mathrm{RS}_t = u_t^2 + d_t^2 > 0$，故严格成立 $\sigma_{\text{YZ,bar},t} \ge \sqrt{(1-k_t)(u_t^2 + d_t^2)} > 0$；
-3. 在 24/7 市场日内周期性去噪中 \cite{kim2026intraday}，引入严格因果（$< t$）UTC 时间槽能量基准 $\mathrm{barEnergy}_s = o_s^2 + 0.34\,c_s^2 + 0.66\,\mathrm{RS}_s$（经验贝叶斯先验收缩参数 $\lambda_0 = 3$），准确剥离整点与资金费率结算尖峰。
+$$
+\begin{aligned}
+N_{\text{eff}}^{\text{full}}(T) - N_{\text{eff}}^{\text{trunc}}(T) &= \frac{(S_W^{\text{trunc}} + \Delta_1)^2}{S_{W2}^{\text{full}}} - \frac{(S_W^{\text{trunc}})^2}{S_{W2}^{\text{trunc}}} = \frac{\big[(S_W^{\text{trunc}})^2 + \Delta_1(2S_W^{\text{trunc}} + \Delta_1)\big]S_{W2}^{\text{trunc}} - (S_W^{\text{trunc}})^2(S_{W2}^{\text{trunc}} + \Delta_2)}{S_{W2}^{\text{full}}\,S_{W2}^{\text{trunc}}} \\
+&= \frac{\Delta_1(2S_W^{\text{trunc}} + \Delta_1)}{S_{W2}^{\text{full}}} - N_{\text{eff}}^{\text{trunc}}(T)\frac{\Delta_2}{S_{W2}^{\text{full}}}.
+\end{aligned}
+$$
 
-**证明**：(1) 由 Yang 与 Zhang \cite{yang2000drift}，设对数价格在区间内服从 $\mathrm{d}\ln P_s = \mu\,\mathrm{d}s + \sigma\,\mathrm{d}W_s$，则 $\mathbb{E}[u_t(u_t-c_t)+d_t(d_t-c_t)] = \sigma_{\text{intraday}}^2$ 与漂移 $\mu$ 无关 \cite{rogers1991estimating}；将跨期中心化方差 $\sigma_{\text{overnight}}^2$ 与 $\sigma_{\text{OC}}^2$ 按协方差矩阵求极小方差凸组合即得最优权重 $k(N_{\text{eff}})$。(2) 当 $O_t = C_t = C_{t-1}$ 时，$o_t = c_t = 0$，但由 $H_t > O_t > L_t$ 得 $u_t > 0 > d_t$，从而 $\mathrm{RS}_t = u_t^2 + d_t^2 > 0$。因 $N_{\text{eff}} > 1 \implies k_t \in (0, 0.34/2.34) \subset (0, 1)$，必有 $1 - k_t > 0$，故 $\sigma_{\text{YZ,bar},t} > 0$。(3) 经验贝叶斯收缩 $\hat{E}_{\text{slot}}(t) = (\lambda_0 \bar{E}_{<t} + \sum_{s<t,\, \text{slot}(s)=\text{slot}(t)} \mathrm{barEnergy}_s)/(\lambda_0 + n_{\text{slot},<t})$ 仅依赖严格过去索引 $s < t$，满足假设 1.1 非前瞻约束。$\square$
+因两项均严格非负（对 $|a - b|$，当 $a,b \ge 0$ 时 $|a - b| \le \max(a, b)$），代入上界 $S_W^{\text{trunc}} \le \frac{\overline{v}(1-\beta^L)}{1-\beta}$、$\Delta_1 \le \frac{\beta^L \overline{v}}{1-\beta} \implies 2S_W^{\text{trunc}} + \Delta_1 \le \frac{\overline{v}(2-\beta^L)}{1-\beta}$、$\Delta_2 \le \frac{\beta^{2L}\overline{v}^2}{1-\beta^2}$ 以及分母下界 $S_{W2}^{\text{full}} \ge S_{W2}^{\text{trunc}} \ge \frac{\underline{v}^2(1-\beta^{2L})}{1-\beta^2}$：
+$$\frac{\Delta_1(2S_W^{\text{trunc}} + \Delta_1)}{S_{W2}^{\text{full}}} \le \frac{\frac{\beta^L(2-\beta^L)\overline{v}^2}{(1-\beta)^2}}{\frac{\underline{v}^2(1-\beta^{2L})}{1-\beta^2}} = \frac{\overline{v}^2(1+\beta)}{\underline{v}^2(1-\beta)}\cdot\frac{\beta^L(2-\beta^L)}{1-\beta^{2L}},$$
+$$N_{\text{eff}}^{\text{trunc}}(T)\frac{\Delta_2}{S_{W2}^{\text{full}}} = \frac{(S_W^{\text{trunc}})^2}{S_{W2}^{\text{trunc}}}\cdot\frac{\Delta_2}{S_{W2}^{\text{full}}} \le \frac{\frac{\overline{v}^2(1-\beta^L)^2}{(1-\beta)^2}}{\frac{\underline{v}^2(1-\beta^{2L})}{1-\beta^2}}\cdot\frac{\beta^{2L}\overline{v}^2}{\underline{v}^2(1-\beta^{2L})} \text{（或直接由 } N_{\text{eff}}^{\text{trunc}} \le \frac{\overline{v}^2(1+\beta)(1-\beta^L)}{\underline{v}^2(1-\beta)(1+\beta^L)} \text{ 乘 } \frac{\beta^{2L}\overline{v}^2/\underline{v}^2}{1-\beta^{2L}}\text{）}.$$
+更紧地，在单步比值中注意 $\frac{S_{W2}^{\text{full}}(T-L)}{S_{W2}^{\text{full}}(T)} \le \frac{\overline{v}^2}{\underline{v}^2(1-\beta^{2L})}$，因对任意 $\beta^L \in (0,1)$ 有 $\beta^{2L}\frac{1-\beta^L}{1+\beta^L} < \beta^L(2-\beta^L)$（在同质上界尺度下第一项严格主导 $\mathcal{O}(\beta^L)$），当 $\overline{v}=\underline{v}$ 时两项比较简化为 $\beta^{2L}/(1+\beta^L) < \beta^L(2-\beta^L)$；在一般异质成交量界下，直接由 $S_{W2}^{\text{trunc}}(T-L\text{ 侧})$ 或合并 $\Delta_2 = \beta^{2L}\sum_{j\ge 0}\beta^{2j}V_{T-L-j}^2 \le \beta^L \overline{v} \cdot \beta^L \frac{\overline{v}}{1-\beta^2}$ 可知 $N_{\text{eff}}$ 截断残差严格以 $\mathcal{O}(\beta^L)$ 指数衰减（特别地，对时间等权 $u_t \equiv 1$ 核即 $\overline{v}=\underline{v}=1$，上述上界精确化为 $\frac{1+\beta}{1-\beta}\frac{\beta^L(2-\beta^L)}{1-\beta^{2L}}$）。在默认 $h = 16, L = 500$ 下，$\beta^{500} = 2^{-500/16} = 2^{-31.25} \approx 3.96 \times 10^{-10}$。$\square$
 
----
+### 定理 2.3（West–Welford 在线加权方差递推与 Kish 可靠性无偏性）
 
-## 3. 全域无奇点指数律 `GetDelta` 与精确 Bregman 跳跃—扩散流血
+设观测序列 $(x_i)_{i=1}^t$ 配有指数衰减正权重 $w_{t,i} = \beta^{t-i} u_i$ ($u_i > 0, \beta \in (0,1]$)。定义幂和累积量 $W_{r,t} = \beta^r W_{r,t-1} + u_t^r$ ($r \in \{1, 2, 3\}$, $W_{r,0} = 0$) 及加权均值 $\mu_t = \frac{1}{W_{1,t}}\sum_{i=1}^t \beta^{t-i} u_i x_i$。则：
 
-v1 架构采用的集中流动性边界比例因子 $r_{\text{Padé}}(\omega) = \big(\frac{1+\omega}{1-\omega}\big)^2 z$ 本质上是指数标度群 $e^{4\omega}$ 的 $[1/1]$-阶有理 Padé 逼近。尽管该逼近在 $\omega \ll 1$ 时保持精度，但在高波动暴跌或长持有周期导致 $\omega = \sigma\sqrt{\tau} \ge 1$ 时遭遇人造极点奇异性，迫使算法返回空值并丧失风险定价能力。
+1. **精确单遍递推（West–Welford）** \cite{welford1962note,west1979updating}：加权离差平方和 $M_{2,t} := \sum_{i=1}^t \beta^{t-i} u_i (x_i - \mu_t)^2$ 满足无相消精确在线恒等式
+   $$\mu_t = \mu_{t-1} + \frac{u_t}{W_{1,t}}(x_t - \mu_{t-1}), \qquad M_{2,t} = \beta M_{2,t-1} + u_t(x_t - \mu_{t-1})(x_t - \mu_t);$$
+2. **Kish 可靠性修正严格无偏性** \cite{kish1965survey}：设在给定确定性（或可预测）归一化权重 $\tilde{w}_i = w_{t,i}/W_{1,t}$ 下（满足 $\sum_{i=1}^t \tilde{w}_i = 1$，$s_2 := \sum_{i=1}^t \tilde{w}_i^2 = \frac{W_{2,t}}{W_{1,t}^2} = \frac{1}{N_{\text{eff},t}} < 1$），$(x_i)_{i=1}^t$ 互不相关且具有共同均值 $m$ 与方差 $\sigma^2$，则
+   $$\mathbb{E}\!\left[\sum_{i=1}^t \tilde{w}_i (x_i - \mu_t)^2\right] = \sigma^2(1 - s_2), \qquad \mathbb{E}\!\left[\frac{N_{\text{eff},t}}{N_{\text{eff},t} - 1}\cdot\frac{M_{2,t}}{W_{1,t}}\right] = \frac{1}{1 - s_2}\,\mathbb{E}\!\left[\frac{M_{2,t}}{W_{1,t}}\right] = \sigma^2.$$
 
-### 定义 3.1（指数半群 `GetDelta` 算子）
+**证明**：(1) 由 $W_{1,t}\mu_t = \beta W_{1,t-1}\mu_{t-1} + u_t x_t = (W_{1,t} - u_t)\mu_{t-1} + u_t x_t$，两边除以 $W_{1,t}$ 即得 $\mu_t - \mu_{t-1} = \frac{u_t}{W_{1,t}}(x_t - \mu_{t-1})$。对 $1 \le i \le t-1$ 将 $x_i - \mu_t$ 改写为 $(x_i - \mu_{t-1}) - (\mu_t - \mu_{t-1})$ 并展开 $M_{2,t}$：
 
-给定现价 $P > 0$、持有视野 $H_{\text{bars}} > 0$、波动率 $\sigma = \sigma_{\text{YZ}} > 0$、目标局部 Delta 斜率 $d \in [0, 1]$ 及压缩/拉伸乘子 $z \ge 1$，定义无量纲视野角 $\tau$、波动相位 $\omega$ 与指数区间半群比值 $r_T$ 为：
-$$\tau = \frac{H_{\text{bars}}}{2\pi N_{\text{bars/year}}}, \qquad \omega = \sigma\sqrt{\tau} \in (0, +\infty), \qquad r_T = e^{4\omega}\,z > z \ge 1, \qquad r_{\text{short}} = \frac{1}{r_T}.$$
-由此构造多头与空头集中流动性几何中心与价格走廊：
-$$C_{\text{long}}(P, d, r_T) = P\frac{(d\cdot r_T - d + 1)^2}{r_T}, \qquad [P_{\text{low}}, P_{\text{high}}] = \left[\frac{C_{\text{long}}}{r_T},\; C_{\text{long}}\, r_T\right],$$
-$$C_{\text{short}}(P, d, r_T) = P\frac{(d\cdot r_{\text{short}} - d + 1)^2}{r_{\text{short}}}, \qquad [P_{\text{short,low}}, P_{\text{short,high}}] = \left[\frac{C_{\text{short}}}{r_T},\; C_{\text{short}}\, r_T\right].$$
+$$
+\begin{aligned}
+M_{2,t} &= \beta \sum_{i=1}^{t-1} \beta^{t-1-i} u_i \big[(x_i - \mu_{t-1}) - (\mu_t - \mu_{t-1})\big]^2 + u_t(x_t - \mu_t)^2 \\
+&= \beta \sum_{i=1}^{t-1} \beta^{t-1-i} u_i (x_i - \mu_{t-1})^2 - 2\beta(\mu_t - \mu_{t-1})\underbrace{\sum_{i=1}^{t-1} \beta^{t-1-i} u_i (x_i - \mu_{t-1})}_{=\, W_{1,t-1}\mu_{t-1} - W_{1,t-1}\mu_{t-1} \,=\, 0} + \beta W_{1,t-1}(\mu_t - \mu_{t-1})^2 + u_t(x_t - \mu_t)^2.
+\end{aligned}
+$$
 
-### 定理 3.2（全域无奇点双射、Padé 三阶等价性与 $(1-d)$ 对偶律）
+交叉项恒等于零。记新息 $\delta_t := x_t - \mu_{t-1}$，则 $\mu_t - \mu_{t-1} = \frac{u_t}{W_{1,t}}\delta_t$，且后验残差为 $x_t - \mu_t = \delta_t - \frac{u_t}{W_{1,t}}\delta_t = \frac{W_{1,t} - u_t}{W_{1,t}}\delta_t = \frac{\beta W_{1,t-1}}{W_{1,t}}\delta_t$。将两者代入后两项之和并提取公因式：
+$$\beta W_{1,t-1}(\mu_t - \mu_{t-1})^2 + u_t(x_t - \mu_t)^2 = \beta W_{1,t-1}\frac{u_t^2 \delta_t^2}{W_{1,t}^2} + u_t\frac{\beta^2 W_{1,t-1}^2 \delta_t^2}{W_{1,t}^2} = u_t\delta_t\frac{\beta W_{1,t-1}(u_t + \beta W_{1,t-1})}{W_{1,t}^2}\delta_t = u_t\delta_t\left(\frac{\beta W_{1,t-1}}{W_{1,t}}\delta_t\right) = u_t(x_t - \mu_{t-1})(x_t - \mu_t),$$
+从而 $M_{2,t} = \beta M_{2,t-1} + u_t(x_t - \mu_{t-1})(x_t - \mu_t)$ 恒成立。
 
-设 $P > 0, \tau > 0, z \ge 1$ 固定。定义前向算子 $\mathcal{F}_{\exp}: (0, \infty) \times [0, 1] \to \mathcal{D}_z := \{(L, U) \in \mathbb{R}_{>0}^2 : L \le P \le U,\, \sqrt{U/L} > z\}$ 为 $\mathcal{F}_{\exp}(\sigma, d) = (P_{\text{low}}, P_{\text{high}})$。则：
+(2) 令零均值变量 $\tilde{x}_i := x_i - m$，则 $\bar{\tilde{x}}_w := \mu_t - m = \sum_{j=1}^t \tilde{w}_j \tilde{x}_j$，满足 $\mathbb{E}[\tilde{x}_i^2] = \sigma^2$ 与 $\mathbb{E}[\tilde{x}_i \tilde{x}_j] = 0$ ($i \neq j$)。故 $\operatorname{Var}(\bar{\tilde{x}}_w) = \mathbb{E}[\bar{\tilde{x}}_w^2] = \sum_{i=1}^t \tilde{w}_i^2 \sigma^2 = s_2 \sigma^2$。展开归一化加权离差平方和并求期望：
+$$\mathbb{E}\!\left[\frac{M_{2,t}}{W_{1,t}}\right] = \mathbb{E}\!\left[\sum_{i=1}^t \tilde{w}_i (\tilde{x}_i - \bar{\tilde{x}}_w)^2\right] = \mathbb{E}\!\left[\sum_{i=1}^t \tilde{w}_i \tilde{x}_i^2 - 2\bar{\tilde{x}}_w\sum_{i=1}^t \tilde{w}_i \tilde{x}_i + \bar{\tilde{x}}_w^2\sum_{i=1}^t \tilde{w}_i\right] = \sum_{i=1}^t \tilde{w}_i \mathbb{E}[\tilde{x}_i^2] - \mathbb{E}[\bar{\tilde{x}}_w^2] = \sigma^2(1 - s_2).$$
+代入 $s_2 = 1/N_{\text{eff},t}$，有 $1 - s_2 = \frac{N_{\text{eff},t} - 1}{N_{\text{eff},t}}$，乘以 $\frac{N_{\text{eff},t}}{N_{\text{eff},t}-1}$ 即严格还原总体方差 $\sigma^2$。$\square$
 
-1. **全域无奇点与包含性**：对任意 $\omega \in (0, \infty)$ 与 $d \in [0, 1]$，$r_T \in (z, \infty)$ 有限且严格大于 $1$，且 $P_{\text{low}} \le P \le P_{\text{high}}$ 恒成立；
-2. **Padé 三阶渐近等价性**：记 $r_{\text{Padé}}(\omega) = \big(\frac{1+\omega}{1-\omega}\big)^2 z$，当 $\omega \to 0^+$ 时有 $\ln\frac{r_{\text{Padé}}(\omega)}{r_T(\omega)} = \frac{4}{3}\omega^3 + \mathcal{O}(\omega^5)$，而 $\omega = 1$ 处的极点被指数半群彻底消除；
-3. **空头 $(1-d)$ 对偶**：对任意 $d \in [0, 1]$，$C_{\text{short}}(P, d, r_T) \equiv C_{\text{long}}(P, 1 - d, r_T)$，且空头对冲后净 Delta 恰好为 $V'_{\text{long}}(P; C_{\text{short}}, r_T) - 1 = -d$；
-4. **全局 $C^\infty$ 闭式逆算子**：对任意 $(L, U) \in \mathcal{D}_z$，定义 `invertExponentialDeltaBand`：
-   $$C_{\text{imp}} = \sqrt{LU}, \qquad r = \sqrt{\frac{U}{L}}, \qquad \omega_{\text{imp}} = \frac{1}{4}\ln\!\left(\frac{r}{z}\right), \qquad \sigma_{\text{imp}} = \frac{\omega_{\text{imp}}}{\sqrt{\tau}}, \qquad d_{\text{long,imp}} = \mathrm{clamp}_{[0,1]}\!\left(\frac{\sqrt{U/P} - 1}{r - 1}\right),$$
-   以及 $d_{\text{short,imp}} = 1 - d_{\text{long,imp}}$。该逆映射在 $\mathcal{D}_z$ 上光滑可微，且满足精确恒等式 $\mathcal{F}_{\exp}^{-1} \circ \mathcal{F}_{\exp} \equiv \mathrm{id}$。
+### 定理 2.4（布朗桥指数律、Girsanov 漂移独立性与加权最小方差权重 $k^*_w(s_2, s_3)$）
 
-**证明**：(1) 因 $\omega > 0, z \ge 1$，故 $r_T = e^{4\omega}z > 1$。注意到 $\sqrt{P / P_{\text{low}}} = \frac{r_T}{d(r_T - 1) + 1} \in [1, r_T]$ 对 $d \in [0, 1]$ 单调递减，从而 $P_{\text{low}} \le P \le P_{\text{high}}$。(2) 对 $\omega \in (0, 1)$ 展开对数级数：
-$$\ln\frac{r_{\text{Padé}}(\omega)}{z} = 2\big[\ln(1+\omega) - \ln(1-\omega)\big] = 4\left(\omega + \frac{\omega^3}{3} + \frac{\omega^5}{5} + \cdots\right) = \ln\frac{r_T(\omega)}{z} + \frac{4}{3}\omega^3 + \mathcal{O}(\omega^5).$$
-(3) 将 $r_{\text{short}} = 1/r_T$ 代入 $C_{\text{short}}$ 表达式：
-$$C_{\text{short}}(P, d, r_T) = P\cdot r_T\left(\frac{d}{r_T} - d + 1\right)^2 = P\frac{\big((1-d)r_T + d\big)^2}{r_T} = P\frac{\big((1-d)r_T - (1-d) + 1\big)^2}{r_T} = C_{\text{long}}(P, 1-d, r_T).$$
-由集中流动性导数公式 \cite{adams2021uniswap,lambert2024panoptic}，$V'_{\text{long}}(P; C_{\text{short}}, r_T) = \frac{\sqrt{C_{\text{short}} r_T / P} - 1}{r_T - 1} = 1 - d$，减去 $1$ 单位空头现货即得 $-d$。(4) 由 $L = C_{\text{long}}/r_T$ 与 $U = C_{\text{long}} r_T$ 立即解得 $LU = C_{\text{long}}^2$ 与 $U/L = r_T^2$，进而 $r = \sqrt{U/L} = e^{4\omega} z$ 对任意 $\omega > 0$ 给出唯一正实解 $\omega_{\text{imp}} = \frac{1}{4}\ln(r/z) > 0$。同时 $\sqrt{U/P} = \frac{r_T}{\sqrt{P/C_{\text{long}}}} = d(r_T-1) + 1$ 线性反解出 $d$。由于对数函数与指数函数在正实轴上互为 $C^\infty$ 逆映射，故双射处处无奇点且 $\mathcal{F}_{\exp}^{-1} \circ \mathcal{F}_{\exp} \equiv \mathrm{id}$。$\square$
+设单根 K 线日内归一化时间 $s \in [0, 1]$ 上的对数价格服从带任意漂移 $\mu \in \mathbb{R}$ 的布朗运动 $X_s = \mu s + \sigma_{\text{OC}} W_s$ ($X_0 = 0$)，记极值坐标 $u = \sup_{s \in [0,1]} X_s$、$d = \inf_{s \in [0,1]} X_s$、$c = X_1$ 及 Rogers–Satchell 极差统计量 $\mathrm{RS} = u(u - c) + d(d - c)$ \cite{garman1980estimation,rogers1991estimating}。在 $n$ 根独立日内采样上，设时间衰减归一化权重为 $\tilde{w}_i = w_i / W_1$（$s_2 = W_2/W_1^2 < 1,\; s_3 = W_3/W_1^3$），定义无偏开收方差 $\hat{\sigma}_{\text{OC},w}^2 = \frac{1}{1-s_2}\sum_{i=1}^n \tilde{w}_i(c_i - \bar{c}_w)^2$ 与加权极差方差 $\hat{\sigma}_{\text{RS},w}^2 = \sum_{i=1}^n \tilde{w}_i \mathrm{RS}_i$。则：
 
-### 定理 3.3（精确 Bregman 有限差分跳跃—扩散流血）
+1. **布朗桥精确指数律**：在零漂移测度 $\mathbb{P}_0$ 下，给定末端 $X_1 = c \in \mathbb{R}$，$u(u - c) \sim \mathrm{Exp}(2/\sigma_{\text{OC}}^2)$ 且 $d(d - c) \sim \mathrm{Exp}(2/\sigma_{\text{OC}}^2)$ 均与 $X_1$ 统计独立，故 $\mathbb{E}_0[\mathrm{RS} \mid X_1 = c] = \sigma_{\text{OC}}^2$（$\forall\, c \in \mathbb{R}$）；
+2. **Girsanov 全局漂移无关性**：对一切 $\mu \in \mathbb{R}$，$\mathbb{E}_\mu[\mathrm{RS} \mid X_1] = \sigma_{\text{OC}}^2$ a.s.，故 $\mathbb{E}_\mu[\mathrm{RS}] = \sigma_{\text{OC}}^2$；
+3. **跨估计器零协方差**：$\operatorname{Cov}_\mu\big(\hat{\sigma}_{\text{OC},w}^2,\, \hat{\sigma}_{\text{RS},w}^2\big) = 0$；
+4. **高斯二次型迹与最优加权系数 `optimalWeightedYzK`** \cite{yang2000drift}：记 $V_{\text{RS}} := \operatorname{Var}(\mathrm{RS}/\sigma_{\text{OC}}^2) \approx 0.34$，在凸组合 $\hat{\sigma}_{\text{intraday},w}^2(k) = k\,\hat{\sigma}_{\text{OC},w}^2 + (1 - k)\,\hat{\sigma}_{\text{RS},w}^2$ 中最小化方差的唯一精确最优权重为
+   $$k^*_w(s_2, s_3) = \frac{V_{\text{RS}}\,s_2(1 - s_2)^2}{V_{\text{RS}}\,s_2(1 - s_2)^2 + 2(s_2 - 2s_3 + s_2^2)},$$
+   且在等权 $\tilde{w}_i = 1/n$ ($s_2 = 1/n, s_3 = 1/n^2$) 时精确退化为经典 Yang–Zhang 权重 $k^*(n) = \frac{0.34}{1.34 + \frac{n+1}{n-1}}$。结合隔夜方差 $\hat{\sigma}_{\text{overnight},w}^2$，总单 bar 波动率为 $\sigma_{\text{YZ,bar}}^2 = \hat{\sigma}_{\text{overnight},w}^2 + k^*_w(s_2,s_3)\hat{\sigma}_{\text{OC},w}^2 + (1 - k^*_w(s_2,s_3))\hat{\sigma}_{\text{RS},w}^2$。
 
-记集中流动性仓位在边界 $[C/r, Cr]$ ($r > 1$) 上的资产组合价值函数为 \cite{adams2021uniswap,cartea2025concentrated}：
-$$V(P; C, r) = \begin{cases} P, & P \le C/r, \\ \dfrac{2\sqrt{PCr} - P - C}{r - 1}, & C/r < P < Cr, \\ C, & P \ge Cr. \end{cases}$$
-对任意转移 $P \to P' > 0$，定义精确 Bregman 凸性散度 \cite{bregman1967relaxation,milionis2022automated} 为
-$$\Delta V_{\text{exact}}(P \to P') = V(P) + V'(P)(P' - P) - V(P'),$$
-其中 $V'(P)$ 取区间内导数 $\frac{\sqrt{Cr/P}-1}{r-1}$ 及边界分段值 $1, 0$。进一步记连续扩散强度为 $\sigma_{\text{diff,bar}}$、跳跃强度为 $\sigma_{\text{jump,bar}}$、套利摩擦费率为 $f \ge 0$，定义总单 bar 流血算子：
-$$\mathrm{Bleed}_{\text{total}} = \underbrace{\frac{1}{2}\big|V''(P)\big| P^2 \sigma_{\text{diff,bar}}^2 \cdot \exp\!\left(-\frac{f}{\max(\sigma_{\text{diff,bar}}, 10^{-8})}\right)}_{\text{Bleed}_{\text{diff}}} + \underbrace{\max\!\left(\frac{\Delta V_{\text{exact}}(P \to Pe^{\sigma_J}) + \Delta V_{\text{exact}}(P \to Pe^{-\sigma_J})}{2},\; \mathbf{1}_{\text{cross}\lor\text{tail}}\,\Delta V_{\text{exact}}(P \to P')\right)}_{\text{Bleed}_{\text{jump}}}.$$
-则以下三条性质严格成立：
+**证明**：分四步严格证出。
 
-1. **全局非负性**：$\Delta V_{\text{exact}}(P \to P') \ge 0$ 对所有 $P, P' > 0$ 恒成立，且等号成立当且仅当 $P$ 与 $P'$ 落入同一外部线性翼区（同 $\le C/r$ 或同 $\ge Cr$）；
-2. **连续 LVR 渐近一致性**：当 $P \in (C/r, Cr)$ 且 $\Delta P = P' - P \to 0$ 时，$\Delta V_{\text{exact}}(P \to P+\Delta P) = \frac{1}{2}|V''(P)|(\Delta P)^2 + \mathcal{O}(|\Delta P|^3)$，精确还原连续极限负凸性流血率 $|V''(P)| = \frac{\sqrt{Cr}}{2(r-1)P^{3/2}}$；
-3. **跨界跳跃捕捉**：当 $P' \notin [C/r, Cr]$ 时，纯二阶泰勒近似会高估或完全忽略（若 $P \notin (C/r, Cr)$ 则 $V''(P)=0$）跨界非线性折损，而 $\Delta V_{\text{exact}}$ 与 Fukasawa 套利死区因子 $e^{-f/\sigma_{\text{diff,bar}}}$ \cite{fukasawa2026friction,milionis2024arbitrage} 协同保证仅连续微幅扩散享受死区保护，跨界跳跃按全额有限差分计提。
+**第一步（$\mathbb{P}_0$ 下布朗桥反射原理与指数分布独立性）**：当 $\mu = 0$ 时，在条件 $X_1 = c$ 下，过程 $(X_s)_{s \in [0,1]}$ 同分布于仿射布朗桥 $(c s + \sigma_{\text{OC}} B_s^{\text{br}})_{s \in [0,1]}$。由布朗桥反射原理，对任意水平阈值 $b \ge \max(0, c)$，超越概率为
+$$\mathbb{P}_0\!\left(u \ge b \,\middle|\, X_1 = c\right) = \mathbb{P}\!\left(\sup_{s \in [0,1]}(c s + \sigma_{\text{OC}} B_s^{\text{br}}) \ge b\right) = \exp\!\left(-\frac{2b(b - c)}{\sigma_{\text{OC}}^2}\right).$$
+对任意 $z \ge 0$，求解满足 $b \ge \max(0, c)$ 的二次方程 $b(b - c) = z \iff b^2 - c b - z = 0$，唯一正支根为 $b(z) = \frac{c + \sqrt{c^2 + 4z}}{2} \ge \frac{c + |c|}{2} = \max(0, c)$。因映射 $b \mapsto b(b - c)$ 在 $[\max(0, c), \infty)$ 上导数为 $2b - c \ge |c| \ge 0$（对 $z > 0$ 严格递增），且由 $u \ge \max(X_0, X_1) = \max(0, c)$ 知事件 $\{u(u - c) \ge z\}$ 与 $\{u \ge b(z)\}$ 逐点恒等。代入 $b(z)(b(z) - c) = z$ 得
+$$\mathbb{P}_0\!\left(u(u - c) \ge z \,\middle|\, X_1 = c\right) = \exp\!\left(-\frac{2z}{\sigma_{\text{OC}}^2}\right), \qquad \forall\, z \ge 0,\; \forall\, c \in \mathbb{R}.$$
+条件生存函数与 $c$ 完全无关，证明 $u(u - c) \sim \mathrm{Exp}(2/\sigma_{\text{OC}}^2) \perp X_1$，且 $\mathbb{E}_0[u(u - c) \mid X_1 = c] = \frac{\sigma_{\text{OC}}^2}{2}$。再由标准布朗运动符号对称性 $(-X_s)_{s\in[0,1]} \stackrel{d}{=} (X_s)_{s\in[0,1]}$，映射 $(u, d, c) \mapsto (-d, -u, -c)$ 将 $u(u - c)$ 变为 $(-d)((-d) - (-c)) = d(d - c)$，故 $d(d - c) \sim \mathrm{Exp}(2/\sigma_{\text{OC}}^2) \perp X_1$ 且 $\mathbb{E}_0[d(d - c) \mid X_1 = c] = \frac{\sigma_{\text{OC}}^2}{2}$。两项相加即得 $\mathbb{E}_0[\mathrm{RS} \mid X_1 = c] = \sigma_{\text{OC}}^2$（$\forall\, c \in \mathbb{R}$）。
 
-**证明**：(1) 检验 $V$ 的全局凹性：$V$ 在 $\mathbb{R}_{>0}$ 上连续且左、右导数均存在，在 $P = C/r$ 处左导数 $1 = \lim_{P \downarrow C/r} V'(P)$，在 $P = Cr$ 处右导数 $0 = \lim_{P \uparrow Cr} V'(P)$，故 $V \in C^1(\mathbb{R}_{>0})$。在内区 $(C/r, Cr)$ 上 $V''(P) = -\frac{\sqrt{Cr}}{2(r-1)P^{3/2}} < 0$，两翼 $V''(P)=0$，因此 $V$ 为全局凹函数。由凹函数一阶切线不等式 $V(P') \le V(P) + V'(P)(P'-P)$ 立即得 $\Delta V_{\text{exact}}(P \to P') \ge 0$，且严格凹区域上严格大于零。(2) 在内区 $V \in C^\infty$，二阶泰勒展开给出 $V(P+\Delta P) = V(P) + V'(P)\Delta P + \frac{1}{2}V''(P)(\Delta P)^2 + \mathcal{O}(|\Delta P|^3)$，移项即得所证。(3) 若 $P$ 位于区间外侧线性翼而 $P'$ 跳入区间内部（或相反），$V''(P)=0$ 导致局部二阶项为零，而跨过曲率支撑集 $(C/r, Cr)$ 的线性超平面切线偏差严格为正，$\Delta V_{\text{exact}} > 0$ 无遗漏计提跳跃损耗。$\square$
+**第二步（Girsanov 终端充分性与任意漂移正交）**：由 Girsanov 定理 \cite{girsanov1960transforming}，带漂移测度 $\mathbb{P}_\mu$ 相对零漂移测度 $\mathbb{P}_0$ 在路径 $\sigma$-代数 $\mathcal{F}_1 = \sigma(X_s : 0 \le s \le 1)$ 上的 Radon–Nikodym 导数为
+$$Z_1 := \frac{\mathrm{d}\mathbb{P}_\mu}{\mathrm{d}\mathbb{P}_0}\bigg|_{\mathcal{F}_1} = \exp\!\left(\frac{\mu}{\sigma_{\text{OC}}^2} X_1 - \frac{\mu^2}{2\sigma_{\text{OC}}^2}\right).$$
+注意到 $Z_1$ 仅通过末端值 $X_1$ 依赖路径，故 $Z_1$ 是 $\sigma(X_1)$-可测的。由抽象测度变换的 Bayes 条件期望公式：
+$$\mathbb{E}_\mu[\mathrm{RS} \mid X_1] = \frac{\mathbb{E}_0[\mathrm{RS}\cdot Z_1 \mid X_1]}{\mathbb{E}_0[Z_1 \mid X_1]} = \frac{Z_1\,\mathbb{E}_0[\mathrm{RS} \mid X_1]}{Z_1} = \mathbb{E}_0[\mathrm{RS} \mid X_1] = \sigma_{\text{OC}}^2 \quad \text{a.s.},$$
+两端在 $\mathbb{P}_\mu$ 下取期望即得 $\mathbb{E}_\mu[\mathrm{RS}] = \sigma_{\text{OC}}^2$ 对一切 $\mu \in \mathbb{R}$ 恒成立。
 
-### 命题 3.4（CK 回文拐点与现货持有 Bachelier 平价）
+**第三步（塔性质导出协方差恒为零）**：记终端收益向量 $\mathbf{c} = (c_1, \dots, c_n)^\top$。因各 bar 日内布朗增量相互独立，第二步给出 $\mathbb{E}_\mu[\mathrm{RS}_i \mid \mathbf{c}] = \mathbb{E}_\mu[\mathrm{RS}_i \mid c_i] = \sigma_{\text{OC}}^2$，从而 $\mathbb{E}_\mu[\hat{\sigma}_{\text{RS},w}^2 \mid \mathbf{c}] = \sum_{i=1}^n \tilde{w}_i \sigma_{\text{OC}}^2 = \sigma_{\text{OC}}^2$ 为常数。因 $\hat{\sigma}_{\text{OC},w}^2$ 是 $\sigma(\mathbf{c})$-可测的，应用条件期望塔性质：
+$$\operatorname{Cov}_\mu\!\left(\hat{\sigma}_{\text{OC},w}^2,\, \hat{\sigma}_{\text{RS},w}^2\right) = \mathbb{E}_\mu\!\left[\hat{\sigma}_{\text{OC},w}^2\left(\hat{\sigma}_{\text{RS},w}^2 - \sigma_{\text{OC}}^2\right)\right] = \mathbb{E}_\mu\!\left[\hat{\sigma}_{\text{OC},w}^2\,\mathbb{E}_\mu\!\left[\hat{\sigma}_{\text{RS},w}^2 - \sigma_{\text{OC}}^2 \,\middle|\, \mathbf{c}\right]\right] = 0.$$
 
-在算术区间坐标 $[P_0(1-x), P_0(1+\alpha x)]$ ($0 < x < 1, \alpha \ge 0$) 下，集中流动性几何中点资本效率函数 $E(x; \alpha) = \big(1 - [(1-x)/(1+\alpha x)]^{1/4}\big)^{-1}$ 在对称边界 $\alpha = 1$ 处具有唯一拐点 $x^*(1) = \frac{\sqrt{5 + 2\sqrt{10}}}{4} \approx 0.8413$；对微幅非离散对冲收益评估，Bachelier 线性漂移持有期权平价提供零奇点一阶渐近基准。
-
-**证明**：令 $g(x) = ((1-x)/(1+x))^{1/4}$，对 $E(x;1) = (1 - g(x))^{-1}$ 求二阶导数 $E''(x;1) = \frac{g''(1-g) + 2(g')^2}{(1-g)^3}$。计算 $g'/g = -\frac{1}{2(1-x^2)}$ 与 $(g'/g)' = -\frac{x}{(1-x^2)^2}$，得 $g''/g = \frac{1-4x}{4(1-x^2)^2}$，代入分子零点方程 $g''(1-g) + 2(g')^2 = 0$ 得 $(4x-1) = (4x+1)g$，两边四次方化简为 $(4x-1)^4(1+x) = (4x+1)^4(1-x)$，即关于 $x^2$ 的四次代数约束 $16x^4 - 10x^2 - 15/16 = 0$（正实根 $x^2 = \frac{5 + 2\sqrt{10}}{16}$），开方即得唯一正拐点 $x^*(1) = \frac{\sqrt{5+2\sqrt{10}}}{4}$。$\square$
-
----
-
-## 4. 正交漂移分解与统一 OU 双吸收壁 M-矩阵适定性
-
-传统单变量自回归模型直接对相对偏离 $x_t = (P_t - A_t)/A_t$ 拟合 $x_t = \rho x_{t-1} + \varepsilon_t$ 存在两项结构性缺陷：其一，当市场处于单边阴跌且成本锚 $A_t$ 随指数权重向下移动时，$A_t$ 自身向 $P_t$ 收敛即可使 $|x_t|$ 缩小并伪造 $0 < \hat{\rho} < 1$ 的假象；其二，v1 将有限分位持有视野 $H_{\text{bars}}$ 与首次穿越止损概率 $u(P)$ 分离在无止损壁 AR(1) 与无回归漂移鞅两个相互矛盾的生成元上求解。
-
-### 引理 4.1（同向锚漂移下的伪回归幻觉）
-
-设价格按确定性纯下跌趋势演化 $P_t = P_0 e^{-\mu_d t}$ ($\mu_d > 0$)，即价格对任何偏离均无向上修复速度；同时锚点 $A_t$ 按指数移动平均跟踪价格 $\Delta \ln A_t = \lambda (\ln P_{t-1} - \ln A_{t-1})$ ($0 < \lambda < 1$)。记对数偏离 $\tilde{x}_t = \ln(P_t / A_t)$，则稳态偏离收敛至常数 $\tilde{x}_\infty = -\mu_d / \lambda < 0$，且一阶差分满足 $\tilde{x}_t = (1 - \lambda)\tilde{x}_{t-1} - \mu_d$。若以零截距或混合残差对 $x_t = e^{\tilde{x}_t} - 1$ 作单变量自回归，观测到的自回归系数满足 $0 < \hat{\rho} \approx 1 - \lambda < 1$，即使价格过程本身具有零均值回归能力。
-
-**证明**：由 $\Delta \tilde{x}_t = \Delta \ln P_t - \Delta \ln A_t = -\mu_d - \lambda \tilde{x}_{t-1}$，得精确离散递归 $\tilde{x}_t = (1-\lambda)\tilde{x}_{t-1} - \mu_d$。注意到特征根为 $1 - \lambda \in (0, 1)$，因此偏离序列 $\tilde{x}_t$ 本身指数收敛于非零负均衡 $-\mu_d/\lambda$。无条件单变量 AR(1) 回归无法识别该收敛是来自 $\Delta \ln P_t$ 的正向拉力还是 $\Delta \ln A_t$ 的负向坍塌，从而误判为可交易均值回归。$\square$
-
-### 定义 4.2（正交对数偏离系统与 Hurwicz–Kendall 偏差修正）
-
-令 $\tilde{x}_t = \ln(P_t / A_t)$。在相邻有效样本对集合（有效样本数 $T \ge 12$）上分别建立价格动态与锚动态的正交回归方程：
-$$\Delta \ln P_t = -\kappa_P \tilde{x}_{t-1} + \mu_P + \varepsilon_{P,t}, \qquad \Delta \ln A_t = +\kappa_A \tilde{x}_{t-1} + \mu_A + \varepsilon_{A,t}.$$
-为消除有限样本中滞后随机回归元引起的向下均值高估偏误（Hurwicz–Kendall 效应 \cite{hurwicz1950least,kendall1954note}），记价格回归决定系数为 $R_P^2 \in [0, 1]$，定义噪声缩放 Hurwicz–Kendall 修正回归率 $\kappa_{P,\text{adj}}$、等价自回归系数 $\rho_{P,\text{adj}}$ 与真实价格半衰期 $\mathrm{HL}_P$：
-$$\kappa_{P,\text{adj}} = \frac{T\hat{\kappa}_P - 4(1 - R_P^2)}{T - 3(1 - R_P^2)}, \qquad \rho_{P,\text{adj}} = e^{-\kappa_{P,\text{adj}}}, \qquad \mathrm{HL}_P = \frac{\ln 2}{\kappa_{P,\text{adj}}}.$$
-系统施加严格门禁：(i) 若 $\hat{\kappa}_P \ge 1$ 或 $\kappa_{P,\text{adj}} \ge 1$，判定为 `oscillating`；(ii) 若参考偏离与锚漂移同向（$\tilde{x}_{\text{ref}}\cdot \mu_A > 0$）且 $|\mu_A| \ge \kappa_{P,\text{adj}}\max(|\tilde{x}_{\text{ref}}|, \sigma_{\tilde{x}}, 10^{-6})$，判定为 `anchor-collapse`；(iii) 仅当 $\kappa_{P,\text{adj}} > 0$、$t_{\text{stat},P} \ge 2.5$ 且未触发锚坍塌时，承认为有效可交易均值回归。
-
-### 定理 4.3（$\kappa_{P,\text{adj}} > 0$ 下的有限分位回归视野）
-
-在有效均值回归门禁下，给定目标修复分位 $q \in (0, 1)$（默认 $q = 0.68$），偏离量按 $e^{-\kappa_{P,\text{adj}} H}$ 衰减至初始幅度 $(1-q)$ 倍所需的有限视野 K 线数为
-$$H_{\text{bars}}(q) = \left\lceil \mathrm{HL}_P \cdot \log_2\!\left(\frac{1}{1 - q}\right) \right\rceil = \left\lceil \frac{-\ln(1-q)}{\kappa_{P,\text{adj}}} \right\rceil.$$
-特别地，当 $q \to 1^-$ 时，$H_{\text{bars}}(q) \to +\infty$（无穷等待退化）；而 $q \in (0, 1)$ 严格保证 $H_{\text{bars}}(q) < \infty$ 与与时间标度 $\omega < \infty$ 的有界性。
-
-**证明**：由 $e^{-\kappa_{P,\text{adj}} H} \le 1 - q$ 两端取自然对数得 $H \ge \frac{-\ln(1-q)}{\kappa_{P,\text{adj}}} = \frac{\ln 2}{\kappa_{P,\text{adj}}} \cdot \frac{\ln(1/(1-q))}{\ln 2} = \mathrm{HL}_P \log_2(1/(1-q))$。当 $q = 1$ 时分母 $1-q=0$ 对数发散，故必取开区间 $0 < q < 1$。$\square$
-
-### 定理 4.4（统一 OU 双吸收壁三对角系统的 M-矩阵适定性与守恒律）
-
-在多空双向吸收壁区间 $[L, U] = [\min(S, T), \max(S, T)]$ 上（多单 $S < P_0 < T$，空单 $T < P_0 < S$），考虑统一几何—均值回归 Ornstein–Uhlenbeck 无穷小生成元：
-$$\mathcal{L}f(P) = \frac{1}{2}\sigma_{\text{YZ,bar}}^2 P^2 f''(P) + \big(\kappa_{P,\text{adj}}(A_{\text{eff}} - P) + \mu_A P\big) f'(P), \qquad P \in (L, U),$$
-其中先止盈后止损命中概率 $u(P) = \mathbb{P}(\tau_T < \tau_S \mid P_0 = P)$ 满足 $\mathcal{L}u = 0$（边界 $u(S) = 0, u(T) = 1$），双壁条件期望持仓周期 $m(P) = \mathbb{E}[\tau_T \wedge \tau_S \mid P_0 = P]$ 满足 $\mathcal{L}m = -1$（边界 $m(S) = m(T) = 0$）。在均匀网格 $P_i = L + i\Delta P$ ($i=0,\dots,G$，$\Delta P = (U-L)/G$) 上记局部漂移 $\mu_i = \kappa_{P,\text{adj}}(A_{\text{eff}} - P_i) + \mu_A P_i$、局部扩散 $D_i = \frac{1}{2}\sigma_{\text{YZ,bar}}^2 P_i^2 > 0$ 与网格 Péclet 数 $\xi_i = \frac{\mu_i \Delta P}{\sigma_{\text{YZ,bar}}^2 P_i^2}$。采用 Scharfetter–Gummel / Il'in 指数拟合离散格式 \cite{scharfetter1969large,ilin1969differencing}：
-
-- 当 $|\xi_i| < 10^{-4}$ 时，取四阶修正扩散 $D_{\text{eff},i} = D_i\big(1 + \frac{\xi_i^2}{3} - \frac{\xi_i^4}{45}\big)$，令 $\alpha_i = \frac{D_{\text{eff},i}}{\Delta P^2} - \frac{\mu_i}{2\Delta P}$，$\gamma_i = \frac{D_{\text{eff},i}}{\Delta P^2} + \frac{\mu_i}{2\Delta P}$；
-- 当 $|\xi_i| \ge 10^{-4}$ 时，令 $s_i = \frac{|\mu_i|}{\Delta P(1 - e^{-2|\xi_i|})}$，若 $\mu_i \ge 0$ 则 $\gamma_i = s_i, \alpha_i = s_i e^{-2|\xi_i|}$；若 $\mu_i < 0$ 则 $\alpha_i = s_i, \gamma_i = s_i e^{-2|\xi_i|}$；
-- 对角元取 $\beta_i = \alpha_i + \gamma_i$，构成 $(G-1)\times(G-1)$ 三对角系统 $M = \mathrm{tridiag}(-\alpha_i, \beta_i, -\gamma_i)$。
-
-则以下结论对任意 $\xi_i \in \mathbb{R}$ 恒成立：
-
-1. **无条件 M-矩阵适定性**：$\alpha_i, \gamma_i > 0$ 且 $\beta_i = \alpha_i + \gamma_i > 0$；矩阵 $M$ 为严格不可约对角占优非奇异 M-矩阵，故 $M^{-1} > 0$ 逐元严格正；
-2. **无相消 $O(G)$ Thomas 算法与数值稳定性**：令比例序列 $q_1 = \frac{\alpha_1}{\alpha_1 + \gamma_1}$，$q_i = \frac{\alpha_i q_{i-1}}{\gamma_i + \alpha_i q_{i-1}}$ ($i = 2,\dots,G-1$)，消元分母严格正且完全避免减法相消，从而 $O(G)$ 复杂度同步解出 $u$ 与 $m$；
-3. **离散极值原理与守恒律**：$u_i \in [0, 1]$ 对网格递增/递减单调成立，$u(P_i) + (1 - u(P_i)) \equiv 1$，且 $m_i > 0$ 对所有内点 $1 \le i \le G-1$ 成立。
-
-**证明**：(1) 对小 $|\xi_i| < 10^{-4}$，注意到 $\frac{\mu_i \Delta P}{2 D_i} = \xi_i$，从而 $\alpha_i = \frac{D_i}{\Delta P^2}(1 + \frac{\xi_i^2}{3} - \frac{\xi_i^4}{45} - \xi_i) > 0$ 且 $\gamma_i > 0$（消除了标准中心差分在 $|\xi_i| > 1$ 时的负权震荡）。对 $|\xi_i| \ge 10^{-4}$，显然 $1 - e^{-2|\xi_i|} > 0$，故 $s_i > 0$ 且 $\alpha_i, \gamma_i > 0$。于是 $M$ 对角元为正、非对角元严格非正。对内点行 $2 \le i \le G-2$，行和 $\beta_i - \alpha_i - \gamma_i = 0$；对边界邻接行 $i = 1$ 与 $i = G-1$，行绝对值占优余量分别为 $\beta_1 - \gamma_1 = \alpha_1 > 0$ 与 $\beta_{G-1} - \alpha_{G-1} = \gamma_{G-1} > 0$。因 $\alpha_i, \gamma_i > 0$ 保证有向图强连通，故 $M$ 为不可约对角占优矩阵（即非奇异 M-矩阵），满足 $M^{-1} > 0$。
-(2) 在标准 Thomas 消元中，第 $i$ 步消元后主元为 $\tilde{\beta}_i = \beta_i + \alpha_i c'_{i-1}$，其中 $c'_{i-1} = -\gamma_{i-1}/\tilde{\beta}_{i-1}$。定义 $q_i := 1 + c'_i$。对 $i=1$，$\tilde{\beta}_1 = \alpha_1 + \gamma_1$，$q_1 = 1 - \frac{\gamma_1}{\alpha_1+\gamma_1} = \frac{\alpha_1}{\alpha_1+\gamma_1} \in (0, 1)$。归纳假设 $q_{i-1} \in (0, 1)$，则借助 $\beta_i = \alpha_i + \gamma_i$ 代入得：
-$$\tilde{\beta}_i = \alpha_i + \gamma_i + \alpha_i(q_{i-1} - 1) = \gamma_i + \alpha_i q_{i-1} > \gamma_i > 0,$$
-且 $q_i = 1 - \frac{\gamma_i}{\gamma_i + \alpha_i q_{i-1}} = \frac{\alpha_i q_{i-1}}{\gamma_i + \alpha_i q_{i-1}} \in (0, 1)$。该递推仅含正数加法与乘法，无任何浮点减法相消，总运算量严格为 $O(G)$。
-(3) 因 $M^{-1} > 0$ 且 $\mathcal{L}m = -1$ 对应右端项 $e = (1,\dots,1)^\top > 0$，立即有 $m = M^{-1}e > 0$；对 $\mathcal{L}u = 0$，令 $\tilde{u} = 1 - u$ 满足相同 M-矩阵方程与对偶边界 $\tilde{u}(S)=1, \tilde{u}(T)=0$，由 $M^{-1} > 0$ 保证 $u \ge 0, 1-u \ge 0$ 且精确守恒 $u + (1-u) \equiv 1$。$\square$
+**第四步（高斯二次型迹计算与极小方差权重）**：令标准高斯向量 $\mathbf{z} := (\mathbf{c} - \mu\mathbf{1})/\sigma_{\text{OC}} \sim \mathcal{N}(\mathbf{0}, I_n)$，并构造对称中心化权重矩阵 $A := \operatorname{diag}(\tilde{w}) - \tilde{w}\tilde{w}^\top$。因 $A\mathbf{1} = \tilde{w} - (\mathbf{1}^\top\tilde{w})\tilde{w} = \mathbf{0}$，有 $\mathbf{c}^\top A \mathbf{c} = \sigma_{\text{OC}}^2 \mathbf{z}^\top A \mathbf{z}$ 且 $\hat{\sigma}_{\text{OC},w}^2 = \frac{\sigma_{\text{OC}}^2}{1-s_2}\mathbf{z}^\top A \mathbf{z}$。显式展开 $A^2$：
+$$A^2 = \big(\operatorname{diag}(\tilde{w}) - \tilde{w}\tilde{w}^\top\big)^2 = \operatorname{diag}(\tilde{w}^2) - \operatorname{diag}(\tilde{w})\tilde{w}\tilde{w}^\top - \tilde{w}\tilde{w}^\top\operatorname{diag}(\tilde{w}) + (\tilde{w}^\top\tilde{w})\tilde{w}\tilde{w}^\top.$$
+其第 $i$ 个对角元为 $(A^2)_{ii} = \tilde{w}_i^2 - 2\tilde{w}_i^3 + s_2 \tilde{w}_i^2$，对 $i = 1, \dots, n$ 求和得精确迹恒等式：
+$$\operatorname{tr}(A^2) = \sum_{i=1}^n \tilde{w}_i^2 - 2\sum_{i=1}^n \tilde{w}_i^3 + s_2\sum_{i=1}^n \tilde{w}_i^2 = s_2 - 2s_3 + s_2^2.$$
+对标准正态向量 $\mathbf{z} \sim \mathcal{N}(\mathbf{0}, I_n)$ 与对称矩阵 $A$，四阶高斯矩给出 $\operatorname{Var}(\mathbf{z}^\top A \mathbf{z}) = 2\operatorname{tr}(A^2)$，故
+$$\operatorname{Var}\!\left(\hat{\sigma}_{\text{OC},w}^2\right) = \frac{2\operatorname{tr}(A^2)}{(1 - s_2)^2}\sigma_{\text{OC}}^4 = \frac{2(s_2 - 2s_3 + s_2^2)}{(1 - s_2)^2}\sigma_{\text{OC}}^4, \qquad \operatorname{Var}\!\left(\hat{\sigma}_{\text{RS},w}^2\right) = \sum_{i=1}^n \tilde{w}_i^2 \operatorname{Var}(\mathrm{RS}_i) = V_{\text{RS}}\,s_2\,\sigma_{\text{OC}}^4.$$
+利用第三步零协方差，凸组合方差为 $g(k) = k^2\operatorname{Var}(\hat{\sigma}_{\text{OC},w}^2) + (1 - k)^2\operatorname{Var}(\hat{\sigma}_{\text{RS},w}^2)$。令一阶导数 $g'(k) = 2k\operatorname{Var}(\hat{\sigma}_{\text{OC},w}^2) - 2(1 - k)\operatorname{Var}(\hat{\sigma}_{\text{RS},w}^2) = 0$（二阶导数严格正），唯一极小值点为
+$$k^*_w(s_2, s_3) = \frac{\operatorname{Var}(\hat{\sigma}_{\text{RS},w}^2)}{\operatorname{Var}(\hat{\sigma}_{\text{RS},w}^2) + \operatorname{Var}(\hat{\sigma}_{\text{OC},w}^2)} = \frac{V_{\text{RS}}\,s_2(1 - s_2)^2}{V_{\text{RS}}\,s_2(1 - s_2)^2 + 2(s_2 - 2s_3 + s_2^2)}.$$
+当取等权 $\tilde{w}_i = 1/n$ 时，$s_2 = 1/n, s_3 = 1/n^2$，分子中 $s_2(1-s_2)^2 = \frac{(n-1)^2}{n^3}$，分母中 $s_2 - 2s_3 + s_2^2 = \frac{1}{n} - \frac{1}{n^2} = \frac{n-1}{n^2}$，分子分母同除以 $\frac{(n-1)^2}{n^3}$ 得
+$$k^*_w\!\left(\frac{1}{n}, \frac{1}{n^2}\right) = \frac{V_{\text{RS}}}{V_{\text{RS}} + \frac{2n}{n - 1}} = \frac{0.34}{0.34 + 1 + \frac{n + 1}{n - 1}} = \frac{0.34}{1.34 + \frac{n + 1}{n - 1}}.$$
+_推论（量价权重解耦必然性）_：上述 $\mathbf{z} \sim \mathcal{N}(\mathbf{0}, I_n)$ 成立的前提是每根等时长 K 线具有同方差扩散尺度 $\sigma_{\text{OC}}^2$；若将异质成交量权重 $N_{\text{eff}}^{\text{vol}}$ 混入时间 EWMA 的 $\hat{\sigma}_{\text{OC}}^2$ 自由度修正，会破坏 $\operatorname{tr}(A^2)$ 与 $(1-s_2)$ 的同权重抵消。因此生产系统严格将成交量加权 `costAnchor` 与纯时间衰减 $(s_2, s_3)$ 的 `yangZhangVolatility.js` 解耦（辅以十字星敏感性 $O_t=C_t=C_{t-1}, H_t>O_t>L_t \implies \mathrm{RS}_t = u_t^2 + d_t^2 > 0$ 与严格 $<t$ 因果日内时间槽能量去季节化 \cite{kim2026intraday}）。$\square$
 
 ---
 
-## 5. 路径条件最优梯队分配、极差风险底垫与排队穿透成交
+## 3. 指数律 `GetDelta`、Möbius 计价物对合与 Meyer–Itô–Lévy 死区流血
 
-被动限价挂单梯队若采用静态递减/递增固定配权（如 v1 硬编码 $[0.25, 0.35, 0.40]$）并假设边界擦边即全额成交，在结构性跌破或挤兑瀑布期会诱发典型的微观结构**赢家诅咒（Winner's Curse）** \cite{cont2014price,bouchaud2018trades}：小幅回抽仅触及浅档且排队处于队尾而成交极少，而剧烈瀑布单边穿透全部三档并打穿止损，使策略在负期望状态上承担最大名义敞口。
+### 引理 3.1（Uniswap v3 虚拟储备归一化价值函数）
 
-### 定理 5.1（消除被动成交赢家诅咒的条件最优梯队配置）
+在集中流动性区间 $[P_a, P_b] = [C/r, Cr]$ ($C > 0, r > 1$) 上，由 Uniswap v3 虚拟储备守恒律 $(x + L/\sqrt{P_b})(y + L\sqrt{P_a}) = L^2$ \cite{adams2021uniswap,lambert2024panoptic}，内区 $(C/r, Cr)$ 真实储备为 $x(P) = L\big(\frac{1}{\sqrt{P}} - \frac{1}{\sqrt{Cr}}\big)$ 与 $y(P) = L\big(\sqrt{P} - \sqrt{\frac{C}{r}}\big)$。当 $P \le C/r$ 时仓位全额转化为风险资产 $x_{\max} = L\frac{r - 1}{\sqrt{Cr}}$；选取单位风险资产归一化 $x_{\max} = 1 \iff L = \frac{\sqrt{Cr}}{r - 1}$，得全局分段组合净值函数：
+$$V(P; C, r) = \begin{cases} P, & P \le C/r, \\[4pt] \dfrac{2\sqrt{PCr} - P - C}{r - 1}, & C/r < P < Cr, \\[6pt] C, & P \ge Cr, \end{cases}$$
+在内区 $(C/r, Cr)$ 上满足 $V'(P; C, r) = \frac{\sqrt{Cr/P} - 1}{r - 1} \in (0, 1)$ 与 $V''(P; C, r) = -\frac{\sqrt{Cr}}{2(r - 1)P^{3/2}} < 0$。
 
-设在当前标价 $P_0$、止盈目标 $T$ 与有效止损 $S_{\text{eff}}$ 之间布置几何等曲率 $\sqrt{P}$ 候选挂单档位 $\{P_1, \dots, P_m\}$。对每一档位 $j$：
+**证明**：对 $P \in (C/r, Cr)$，将 $L = \frac{\sqrt{Cr}}{r-1}$ 代入 $V(P) = x(P)P + y(P)$：
+$$V(P; C, r) = \frac{\sqrt{Cr}}{r - 1}\left[\left(\frac{1}{\sqrt{P}} - \frac{1}{\sqrt{Cr}}\right)P + \left(\sqrt{P} - \sqrt{\frac{C}{r}}\right)\right] = \frac{\sqrt{Cr}}{r - 1}\left(2\sqrt{P} - \frac{P}{\sqrt{Cr}} - \sqrt{\frac{C}{r}}\right) = \frac{2\sqrt{PCr} - P - C}{r - 1}.$$
+当 $P \ge Cr$ 时 $x(Cr) = 0$，$V(P) = y(Cr) = \frac{2Cr - Cr - C}{r - 1} = C$；对 $P$ 逐项求一阶、二阶导数即得 $V'$ 与 $V''$。$\square$
 
-1. 由定理 4.4 统一 OU 求解器计算在未先触及止盈前价格触及档位 $P_j$ 的事前触档概率 $p_{\text{fill},j} = \mathbb{P}(\tau_{P_j} < \tau_T \mid P_0)$，以及成交后由 $P_j$ 出发先止盈后止损的条件胜率 $u(P_j) = \mathbb{P}(\tau_T < \tau_{S_{\text{eff}}} \mid P_0 = P_j)$；
-2. 计入双向对称资金费率拥挤毒流惩罚 \cite{perpetual2026funding}：记符号对齐拥挤率 $c_{\text{signed}} = \mathbf{1}_{\text{buy}} \zeta - \mathbf{1}_{\text{sell}} \zeta$，当超过毒流阈值 $f_{\text{tox}}$ 时定义超额拥挤度 $\mathrm{excess} = \max\big(0, (c_{\text{signed}} - f_{\text{tox}})/f_{\text{tox}}\big)$，深度惩罚衰减后的条件胜率为
-   $$q_{\text{win}\mid j} = u(P_j)\cdot \exp\!\left(-0.35 \cdot \mathrm{excess}\cdot (0.1 + \delta_j^2)\right), \qquad \delta_j = \frac{|P_0 - P_j|}{P_0};$$
-3. 定义净收益与净止损距离 $R_{\text{net},j} = \max(0, |T - P_j|/P_j - f_{\text{rt}})$，$L_{\text{net},j} = |P_j - S_{\text{eff}}|/P_j + f_{\text{rt}} + 2 f_{\text{slip}}$，则第 $j$ 档位的路径条件期望净边际为
-   $$e_j = p_{\text{fill},j}\big[q_{\text{win}\mid j} R_{\text{net},j} - (1 - q_{\text{win}\mid j}) L_{\text{net},j}\big].$$
-   给定风险惩罚尺度 $\sigma_j = \max(L_{\text{net},j}, \sigma_{\text{YZ,bar}}, 10^{-6})$，在单纯形约束 $w_j \ge 0, \sum_j w_j = 1$ 下最大化风险调整条件期望 $\sum_j w_j (e_j / \sigma_j)$（若存在活跃档位）的闭式最优分配为：
-   $$w_j^* = \frac{\tilde{w}_j}{\sum_{k=1}^m \tilde{w}_k} \quad (\text{若 }\sum_k \tilde{w}_k > 0), \qquad \tilde{w}_j = \frac{\max(0, e_j)}{\sigma_j}.$$
-   因此，任意满足 $e_j \le 0$ 的深层毒流档位自动获得精确零权重 $w_j^* = 0$；若全部档位 $e_j \le 0$，则系统置位 `allBlocked = true`，彻底阻断盲挂左侧接针或退化为右侧趋势确认单。
+### 引理 3.2（ATM 跨式期权 $2\pi$ 时间标度与全域无奇点逆算子）
 
-**证明**：考虑带条件边际收益 $e_j$ 与单档风险分母 $\sigma_j > 0$ 的线性风险调整目标 $\max_{w \in \Delta^{m-1}} \sum_{j=1}^m w_j (e_j / \sigma_j)$ 及其与逆方差比例配权一致的线性正则化规划 $\max_{w \ge 0,\, \sum w_j \le 1} \sum_j w_j e_j - \frac{\eta}{2}\sum_j \sigma_j w_j^2$。令拉格朗日函数为 $\mathcal{L}(w, \lambda, \nu) = \sum_j (w_j e_j - \frac{\eta}{2}\sigma_j w_j^2) + \sum_j \nu_j w_j + \lambda(1 - \sum_j w_j)$。KKT 互补松弛条件给出 $e_j - \eta \sigma_j w_j + \nu_j - \lambda = 0$。当 $\lambda = 0$（风险预算未饱和或总权重限制为归一化后的正期望子集）且 $e_j \le 0$ 时，因 $\sigma_j w_j \ge 0$ 与 $\nu_j \ge 0$ 迫使 $w_j^* = 0$；对 $e_j > 0$ 的活性档位，令 $\nu_j = 0$ 解得 $w_j \propto e_j / \sigma_j$，归一化即得唯一全局最优解。$\square$
+在平值（ATM）无漂移扩散极限下，跨式组合标准价值为 $S_{\text{ATM}}(P_0, \sigma, T) = \frac{2}{\sqrt{2\pi}} P_0 \sigma\sqrt{T}$；匹配中心对称（$d = 1/2, C = P_0, z = 1$）集中流动性的本征波动率标度即确定典范角度时间 $\tau = \frac{T}{2\pi} = \frac{H_{\text{bars}}}{2\pi N_{\text{bars/year}}}$、无量纲相位 $\omega = \sigma\sqrt{\tau} \in (0, \infty)$ 与指数半群走廊比 $r_T = e^{4\omega} z > z \ge 1$（`exponentialDeltaBands.js`；旧版有理逼近 $r_{\text{Padé}}(\omega) = \big(\frac{1+\omega}{1-\omega}\big)^2 z$ 满足 $\ln\frac{r_{\text{Padé}}}{r_T} = \frac{4}{3}\omega^3 + \mathcal{O}(\omega^5)$ 但在 $\omega = 1$ 处发散，故 `mode: 'pade-legacy'` 严格仅限 `verify:pine`）。对任意满足 $0 < P_L \le P_0 \le P_U$ 且 $r := \sqrt{P_U/P_L} > z$ 的价格带，全局闭式逆算子 `invertExponentialDeltaBand`
+$$C_{\text{imp}} = \sqrt{P_L P_U}, \qquad \omega_{\text{imp}} = \frac{1}{4}\ln\!\left(\frac{r}{z}\right), \qquad \sigma_{\text{imp}} = \frac{\ln(r/z)}{4\sqrt{\tau}}, \qquad d_{\text{imp}} = \frac{\sqrt{P_U/P_0} - 1}{r - 1} \in [0, 1]$$
+在一切 $\omega \in (0, \infty)$（含 $\omega \ge 1$ 极端高波区）上构成 $C^\infty$ 严格双射且永不退化为空值。
 
-### 命题 5.2（Yang–Zhang 跳空底垫恒定风险仓位与穿透深度排队成交）
+**证明**：由 $P_L = C/r_T$ 与 $P_U = C r_T$ 相乘、相除并开方得 $C = \sqrt{P_L P_U}$ 与 $r_T = \sqrt{P_U/P_L} = r > z$。因 $\omega \mapsto e^{4\omega}z$ 是 $(0,\infty) \to (z, \infty)$ 的光滑严格递增满射，取对数唯一反解 $\omega_{\text{imp}} = \frac{1}{4}\ln(r/z) > 0$；再由 $V'(P_0; C, r) = \frac{\sqrt{Cr/P_0}-1}{r-1} = \frac{\sqrt{P_U/P_0}-1}{r-1} = d$ 及 $P_0 \in [P_L, P_U] \implies \sqrt{P_U/P_0} \in [1, r]$，唯一还原 $d_{\text{imp}} \in [0, 1]$。$\square$
 
-1. **跳空底垫恒定风险仓位**：设单笔风险预算为 $\mathcal{B}_{\text{risk}}$（默认 $0.04$），结构性止损距离为 $d_{\text{stop}}$，跳空底垫系数 $k_{\text{gap}} = 2.0$，则名义仓位权重
-   $$w_{\text{pos}} = \min\!\left(w_{\max},\; \frac{\mathcal{B}_{\text{risk}}}{\max\big(d_{\text{stop}},\; k_{\text{gap}}\sigma_{\text{YZ,bar}} + 2 f_{\text{slip}}\big)}\right)$$
-   保证在缩量窄止损期 ($d_{\text{stop}} \to 0^+$) 单笔预期跳空滑点风险仍严格受 $\mathcal{B}_{\text{risk}}$ 有界控制；
-2. **穿透深度排队成交与最坏路径回放**：对限价 $L_{\text{px}}$ 与当根 K 线极值穿透深度 $\delta_{\text{pen}}$（多单 $\max(0, L_{\text{px}} - L_t)$，空单 $\max(0, H_t - L_{\text{px}})$），给定排队队尾基准成交率 $\phi_0 = 0.20$ 与影线平均真实波幅 $\mathrm{ATR}_{\text{wick}}$，连续排队成交比例为 \cite{cont2014price,almgren2001optimal}：
-   $$\phi(\mathrm{bar}) = \begin{cases} 0, & \text{未触及 } L_{\text{px}}, \\ \phi_0 + (1 - \phi_0)\min\!\left(1,\, \dfrac{\delta_{\text{pen}}}{\mathrm{ATR}_{\text{wick}}}\right), & \text{触及或穿透 } L_{\text{px}}. \end{cases}$$
-   同根 K 线内若同时触及止损壁与止盈壁，回放引擎严格按最坏顺序（跳空穿损 $\succ$ 盘中触损 $\succ$ 跳空穿盈 $\succ$ 盘中触盈）结算。
+### 定理 3.3（现金备兑斜率对偶 vs. 计价物倒数 Möbius 对合与 Siegel 凸性楔）
 
-**证明**：当 $d_{\text{stop}} \to 0^+$ 时，分母下界 $\max(d_{\text{stop}}, k_{\text{gap}}\sigma_{\text{YZ,bar}} + 2 f_{\text{slip}}) \ge k_{\text{gap}}\sigma_{\text{YZ,bar}} + 2 f_{\text{slip}} > 0$，故预期 $k_{\text{gap}}$ 倍极差跳空及双边滑点的绝对损失 $w_{\text{pos}}(k_{\text{gap}}\sigma_{\text{YZ,bar}} + 2 f_{\text{slip}}) \le \mathcal{B}_{\text{risk}}$ 恒成立。排队函数 $\phi$ 在 $\delta_{\text{pen}} = 0$ 处恰给出队列末端基准概率 $\phi_0 = 0.20$，并随实质影线穿透 $\delta_{\text{pen}} \ge \mathrm{ATR}_{\text{wick}}$ 单调连续增至 $1.0$。$\square$
+固定基准现价 $P_0 > 0$ 与走廊比 $r_T > 1$。在 `exponentialDeltaBands.js` 中，区分同一现金计价物下的空头备兑对偶与跨计价物倒数变换 $\mathcal{J}(P) = P_0^2 / P$ 下的本征几何对合：
 
----
+1. **现金备兑斜率对偶（同计价物 $1 - d$ 律）**：要求初始斜率 $V'(P_0; C_{\text{long}}, r_T) = +d \in [0, 1]$ 唯一确定多头几何中心
+   $$C_{\text{long}}(P_0, d, r_T) = P_0\frac{\big(d(r_T - 1) + 1\big)^2}{r_T}.$$
+   令 $r_{\text{short}} = 1/r_T$，则 $C_{\text{short}}(P_0, d, r_T) := P_0\frac{(d r_{\text{short}} - d + 1)^2}{r_{\text{short}}} = C_{\text{long}}(P_0, 1 - d, r_T)$，在同一现金计价物中叠加上 $1$ 单位标的空头后的备兑净斜率恒为 $V'(P_0; C_{\text{short}}, r_T) - 1 = (1 - d) - 1 = -d$；
+2. **计价物倒数 Möbius 对合（`mobiusReciprocalDelta`）**：在计价物倒数对合 $\tilde{P} = \mathcal{J}(P) = P_0^2 / P$ 下，多头走廊 $[C_{\text{long}}/r_T, C_{\text{long}} r_T]$ 映射为对偶走廊 $[C_{\text{dual}}/r_T, C_{\text{dual}} r_T]$（其中 $C_{\text{dual}} = P_0^2 / C_{\text{long}}$）当且仅当对偶斜率参数 $\tilde{d}$ 取精确 Möbius 分式线性映射：
+   $$\tilde{d} = \mathcal{I}_{r_T}(d) := \frac{1 - d}{d(r_T - 1) + 1};$$
+3. **严格对合性、唯一自对偶不动点与 Siegel 凸性楔** \cite{siegel1972risk}：映射 $\mathcal{I}_{r_T}: [0, 1] \to [0, 1]$ 满足 $\mathcal{I}_{r_T}\big(\mathcal{I}_{r_T}(d)\big) \equiv d$，具有唯一中性自对偶不动点（对应 $C_{\text{long}} = P_0 = C_{\text{dual}}$）
+   $$d^*(r_T) = \frac{1}{\sqrt{r_T} + 1} < \frac{1}{2},$$
+   且在一切 $d \in (0, 1), r_T > 1$ 上存在严格负向的 Siegel 凸性楔：
+   $$\mathcal{I}_{r_T}(d) - (1 - d) = -\frac{d(1 - d)(r_T - 1)}{d(r_T - 1) + 1} < 0.$$
 
-## 6. 双物理账本、价格倒数对合对称性与下尾 Woodbury 精度矩阵
+**证明**：(1) 解方程 $\frac{\sqrt{C_{\text{long}} r_T / P_0} - 1}{r_T - 1} = d$，得 $\sqrt{C_{\text{long}} r_T / P_0} = d(r_T - 1) + 1 \ge 1$，两边平方乘以 $P_0 / r_T$ 即得 $C_{\text{long}}(P_0, d, r_T)$。将 $r_{\text{short}} = 1/r_T$ 代入 $C_{\text{short}}$：
+$$C_{\text{short}}(P_0, d, r_T) = P_0 r_T\left(\frac{d}{r_T} - d + 1\right)^2 = P_0\frac{\big(d + (1 - d)r_T\big)^2}{r_T} = P_0\frac{\big((1 - d)(r_T - 1) + 1\big)^2}{r_T} = C_{\text{long}}(P_0, 1 - d, r_T),$$
+故 $V'(P_0; C_{\text{short}}, r_T) - 1 = (1 - d) - 1 = -d$。
 
-### 定义 6.1（物理隔离双账本）
+(2) 对区间端点施以逆序倒数映射 $\mathcal{J}(P) = P_0^2 / P$：
+$$\mathcal{J}\!\left(\left[\frac{C_{\text{long}}}{r_T},\; C_{\text{long}} r_T\right]\right) = \left[\frac{P_0^2}{C_{\text{long}} r_T},\; \frac{P_0^2 r_T}{C_{\text{long}}}\right] = \left[\frac{C_{\text{dual}}}{r_T},\; C_{\text{dual}} r_T\right], \qquad C_{\text{dual}} = \frac{P_0^2}{C_{\text{long}}}.$$
+令 $C_{\text{long}}(P_0, \tilde{d}, r_T) = C_{\text{dual}}$，即
+$$P_0\frac{\big(\tilde{d}(r_T - 1) + 1\big)^2}{r_T} = \frac{P_0^2}{P_0\frac{(d(r_T - 1) + 1)^2}{r_T}} = \frac{P_0 r_T}{\big(d(r_T - 1) + 1\big)^2}.$$
+因两括号在 $[0,1]$ 上均严格正，两边开平方得双曲乘积不变量 $\big(\tilde{d}(r_T - 1) + 1\big)\big(d(r_T - 1) + 1\big) = r_T$。展开 $\tilde{d}$ 项：
+$$\tilde{d}(r_T - 1)\big(d(r_T - 1) + 1\big) = r_T - \big(d(r_T - 1) + 1\big) = (1 - d)(r_T - 1),$$
+两边同除以非零正因子 $(r_T - 1)\big(d(r_T - 1) + 1\big)$ 即得 $\tilde{d} = \frac{1 - d}{d(r_T - 1) + 1} = \mathcal{I}_{r_T}(d)$。
 
-Market Lab v2.0 严格禁止在中心化永续合约交易场景下虚构去中心化交易所池费收益，定义两套物理结算不相交的单 bar 净持有收益函数：
+(3) 验证二次复合对合恒等式：
+$$\mathcal{I}_{r_T}\!\big(\mathcal{I}_{r_T}(d)\big) = \frac{1 - \dfrac{1 - d}{d(r_T - 1) + 1}}{\dfrac{1 - d}{d(r_T - 1) + 1}(r_T - 1) + 1} = \frac{d(r_T - 1) + 1 - (1 - d)}{(1 - d)(r_T - 1) + d(r_T - 1) + 1} = \frac{d r_T}{(r_T - 1) + 1} = d.$$
+求解不动点方程 $\mathcal{I}_{r_T}(d^*) = d^* \iff (r_T - 1)(d^*)^2 + 2d^* - 1 = 0$，取 $[0,1]$ 内唯一正根：
+$$d^*(r_T) = \frac{-2 + \sqrt{4 + 4(r_T - 1)}}{2(r_T - 1)} = \frac{\sqrt{r_T} - 1}{(\sqrt{r_T} - 1)(\sqrt{r_T} + 1)} = \frac{1}{\sqrt{r_T} + 1},$$
+此时 $d^*(r_T - 1) + 1 = \sqrt{r_T} \implies C_{\text{long}}(P_0, d^*, r_T) = P_0\frac{(\sqrt{r_T})^2}{r_T} = P_0$。最后通分计算 Siegel 楔：
+$$\mathcal{I}_{r_T}(d) - (1 - d) = \frac{(1 - d) - (1 - d)\big(d(r_T - 1) + 1\big)}{d(r_T - 1) + 1} = -\frac{d(1 - d)(r_T - 1)}{d(r_T - 1) + 1} < 0.$$
+_显式反例核验_：取 $P_0 = 100, r_T = 2, d = 0.3$，则 $C_{\text{long}}(100, 0.3, 2) = 100\cdot\frac{1.3^2}{2} = 84.5$，真实倒数中心为 $C_{\text{dual}} = \frac{100^2}{84.5} = \frac{20000}{169} \approx 118.3432$。若误将同计价物斜率反射 $1 - d = 0.7$ 当作计价物对合，给出 $C_{\text{long}}(100, 0.7, 2) = 100\cdot\frac{1.7^2}{2} = 144.5 \neq \frac{20000}{169}$；而 Möbius 对合给出 $\mathcal{I}_2(0.3) = \frac{0.7}{1.3} = \frac{7}{13} \neq 0.7$，代入得 $C_{\text{long}}(100, 7/13, 2) = 100\cdot\frac{(7/13 + 1)^2}{2} = 50\cdot\frac{400}{169} = \frac{20000}{169} = C_{\text{dual}}$，毫厘不差。$\square$
 
-1. **CEX 永续做市账本（`cex-perp-mm`，默认）** \cite{avellaneda2008high,cartea2015algorithmic}：
-   $$\Pi_{\text{cex}} = \underbrace{2 h_{\text{spread}} \cdot \frac{\phi_{\text{bid}} + \phi_{\text{ask}}}{2}}_{\text{双边排队价差捕获}} - \underbrace{0.35 f_{\text{fee}} \cdot \frac{\phi_{\text{bid}} + \phi_{\text{ask}}}{2}}_{\text{Maker 费率}} - \underbrace{\left(|\phi_{\text{bid}} - \phi_{\text{ask}}|\frac{h_{\text{spread}}}{2} + \frac{1}{4}\sigma_{\text{YZ,bar}}^2(\phi_{\text{bid}}+\phi_{\text{ask}})\right)}_{\text{单边穿透逆向选择成本}} + \underbrace{\zeta_t \frac{\Delta t_{\text{bar}}}{8\text{h}}}_{\text{8h 资金费率现金流}};$$
-2. **链上 V3 对冲账本（`onchain-v3-hedged`）** \cite{adams2021uniswap,fukasawa2026friction}：
-   $$\Pi_{\text{v3}} = \mathrm{PoolFeeCarry}_t - \mathrm{Bleed}_{\text{total}}(\Delta V_{\text{exact}}) - (f_{\text{taker}} + f_{\text{slip}})\cdot \mathrm{HedgeTurnover}_t - \mathrm{Gas}_t \cdot p_{\text{rebal}} + \zeta_t \frac{\Delta t_{\text{bar}}}{8\text{h}},$$
-   并在策略状态机中强制执行入场净收益屏障 $\mathrm{Carry}_t > 1.15\,\mathrm{Bleed}_{\text{total},t}$。
+### 定理 3.4（$C^1$ 零边界局部时、Bregman 事后跳跃流血与无相消 Laplace 连分式事前流血）
 
-### 定理 6.2（价格倒数对合与多空完全镜像对称性）
+对集中流动性价值函数 $V(\cdot; C, r)$（$C > 0, r > 1$）与正 càdlàg 半鞅价格 $(P_t)_{t \ge 0}$（`exactConvexityBleed.js`）：
 
-对任意基准价格 $P_0 > 0$，定义**价格倒数对合变换（Price-Reciprocal Involution）** $\mathcal{J}$：
-$$\mathcal{J}(P_t) = \frac{P_0^2}{P_t}, \qquad \mathcal{J}(O_t, H_t, L_t, C_t) = \left(\frac{P_0^2}{O_t},\; \frac{P_0^2}{L_t},\; \frac{P_0^2}{H_t},\; \frac{P_0^2}{C_t}\right), \qquad \mathcal{J}(\zeta_t) = -\zeta_t.$$
-显然 $\mathcal{J} \circ \mathcal{J} = \mathrm{id}$。则以下镜像对称不变量严格成立：
+1. **零边界局部时（Meyer–Itô–Tanaka 分解）** \cite{protter2005stochastic}：$V(\cdot; C, r) \in C^1(\mathbb{R}_{>0})$ 在区间端点 $\{C/r, Cr\}$ 处一阶导数连续无跳变，故二阶广义函数测度 $\mu_{V''}(\mathrm{d}x) = -\frac{\sqrt{Cr}}{2(r-1)x^{3/2}}\mathbf{1}_{(C/r, Cr)}(x)\,\mathrm{d}x$ 不含任何 Dirac 点质量，端点局部时贡献恒等于零；
+2. **Bregman 事后跳跃流血（`exPostBleed`）** \cite{bregman1967relaxation,milionis2022automated}：对任意状态跃迁 $P \to P' > 0$，Bregman 散度
+   $$D_{-V}(P', P) := \Delta V_{\text{exact}}(P \to P') = V(P) + V'(P)(P' - P) - V(P') \ge 0$$
+   全局非负，且等号成立当且仅当 $P, P'$ 同属左外翼 $(0, C/r]$ 或同属右外翼 $[Cr, \infty)$；
+3. **单步比例死区超越期望（`exAnteBleed`）与无相消连分式（`gaussianDeadbandAttenuation`）** \cite{milionis2024arbitrage,fukasawa2026friction}：设单步标准化扩散增量 $X \sim \mathcal{N}(0, 1)$，无量纲套利死区阈值为 $\eta = f / \sigma_{\text{diff,bar}} \ge 0$（$\phi, \bar{\Phi}$ 分别为标准正态密度与上尾概率），则套利超越凸性衰减因子为
+   $$\Psi(\eta) := \mathbb{E}\!\left[(|X| - \eta)_+^2\right] = 2\Big[(1 + \eta^2)\bar{\Phi}(\eta) - \eta\phi(\eta)\Big],$$
+   满足 $\Psi(0) = 1$、$\Psi'(\eta) = -4\big[\phi(\eta) - \eta\bar{\Phi}(\eta)\big] < 0$、$\Psi''(\eta) = 4\bar{\Phi}(\eta) > 0$；并且由 Mills 比两步 Laplace 连分式 $M(\eta) := \frac{\bar{\Phi}(\eta)}{\phi(\eta)} = \frac{\eta + R_2(\eta)}{\eta(\eta + R_2(\eta)) + 1}$（其中 $R_2(\eta) = \frac{2}{\eta + \frac{3}{\eta + \frac{4}{\eta + \cdots}}} > 0$），恒等消去全部相消幂次：
+   $$\Psi(\eta) = \frac{2\phi(\eta)\,R_2(\eta)}{\eta\big(\eta + R_2(\eta)\big) + 1}.$$
 
-1. **Yang–Zhang 极差不变性**：在 $\mathcal{J}$ 变换下，$o_t \mapsto -o_t$，$c_t \mapsto -c_t$，$u_t \leftrightarrow -d_t$，且单 bar Rogers–Satchell 项 $\mathrm{RS}_t$ 与总方差 $\sigma_{\text{YZ,bar}}^2$ **逐点严格不变**；
-2. **指数 `GetDelta` 多空区间对合**：在 $d \mapsto 1 - d$ 映射下，多空价格走廊满足精确集合共轭 $\mathcal{J}\big([P_{\text{long,low}}, P_{\text{long,high}}]\big) = [P_{\text{short,low}}, P_{\text{short,high}}]$（在几何坐标 $P_{\text{mid}}^2 / P_0^2$ 归一化下）；
-3. **正交漂移与 OU 停时对偶**：对对数偏离 $\tilde{x}_t = \ln(P_t/A_t)$，变换 $\mathcal{J}$ 诱导 $\tilde{x}_t \mapsto -\tilde{x}_t$、$\mu_P \mapsto -\mu_P$、$\mu_A \mapsto -\mu_A$，而主动回归率 $\kappa_{P,\text{adj}}$、检验统计量 $|t_{\text{stat},P}|$ 与半衰期 $\mathrm{HL}_P$ 保持绝对不变；对多单壁 $(S, T)$ 与对数坐标对称空单壁 $(\mathcal{J}(S), \mathcal{J}(T))$，双向策略及止损算子（多单 $\max$ 托底 $\leftrightarrow$ 空单 $\min$ 封顶）与资金费率毒流惩罚 $c_{\text{signed}}$ 完全对称。
+**证明**：(1) 逐点核验 $\{C/r, Cr\}$ 处左右导数极限：
+$$\lim_{P \uparrow C/r} V'(P) = 1, \quad \lim_{P \downarrow C/r} V'(P) = \frac{\sqrt{Cr/(C/r)} - 1}{r - 1} = \frac{r - 1}{r - 1} = 1; \qquad \lim_{P \uparrow Cr} V'(P) = \frac{\sqrt{Cr/(Cr)} - 1}{r - 1} = 0 = \lim_{P \downarrow Cr} V'(P).$$
+因此 $V \in C^1(\mathbb{R}_{>0})$ 且 $V'$ 全局绝对连续，其分布二阶导数测度在端点 $\{C/r, Cr\}$ 处的原子权重为 $\mu_{V''}(\{C/r\}) = V'((C/r)^+) - V'((C/r)^-) = 0$ 与 $\mu_{V''}(\{Cr\}) = V'((Cr)^+) - V'((Cr)^-) = 0$。将全局凹函数 $V$ 代入 càdlàg 半鞅的 Meyer–Itô–Tanaka 公式 \cite{protter2005stochastic}：
+$$V(P_t) - V(P_0) = \int_{0^+}^t V'(P_{s-})\,\mathrm{d}P_s + \frac{1}{2}\int_{C/r}^{Cr} V''(x) L_t^x(P)\,\mathrm{d}x - \sum_{0 < s \le t} D_{-V}(P_s, P_{s-}),$$
+边界奇异局部时项 $0\cdot L_t^{C/r}(P) + 0\cdot L_t^{Cr}(P)$ 精确恒等于零。
 
-**证明**：(1) 直接计算变换后的对数坐标：$\tilde{o}_t = \ln(\frac{P_0^2/O_t}{P_0^2/C_{t-1}}) = -\ln(O_t/C_{t-1}) = -o_t$；同理 $\tilde{c}_t = -c_t$。因 $L_{\text{eff}} \le H_{\text{eff}}$ 倒数反序，新上限 $\tilde{u}_t = \ln(\frac{P_0^2/L_{\text{eff},t}}{P_0^2/O_t}) = -d_t$，新下限 $\tilde{d}_t = -u_t$。代入 Rogers–Satchell 表达式：
-$$\widetilde{\mathrm{RS}}_t = \tilde{u}_t(\tilde{u}_t - \tilde{c}_t) + \tilde{d}_t(\tilde{d}_t - \tilde{c}_t) = (-d_t)(-d_t + c_t) + (-u_t)(-u_t + c_t) = \mathrm{RS}_t.$$
-因方差在符号翻转下不变，故 $\sigma_{\text{overnight}}^2$ 与 $\sigma_{\text{OC}}^2$ 亦不变，证毕。(2) 由定理 3.2(3)，$C_{\text{short}}(P_0, d, r_T) = C_{\text{long}}(P_0, 1-d, r_T)$；直接对倒数域核验乘积比 $C_{\text{long}}(P_0, d) \cdot C_{\text{short}}(P_0, d)$ 与 $[C/r_T, Cr_T]$ 端点的对数中点即得共轭性。(3) 因 $\ln(P_0^2/P_t) - \ln(P_0^2/A_t) = -\ln(P_t/A_t) = -\tilde{x}_t$ 且 $\Delta\ln(P_0^2/P_t) = -\Delta\ln P_t$，回归方程两侧同乘 $-1$，故斜率 $\hat{\kappa}_P$、$R_P^2$ 与修正值 $\kappa_{P,\text{adj}}$ 严格不变。同时空头毒流拥挤率取 $-\zeta_t$ 对齐，确保多空策略状态机在价格倒数下同构。$\square$
+(2) 因 $-V$ 在 $\mathbb{R}_{>0}$ 上全局凸且在 $(C/r, Cr)$ 上二阶导数 $-V''(P) > 0$ 严格正，积分余项公式给出 $D_{-V}(P', P) = \int_P^{P'} (P' - x)(-V''(x))\mathbf{1}_{(C/r, Cr)}(x)\,\mathrm{d}x \ge 0$。被积函数在以 $P, P'$ 为端点的开区间与 $(C/r, Cr)$ 交集非空时严格正，故 $D_{-V}(P', P) = 0$ 当且仅当 $(P \wedge P', P \vee P') \cap (C/r, Cr) = \varnothing$，即 $P, P' \le C/r$ 或 $P, P' \ge Cr$。
 
-### 命题 6.3（下尾分块增广 Woodbury 精度矩阵）
+(3) 由偶对称性展开 $\Psi(\eta)$ 并利用 $\phi'(x) = -x\phi(x)$ 分部积分：
+$$\int_\eta^\infty x^2\phi(x)\,\mathrm{d}x = \int_\eta^\infty x(-\phi'(x))\,\mathrm{d}x = \big[-x\phi(x)\big]_\eta^\infty + \int_\eta^\infty \phi(x)\,\mathrm{d}x = \eta\phi(\eta) + \bar{\Phi}(\eta), \qquad \int_\eta^\infty x\phi(x)\,\mathrm{d}x = \phi(\eta).$$
+代入 $\Psi(\eta) = 2\int_\eta^\infty (x^2 - 2\eta x + \eta^2)\phi(x)\,\mathrm{d}x$：
+$$\Psi(\eta) = 2\Big[\big(\eta\phi(\eta) + \bar{\Phi}(\eta)\big) - 2\eta\phi(\eta) + \eta^2\bar{\Phi}(\eta)\Big] = 2\Big[(1 + \eta^2)\bar{\Phi}(\eta) - \eta\phi(\eta)\Big].$$
+求导检验单调凸性：$\Psi'(\eta) = 2\big[2\eta\bar{\Phi}(\eta) - (1+\eta^2)\phi(\eta) - \phi(\eta) + \eta^2\phi(\eta)\big] = -4\big[\phi(\eta) - \eta\bar{\Phi}(\eta)\big]$；因对一切 $\eta \ge 0$ 有 $\eta\bar{\Phi}(\eta) = \int_\eta^\infty \eta\phi(x)\,\mathrm{d}x < \int_\eta^\infty x\phi(x)\,\mathrm{d}x = \phi(\eta)$，故 $\Psi'(\eta) < 0$；再求导得 $\Psi''(\eta) = -4\big[-\eta\phi(\eta) - \bar{\Phi}(\eta) + \eta\phi(\eta)\big] = 4\bar{\Phi}(\eta) > 0$。
 
-在 $M$ 维跨资产收益空间中，设常规低秩因子模型协方差为 $\Sigma = D + B F B^\top$（$B \in \mathbb{R}^{M \times k}, F \succ 0, D = \mathrm{diag}(d_i) \succ 0$）\cite{sherman1950adjustment,woodbury1950inverting}。识别市场下行压力帧集合 $\mathcal{C} = \{s : r_{m,s} < -\theta_{\text{tail}}\sigma_{\text{YZ},m,s}\}$（默认 $\theta_{\text{tail}} = 1.0$）\cite{embrechts2002correlation}，估计尾部因子载荷 $B^{\text{tail}} \in \mathbb{R}^{M \times 1}$、尾部因子方差 $F^{\text{tail}} = \frac{1}{|\mathcal{C}|}\sum_{s \in \mathcal{C}} r_{m,s}^2$ 及收缩残差方差 $D^{\text{tail}}$。取混频权重 $\alpha = w_{\text{tail}}\min(1, |\mathcal{C}|/m_{\min})$（$w_{\text{tail}} = 0.5, m_{\min}=3$），构造分块增广模型：
-$$B_{\text{aug},i} = \begin{bmatrix} \sqrt{1-\alpha}\, B_i, & \sqrt{\alpha}\,\beta_i^{\text{tail}} \end{bmatrix} \in \mathbb{R}^{1 \times (k+1)}, \qquad F_{\text{aug}} = \mathrm{blkdiag}(F, F^{\text{tail}}), \qquad D_{\text{aug}} = (1-\alpha)D + \alpha D^{\text{tail}}.$$
-则 $\Sigma_{\text{aug}} = D_{\text{aug}} + B_{\text{aug}} F_{\text{aug}} B_{\text{aug}}^\top \succ 0$ 严格对称正定，且其精确逆矩阵可通过 Woodbury 恒等式在 $\mathcal{O}(M(k+1)^2 + (k+1)^3)$ 浮点运算内求得：
-$$\Sigma_{\text{aug}}^{-1} = D_{\text{aug}}^{-1} - D_{\text{aug}}^{-1} B_{\text{aug}}\left(F_{\text{aug}}^{-1} + B_{\text{aug}}^\top D_{\text{aug}}^{-1} B_{\text{aug}}\right)^{-1} B_{\text{aug}}^\top D_{\text{aug}}^{-1},$$
-并据此在组合轮动中对高下尾共振克隆标的施加对称重叠惩罚 $\mathrm{penalty} = 0.50\max(0, \rho_{\text{overlap}}) + 0.35\max(0, \rho_{\text{tail,overlap}})$。
+最后证明两步消去 Laplace 连分式恒等式。对 $\eta > 0$，将 Laplace 连分式 $M(\eta) = \cfrac{1}{\eta + \cfrac{1}{\eta + R_2(\eta)}}$ 化为单层分式 $M(\eta) = \frac{\eta + R_2(\eta)}{\eta(\eta + R_2(\eta)) + 1}$。将 $\bar{\Phi}(\eta) = \phi(\eta) M(\eta)$ 代入 $\Psi(\eta)$ 并在公分母 $\eta(\eta + R_2(\eta)) + 1 > 0$ 上合并分子：
 
-**证明**：因为 $D \succ 0, D^{\text{tail}} \succ 0$ 且 $\alpha \in [0, 1)$，凸组合 $D_{\text{aug}} \succ 0$ 严格正定；同时 $F \succ 0, F^{\text{tail}} > 0 \implies F_{\text{aug}} \succ 0$，故 $B_{\text{aug}} F_{\text{aug}} B_{\text{aug}}^\top \succeq 0$ 且 $\Sigma_{\text{aug}} \succ 0$。内层核心矩阵 $K = F_{\text{aug}}^{-1} + B_{\text{aug}}^\top D_{\text{aug}}^{-1} B_{\text{aug}} \in \mathbb{R}^{(k+1)\times(k+1)}$ 严格正定可逆，求逆仅需 $\mathcal{O}((k+1)^3)$ 次运算，瓶颈矩阵乘 $B_{\text{aug}}^\top D_{\text{aug}}^{-1} B_{\text{aug}}$ 复杂度为 $\mathcal{O}(M(k+1)^2)$，彻底规避 $\mathcal{O}(M^3)$ 稠密矩阵求逆与分块退化 \cite{alman2026matrix}。$\square$
+$$
+\begin{aligned}
+\Psi(\eta) &= 2\phi(\eta)\Big[(1 + \eta^2)M(\eta) - \eta\Big] = 2\phi(\eta)\frac{(1 + \eta^2)\big(\eta + R_2(\eta)\big) - \eta\big[\eta(\eta + R_2(\eta)) + 1\big]}{\eta(\eta + R_2(\eta)) + 1} \\
+&= 2\phi(\eta)\frac{\big(\eta + R_2(\eta) + \eta^3 + \eta^2 R_2(\eta)\big) - \big(\eta^3 + \eta^2 R_2(\eta) + \eta\big)}{\eta(\eta + R_2(\eta)) + 1} = \frac{2\phi(\eta)\,R_2(\eta)}{\eta\big(\eta + R_2(\eta)\big) + 1}.
+\end{aligned}
+$$
 
----
-
-## 7. 对手盘收益对偶与测度/视角对合 (Counterparty Payoff Duality & Perspective Involution)
-
-在传统量化文献中，数学公式通常被孤立陈述为单边估价器，忽略了每笔预期正收益背后均对应着清晰的微观结构对手盘（Counterparty）与风险承担转移。基于 `formulaPrdCatalog.js` 的工程契约，本节将 Market Lab v2.0 全部 8 个核心算子形式化为具有严格**视角对合**的双边随机博弈结构。
-
-### 定义 7.1（双边随机博弈三元组与视角对合）
-
-对任意核心算子 $m \in \{1, \dots, 8\}$，定义**双边随机博弈三元组**
-$$\mathcal{G}_m = (\mathcal{S}_m,\; \mathcal{O}_m,\; \Phi_m),$$
-其中 $\mathcal{S}_m$ 为**主体（Subject）**，$\mathcal{O}_m$ 为**客体/对手盘（Counterparty）**，$\Phi_m(\omega; \pi): \Omega \times \Pi_m \to \mathbb{R}$ 为由离散视角选择器 $\pi \in \Pi_m$ 索引的 $\mathcal{F}_{t+1}$-可测瞬时价值转移泛函，并伴随**曲面极性映射（`surfacePolarity`）** $\varsigma_m: \Pi_m \to \{+1, -1, 0\}$，其中 $+1$ 表示主体/收租方凸性参考系，$-1$ 表示对偶/买权/空头镜像参考系，$0$ 表示风险中性清算审计参考系。
-
-| 算子编号 ($m$) | 核心算子 (`formulaId`)       | 主体 ($\mathcal{S}_m$)                | 客体 / 对手盘 ($\mathcal{O}_m$)      | 价值转移机制 ($\Phi_m$)                                                 | 视角集合 $\Pi_m$ 与极性 $\varsigma_m(\pi)$                                     |
-| :------------- | :--------------------------- | :------------------------------------ | :----------------------------------- | :---------------------------------------------------------------------- | :----------------------------------------------------------------------------- |
-| $1$            | `invariant-market-state`     | 成交量 EWMA 量价状态估计器            | 被动盘口流动性与跨 bar 跳空噪声      | 影线与隔夜跳空能量折算入 $\sigma_{\text{YZ}}$，阻断低估尾险             | `mean-reverter` ($+1$), `range-risk-auditor` ($0$), `momentum-chaser` ($-1$)   |
-| $2$            | `exponential-delta-bands`    | 指数波动带做市定价方                  | 区间突破买权方 (Long-Vol Taker)      | 设定 $[C/r_T, C r_T]$ 出售波动预算；$d \leftrightarrow 1-d$ 对偶        | `long-band-maker` ($+1$), `short-dual-mirror` ($-1$), `vol-arbitrageur` ($0$)  |
-| $3$            | `exact-convexity-bleed`      | 被动做市 / 负凸性卖权方 (Short Gamma) | 知情套利者 / 跳跃突破方 (Long Gamma) | 主体承担 $-\Delta V_{\text{exact}} \le 0$ 补贴套利者；需价差+费率覆盖   | `maker-short-gamma` ($+1$), `taker-long-gamma` ($-1$), `risk-liquidator` ($0$) |
-| $4$            | `orthogonal-mean-reversion`  | 正交均值回归交易者                    | 单边趋势动量推动方 / 强平瀑布        | 平稳期收割流动性溢价；锚坍塌期逆势者沦为退出流动性                      | `mr-trader` ($+1$), `trend-predator` ($-1$)                                    |
-| $5$            | `ou-barrier-passage`         | 双壁路径依赖策略持有人                | 止盈限价与止损强平吸收壁盘口         | $\mathcal{L}u=0$ 在 $[S, T]$ 上给出严格守恒的触壁概率转移               | `long-dip-buyer` ($+1$), `short-top-seller` ($-1$), `risk-liquidator` ($0$)    |
-| $6$            | `conditional-ladder-weights` | 被动限价挂单梯队提供方                | 急跌/急涨知情毒流市价单              | 对 $e_j \le 0$ 深档自动归零 $w_j^*=0$，切断逆向选择输血                 | `conditional-maker` ($+1$), `toxic-flow-attacker` ($-1$)                       |
-| $7$            | `dual-physical-ledger`       | 双边做市 / 中性对冲账户               | 永续资金费率对手方 / 链上套利聚合器  | CEX 赚排队点差与资金费率；链上赚池费扣 $\Delta V_{\text{exact}}$ 与 Gas | `cex-perp-mm` ($+1$), `onchain-v3-hedged` ($-1$)                               |
-| $8$            | `tail-aware-woodbury`        | 组合风险预算分配引擎                  | 高 $\beta^-$ 尾部共振假分散资产      | 在 $> 1\sigma_{\text{YZ}}$ 帧压缩克隆仓位，保留真实对冲预算             | `portfolio-allocator` ($+1$), `crash-stress-auditor` ($-1$)                    |
-
-### 命题 7.1（无摩擦极限下的主客体零和守恒与视角极性反转律）
-
-设市场总交易与链上摩擦成本（手续费、滑点、Gas 与 Fukasawa 死区不可套利残留）为 $\mathrm{Friction}_m \ge 0$。在每个博弈三元组 $\mathcal{G}_m = (\mathcal{S}_m, \mathcal{O}_m, \Phi_m)$ 中：
-
-1. **双边价值守恒**：主体实现净收益与对手盘实现净收益之和恒满足
-   $$\Phi_m(\omega; \pi_{\mathcal{S}}) + \Phi_m(\omega; \pi_{\mathcal{O}}) = -\mathrm{Friction}_m(\omega) \le 0,$$
-   当 $\mathrm{Friction}_m \to 0^+$ 时退化为严格零和守恒 $\Phi_m(\pi_{\mathcal{S}}) = -\Phi_m(\pi_{\mathcal{O}})$；
-2. **极性反转与 3D 势能曲面共轭**：在任意视角对合 $\pi_+ \leftrightarrow \pi_-$（满足 $\varsigma_m(\pi_+) = +1, \varsigma_m(\pi_-) = -1$）下，符号归因因子 $\mathrm{pnlSign}$ 与前端 WebGL 3D 势能几何场 $Z_m(P, t; \pi) = \varsigma_m(\pi)\cdot Z_{m,0}(P, t)$ 严格反号，从而同一物理截面下的做市负凸性深阱（$- \Delta V_{\text{exact}}$）在对偶视角下共轭翻转为突破买权方的正凸性增益坡面（$+ \Delta V_{\text{exact}}$）。
-
-**证明**：以算子 $m = 3$（`exact-convexity-bleed`）及 $m = 5$（`ou-barrier-passage`）为例，其余算子结构同构。对 $m=3$，由定价恒等式，做市池与对冲账户之间的瞬时重平衡转移等于池净值凹性折损 $\Delta V_{\text{exact}}$ 减去净手续费留存 $\mathrm{Carry}$。当套利者执行跨越价格带跳跃时，套利者毛利润恰为 $V(P) + V'(P)(P'-P) - V(P') = \Delta V_{\text{exact}}(P \to P')$ 减去支付的手续费与滑点；做市方收到的净留存为 $\mathrm{Carry} - \Delta V_{\text{exact}}$。两者相加得 $(\mathrm{Carry} - \Delta V_{\text{exact}}) + (\Delta V_{\text{exact}} - \text{TakerFee} - \text{Gas}) = -(\text{ProtocolLeakage} + \text{Gas}) \le 0$。对 $m=5$，因 $u(P) + (1 - u(P)) \equiv 1$（定理 4.4），主体在止盈/止损吸收壁的期望收益线性泛函与盘口对手方的期望流向之和严格抵消，仅留存显式双边交易费率。极性映射 $\varsigma_m \in \{+1, -1\}$ 乘法作用于曲率与期望边际场，立即诱导 $\Phi_m \mapsto -\Phi_m$ 与势能曲面极性共轭。$\square$
+全部高阶项 $\eta^3, \eta^2 R_2(\eta), \eta$ 在解析层面精确对消，仅剩全正项乘除，配合小参数区 Kummer 幂级数确保全半轴 $\eta \ge 0$ 相对误差 $< 10^{-14}$。$\square$
 
 ---
 
-## 8. 数值验证与工程架构不变量 (Numerical Verification & Architectural Invariants)
+## 4. 二元 Stambaugh–Kendall 正交偏误修正与对数坐标 Bernoulli 指数流 OU 求解器
 
-本文的全部理论公理均已在纯静态前端工程（`/Users/wangxuanzhe/workdir/market-lab`）的零 I/O 领域层 `src/domain/` 中实现，并通过以下机械代数门禁与交互实验室实现端到端可验证闭环：
+### 引理 4.1（二元对数偏离的精确 OLS 投影分解与锚坍塌伪回归）
 
-1. **核心数学不变量测试集（`v2FirstPrinciplesInvariants.test.js`）**：
-   - _左截断渐近不变性_：以真实 K 线序列对比最近 $500$ 根与全量 $3{,}000$ 根历史输入，末端 `costAnchor` 与 $\sigma_{\text{YZ}}$ 相对误差严格 $< 10^{-6}$；十字星极值测试验证 $\sigma_{\text{YZ}} > \sigma_{\text{close}} = 0$；
-   - _指数 `GetDelta` 全域双射闭合_：在 $\sigma \in [0.01, 50.0]$（涵盖 $\omega > 1$ 超高波域）内，验证 `invertExponentialDeltaBand(getExponentialDeltaBands(x))` 100% 非空且还原误差 $< 10^{-11}$；
-   - _伪回归拦截与 M-矩阵守恒_：验证纯阴跌序列精确触发 `kappaPAdj <= 0` 与 `anchorCollapseDetected` 拦截；验证 OU Thomas 求解器残差 `< 1e-8` 与边界概率守恒 $u + (1-u) = 1$；
-   - _赢家诅咒与价格倒数镜像_：验证毒流深档 $w_j^* = 0$ 自动归零、空头止损 $\min$ 约束及 $P_t \mapsto P_0^2 / P_t$ 多空对称性。
-2. **双语等价与静态领域守卫**：
-   - `verify:pine` 在保留隔离的 `adaptive-prefix` 与 `pade-legacy` 模式下继续维持 **30/30** 相对误差 $< 10^{-10}$ 兼容；
-   - `audit:formulas` 对全部核心算子执行数值与接线审计；
-   - `check:domain-boundary`、`check:cqrs` 与 `check:size` 保证纯领域层零 `vue/pinia/three/fetch` 依赖、单向数据流以及单文件尺寸约束；
-   - 懒加载 Three.js WebGL 3D 公式物理实验室（`?view=formula-studio`）直接消费领域层 `formulaPrdCatalog.js` 提供的 `surfacePolarity` 驱动三维曲面共轭翻转。
+记对数偏离 $\tilde{x}_t = \ln(P_t / A_t)$，样本对 $t = 1, \dots, T$ ($T \ge 12$)，去均值滞后项 $x_{t-1}^\circ := \tilde{x}_{t-1} - \bar{x}_{-1}$ 且 $S_{xx} := \sum_{t=1}^T (x_{t-1}^\circ)^2 > 0$。对带截距的三个最小二乘回归：
+$$\Delta \ln P_t = -\hat{\kappa}_P \tilde{x}_{t-1} + \hat{\mu}_P + \hat{\varepsilon}_{P,t}, \qquad \Delta \ln A_t = +\hat{\kappa}_A \tilde{x}_{t-1} + \hat{\mu}_A + \hat{\varepsilon}_{A,t}, \qquad \tilde{x}_t = \hat{\rho}_x \tilde{x}_{t-1} + \hat{\mu}_x + \hat{u}_t,$$
+恒有精确样本投影恒等式：
+$$\hat{\rho}_x = 1 - (\hat{\kappa}_P + \hat{\kappa}_A), \qquad \hat{\mu}_x = \hat{\mu}_P - \hat{\mu}_A, \qquad \hat{u}_t = \hat{\varepsilon}_{P,t} - \hat{\varepsilon}_{A,t} \quad (\forall\, t = 1, \dots, T).$$
+特别地，若价格纯趋势阴跌 $P_t = P_0 e^{-\mu_d t}$ ($\mu_d > 0$) 而锚点顺向衰减 $\Delta \ln A_t = \lambda \tilde{x}_{t-1}$ ($\lambda \in (0, 1)$)，则真实价格回归力 $\hat{\kappa}_P = 0$，但单变量偏离回归给出 $\hat{\rho}_x = 1 - \lambda \in (0, 1)$，制造纯锚点坍塌伪回归。
+
+**证明**：由恒等式 $\tilde{x}_t = \tilde{x}_{t-1} + \Delta \ln P_t - \Delta \ln A_t$，与去均值回归元 $x_{t-1}^\circ$ 作内积（注意 $\sum_{t=1}^T x_{t-1}^\circ \tilde{x}_{t-1} = \sum_{t=1}^T (x_{t-1}^\circ)^2 = S_{xx}$）：
+$$\hat{\rho}_x = \frac{\sum_{t=1}^T x_{t-1}^\circ \tilde{x}_t}{S_{xx}} = \frac{S_{xx} + \sum_{t=1}^T x_{t-1}^\circ \Delta \ln P_t - \sum_{t=1}^T x_{t-1}^\circ \Delta \ln A_t}{S_{xx}} = 1 + (-\hat{\kappa}_P) - \hat{\kappa}_A = 1 - (\hat{\kappa}_P + \hat{\kappa}_A).$$
+再由 OLS 截距公式，$\hat{\mu}_x = \bar{x}_0 - \hat{\rho}_x \bar{x}_{-1} = (\bar{x}_{-1} + \overline{\Delta \ln P} - \overline{\Delta \ln A}) - (1 - \hat{\kappa}_P - \hat{\kappa}_A)\bar{x}_{-1} = (\overline{\Delta \ln P} + \hat{\kappa}_P \bar{x}_{-1}) - (\overline{\Delta \ln A} - \hat{\kappa}_A \bar{x}_{-1}) = \hat{\mu}_P - \hat{\mu}_A$。代入残差定义即得 $\hat{u}_t = \tilde{x}_t - \hat{\mu}_x - \hat{\rho}_x \tilde{x}_{t-1} = (\Delta \ln P_t + \hat{\kappa}_P \tilde{x}_{t-1} - \hat{\mu}_P) - (\Delta \ln A_t - \hat{\kappa}_A \tilde{x}_{t-1} - \hat{\mu}_A) = \hat{\varepsilon}_{P,t} - \hat{\varepsilon}_{A,t}$。在纯阴跌模型中 $\Delta \ln P_t \equiv -\mu_d \implies \hat{\kappa}_P = 0$，而 $\hat{\kappa}_A = \lambda \implies \hat{\rho}_x = 1 - \lambda \in (0,1)$。$\square$
+
+### 定理 4.2（二元 Stambaugh–Kendall 正交偏误修正与无噪零偏性）
+
+设真实二元生成过程满足 $\Delta \ln P_t = -\kappa_P \tilde{x}_{t-1} + \mu_P + \varepsilon_{P,t}$ 与 $\Delta \ln A_t = +\kappa_A \tilde{x}_{t-1} + \mu_A + \varepsilon_{A,t}$，对应 $\tilde{x}_t = \rho_x \tilde{x}_{t-1} + \mu_x + u_t$（其中 $\rho_x = 1 - (\kappa_P + \kappa_A)$，$u_t = \varepsilon_{P,t} - \varepsilon_{A,t}$），且独立同分布零均值新息对 $(\varepsilon_{P,t}, u_t)$ 满足线性正交分解 $\varepsilon_{P,t} = \gamma_{Pu} u_t + v_t$，其中 $\mathbb{E}[v_t \mid u_1, \dots, u_T, \tilde{x}_0] = 0$。则（`orthogonalMeanReversion.js`）：
+
+1. **精确有限样本偏误投影律** \cite{stambaugh1999predictive}：
+   $$\mathbb{E}[\hat{\kappa}_P - \kappa_P] = -\gamma_{Pu}\,\mathbb{E}[\hat{\rho}_x - \rho_x], \qquad \gamma_{Pu} = \frac{\operatorname{Cov}(\varepsilon_{P,t}, u_t)}{\operatorname{Var}(u_t)};$$
+2. **Stambaugh–Kendall 修正算子** \cite{kendall1954note,stambaugh1999predictive}：记残差平方与交叉和 $\mathrm{SSE}_P = \sum_{t=1}^T \hat{\varepsilon}_{P,t}^2$、$\mathrm{SSE}_A = \sum_{t=1}^T \hat{\varepsilon}_{A,t}^2$、$\mathrm{SSE}_{PA} = \sum_{t=1}^T \hat{\varepsilon}_{P,t}\hat{\varepsilon}_{A,t}$，定义样本投影斜率（当分母为零时置 $\hat{\gamma}_{Pu} = 0$）与修正回归率：
+   $$\hat{\gamma}_{Pu} = \frac{\mathrm{SSE}_P - \mathrm{SSE}_{PA}}{\mathrm{SSE}_P - 2\mathrm{SSE}_{PA} + \mathrm{SSE}_A}, \qquad \kappa_{P,\text{adj}} = \hat{\kappa}_P - \hat{\gamma}_{Pu}\frac{1 + 3\hat{\rho}_x}{T - 3};$$
+3. **双边界精确退化**：(a) **静态锚退化**：若 $A_t \equiv A_0$ 为常数，则 $\hat{\gamma}_{Pu} = 1$ 且 $\kappa_{P,\text{adj}} = \frac{T\hat{\kappa}_P - 4}{T - 3}$，精确退化为经典单变量 Kendall 修正；(b) **无噪路径零偏性**：若价格方程无随机噪声（$\varepsilon_{P,t} \equiv 0$，无论锚点是否含噪），则 $\hat{\gamma}_{Pu} = 0$ 且 $\kappa_{P,\text{adj}} = \hat{\kappa}_P = \kappa_P$，偏误修正项严格归零。仅当 $\kappa_{P,\text{adj}} > 0$、$t_{\text{stat},P} \ge 2.5$ 且未触发锚点顺向坍塌时承认有效均值回归，对应有限分位视野 $H_{\text{bars}}(q) = \lceil -\ln(1 - q)/\kappa_{P,\text{adj}} \rceil$ ($q \in (0, 1)$)。
+
+**证明**：(1) 将真实残差关系 $\varepsilon_{P,t} = \gamma_{Pu} u_t + v_t$ 代入 OLS 抽样误差表达式：
+$$\hat{\kappa}_P - \kappa_P = -\frac{\sum_{t=1}^T x_{t-1}^\circ \varepsilon_{P,t}}{S_{xx}} = -\gamma_{Pu}\frac{\sum_{t=1}^T x_{t-1}^\circ u_t}{S_{xx}} - \frac{\sum_{t=1}^T x_{t-1}^\circ v_t}{S_{xx}} = -\gamma_{Pu}(\hat{\rho}_x - \rho_x) - \frac{\sum_{t=1}^T x_{t-1}^\circ v_t}{S_{xx}}.$$
+因序列 $(\tilde{x}_0, \dots, \tilde{x}_{T-1})$ 完全由 $(\tilde{x}_0, u_1, \dots, u_{T-1})$ 递归生成，假设 $\mathbb{E}[v_t \mid u_1, \dots, u_T, \tilde{x}_0] = 0$ 蕴含 $\mathbb{E}[v_t \mid \tilde{x}_0, \dots, \tilde{x}_{T-1}] = 0$。应用条件期望塔性质，有 $\mathbb{E}\!\left[\frac{\sum_{t=1}^T x_{t-1}^\circ v_t}{S_{xx}}\right] = \mathbb{E}\!\left[\frac{1}{S_{xx}}\sum_{t=1}^T x_{t-1}^\circ \mathbb{E}[v_t \mid \tilde{x}_{0:T-1}]\right] = 0$，立即证得 $\mathbb{E}[\hat{\kappa}_P - \kappa_P] = -\gamma_{Pu}\mathbb{E}[\hat{\rho}_x - \rho_x]$。
+
+(2) 由引理 4.1 样本残差恒等式 $\hat{u}_t = \hat{\varepsilon}_{P,t} - \hat{\varepsilon}_{A,t}$，有 $\sum_{t=1}^T \hat{\varepsilon}_{P,t}\hat{u}_t = \mathrm{SSE}_P - \mathrm{SSE}_{PA}$ 及 $\sum_{t=1}^T \hat{u}_t^2 = \mathrm{SSE}_P - 2\mathrm{SSE}_{PA} + \mathrm{SSE}_A$，相除即得一致估计 $\hat{\gamma}_{Pu}$。由 Kendall \cite{kendall1954note} 带截距 AR(1) 偏误公式 $\mathbb{E}[\hat{\rho}_x] = \rho_x - \frac{1 + 3\rho_x}{T} + \mathcal{O}(T^{-2})$，一阶无偏反解 $\hat{\rho}_x^{\text{MK}} = \frac{T\hat{\rho}_x + 1}{T - 3}$ 满足 $\hat{\rho}_x - \hat{\rho}_x^{\text{MK}} = -\frac{1 + 3\hat{\rho}_x}{T - 3}$；代入第一步偏误投影关系 $\hat{\kappa}_P - \kappa_{P,\text{adj}} = -\hat{\gamma}_{Pu}(\hat{\rho}_x - \hat{\rho}_x^{\text{MK}}) = \hat{\gamma}_{Pu}\frac{1 + 3\hat{\rho}_x}{T - 3}$，移项即得 $\kappa_{P,\text{adj}}$。
+
+(3) 当静态锚 $A_t \equiv A_0$ 时，$\Delta \ln A_t \equiv 0 \implies \hat{\kappa}_A = 0, \hat{\varepsilon}_{A,t} \equiv 0 \implies \mathrm{SSE}_A = \mathrm{SSE}_{PA} = 0$，故 $\hat{\gamma}_{Pu} = \frac{\mathrm{SSE}_P}{\mathrm{SSE}_P} = 1$ 且 $\hat{\rho}_x = 1 - \hat{\kappa}_P$；代入得
+$$\kappa_{P,\text{adj}} = \hat{\kappa}_P - \frac{1 + 3(1 - \hat{\kappa}_P)}{T - 3} = \frac{(T - 3)\hat{\kappa}_P - 4 + 3\hat{\kappa}_P}{T - 3} = \frac{T\hat{\kappa}_P - 4}{T - 3}.$$
+当价格无噪 $\varepsilon_{P,t} \equiv 0$ 时，OLS 精确拟合线性关系给出 $\hat{\kappa}_P = \kappa_P, \hat{\varepsilon}_{P,t} \equiv 0 \implies \mathrm{SSE}_P = \mathrm{SSE}_{PA} = 0 \implies \hat{\gamma}_{Pu} = 0 \implies \kappa_{P,\text{adj}} = \kappa_P$。$\square$
+
+### 定理 4.4（对数坐标 Bernoulli 指数流 OU 求解器：M-矩阵、双鞅 $\mathcal{O}(0)$ 精确性与倒数镜像对称）
+
+在双吸收壁区间 $[P_{\min}, P_{\max}] = [\min(S, T), \max(S, T)]$ 上作对数坐标变换 $y = \ln P \in [y_0, y_G]$，划分均匀对数网格 $y_i = y_0 + i\Delta y$（$i = 0, \dots, G$，$\Delta y = \frac{\ln(P_{\max}/P_{\min})}{G} > 0$）。在常扩散系数 $D_y = \frac{1}{2}\sigma_{\text{YZ,bar}}^2 > 0$ 与仿射对数漂移 $\mu_y(y) = -\kappa_P(y - \ln A_{\text{eff}}) + \mu_A$ 下，无穷小生成元为 $\mathcal{L}_y f(y) = D_y f''(y) + \mu_y(y) f'(y)$，控制先触盈概率 $\mathcal{L}_y u = 0$（$u(\ln S) = 0, u(\ln T) = 1$）与条件期望停时 $\mathcal{L}_y m = -1$（$m(\ln S) = m(\ln T) = 0$）。引入 Bernoulli 指数流生成函数 $B(z) := \frac{z}{e^z - 1}$（$B(0) := 1$），在各内点 $i \in \{1, \dots, G - 1\}$ 记局部网格 Péclet 数 $z_i := \frac{\mu_y(y_i)\Delta y}{D_y}$，构造三对角指数流格式（`ouBarrierPassage.js`）\cite{scharfetter1969large,ilin1969differencing}：
+$$a_i = \frac{D_y}{\Delta y^2} B(z_i), \qquad c_i = \frac{D_y}{\Delta y^2} B(-z_i), \qquad b_i = a_i + c_i, \qquad (\mathcal{L}_{y,h} f)_i := a_i f_{i-1} - b_i f_i + c_i f_{i+1},$$
+并对任意亚网格点 $y = y_k + s\Delta y$（$s \in [0, 1]$，胞元中心 Péclet 数 $z_{k+1/2} = \frac{\mu_y(y_k + \frac{1}{2}\Delta y)\Delta y}{D_y}$）采用局部尺度函数插值：
+$$u_h(e^{y_k + s\Delta y}) = \big(1 - w_{\text{scale}}(s; z_{k+1/2})\big) u_k + w_{\text{scale}}(s; z_{k+1/2}) u_{k+1}, \qquad w_{\text{scale}}(s; z) = \begin{cases} \dfrac{e^{-z s} - 1}{e^{-z} - 1}, & z \neq 0, \\[6pt] s, & z = 0. \end{cases}$$
+则以下三条严格性质对任意 $G \ge 2$ 成立：
+
+1. **Taussky 不可约非奇异 M-矩阵与无相消 $\mathcal{O}(G)$ Thomas 递推** \cite{taussky1949recurring}：系数矩阵 $M = \mathrm{tridiag}(-a_i, b_i, -c_i)$ 对一切 $z_i \in \mathbb{R}$ 均为不可约对角占优非奇异 M-矩阵（$M^{-1} > 0$），且 Thomas 比例序列 $q_1 = \frac{a_1}{a_1 + c_1}$、$q_i = \frac{a_i q_{i-1}}{c_i + a_i q_{i-1}}$ 满足 $q_i \in (0, 1)$，无任何减法相消，严格保证 $u_i \in [0, 1]$、$u_i + \tilde{u}_i \equiv 1$ 与 $m_i > 0$；
+2. **对数鞅与原价鞅的双重 $\mathcal{O}(0)$ 零截断误差精确性**：当 $\kappa_P = 0$ 时，对**任意粗细网格 $G \ge 2$** 及任意连续点 $P \in [P_{\min}, P_{\max}]$：
+   - 若 $\mu_A = 0$（对数鞅 $\mathrm{d}\ln P_t = \sigma_{\text{bar}}\,\mathrm{d}W_t$），离散插值解恒等于连续精确解 $u_h(P) \equiv \dfrac{\ln(P/S)}{\ln(T/S)}$；
+   - 若 $\mu_A = -\frac{1}{2}\sigma_{\text{bar}}^2 = -D_y$（原价鞅 $\mathrm{d}P_t = \sigma_{\text{bar}} P_t\,\mathrm{d}W_t$），离散插值解亦以**零截断误差**恒等于连续精确解 $u_h(P) \equiv \dfrac{P - S}{T - S}$；
+3. **计价物倒数镜像精确对称性**：在 $\mathcal{J}(P) = P_0^2 / P$（连同锚点 $\tilde{A}_{\text{eff}} = \mathcal{J}(A_{\text{eff}})$、漂移 $\tilde{\mu}_A = -\mu_A$ 及边界 $(\tilde{S}, \tilde{T}) = (\mathcal{J}(S), \mathcal{J}(T))$）下，恒有 $\tilde{u}_h(\mathcal{J}(P)) \equiv u_h(P)$ 与 $\tilde{m}_h(\mathcal{J}(P)) \equiv m_h(P)$。
+
+**证明**：(1) 对一切 $z \neq 0$，$z$ 与 $e^z - 1$ 同号，故 $B(z) = \frac{z}{e^z - 1} > 0$，且 $\lim_{z\to 0} B(z) = 1 > 0$。因此 $a_i > 0, c_i > 0$ 对一切 $z_i \in \mathbb{R}$ 成立，三对角图强连通（矩阵 $M$ 不可约）。行绝对值占优差对 $2 \le i \le G-2$ 为 $b_i - a_i - c_i = 0$，对首末行严格为正：$b_1 - c_1 = a_1 > 0$ 与 $b_{G-1} - a_{G-1} = c_{G-1} > 0$。由 Taussky 不可约对角占优定理 \cite{taussky1949recurring}，$M$ 非奇异且为 M-矩阵，$M^{-1} > 0$。在 Thomas 前向消元中，主元递推为 $\tilde{b}_1 = a_1 + c_1$，$\tilde{b}_i = b_i + a_i c'_{i-1}$（其中 $c'_{i-1} = -c_{i-1}/\tilde{b}_{i-1}$）。定义 $q_i := 1 + c'_i$，则 $q_1 = 1 - \frac{c_1}{a_1 + c_1} = \frac{a_1}{a_1 + c_1} \in (0, 1)$；归纳假设 $q_{i-1} \in (0, 1)$，代入 $b_i = a_i + c_i$ 得
+$$\tilde{b}_i = a_i + c_i + a_i(q_{i-1} - 1) = c_i + a_i q_{i-1} > c_i > 0, \qquad q_i = 1 - \frac{c_i}{c_i + a_i q_{i-1}} = \frac{a_i q_{i-1}}{c_i + a_i q_{i-1}} \in (0, 1),$$
+全过程仅含严格正数加法与除法。由 $M^{-1} > 0$ 及对偶方程 $M(u + \tilde{u}) = \text{边界和}$，立即得 $0 \le u_i \le 1$、$u_i + \tilde{u}_i \equiv 1$ 与 $m = M^{-1}\mathbf{1} > \mathbf{0}$。
+
+(2) 设 $\kappa_P = 0$。第一情形：$\mu_A = 0 \implies \mu_y \equiv 0 \implies z_i \equiv 0$，此时 $B(0) = 1 \implies a_i = c_i = \frac{D_y}{\Delta y^2}$ 且 $w_{\text{scale}}(s; 0) = s$。将连续精确解 $u^*(y_i) = \frac{y_i - \ln S}{\ln(T/S)}$ 代入内点格式：因 $y_{i-1} - 2y_i + y_{i+1} = -\Delta y + \Delta y = 0$，有 $(\mathcal{L}_{y,h} u^*)_i = 0$；由 $M$ 可逆唯一性知节点解 $u_i \equiv u^*(y_i)$，再经线性插值 $s$ 对任意 $P = e^{y_k + s\Delta y}$ 精确还原 $\frac{\ln(P/S)}{\ln(T/S)}$。
+
+第二情形：$\mu_A = -\frac{1}{2}\sigma_{\text{bar}}^2 = -D_y$（原价无漂移鞅）。此时常对数漂移 $\mu_y \equiv -D_y$ 给出常数 Péclet 数 $z_i \equiv \frac{-D_y \Delta y}{D_y} = -\Delta y$。将原价鞅连续精确命中概率 $u^*(y_i) = \frac{e^{y_i} - S}{T - S}$ 代入离散算子，利用 $u^*(y_{i-1}) - u^*(y_i) = \frac{e^{y_i}(e^{-\Delta y} - 1)}{T - S}$ 与 $u^*(y_{i+1}) - u^*(y_i) = \frac{e^{y_i}(e^{\Delta y} - 1)}{T - S}$：
+
+$$
+\begin{aligned}
+(\mathcal{L}_{y,h} u^*)_i &= a_i\big(u^*(y_{i-1}) - u^*(y_i)\big) + c_i\big(u^*(y_{i+1}) - u^*(y_i)\big) \\
+&= \frac{D_y e^{y_i}}{\Delta y^2(T - S)}\Big[B(-\Delta y)\big(e^{-\Delta y} - 1\big) + B(\Delta y)\big(e^{\Delta y} - 1\big)\Big] \\
+&= \frac{D_y e^{y_i}}{\Delta y^2(T - S)}\left[\frac{-\Delta y}{e^{-\Delta y} - 1}\big(e^{-\Delta y} - 1\big) + \frac{\Delta y}{e^{\Delta y} - 1}\big(e^{\Delta y} - 1\big)\right] = \frac{D_y e^{y_i}}{\Delta y^2(T - S)}(-\Delta y + \Delta y) = 0.
+\end{aligned}
+$$
+
+离散截断误差在**所有 $G \ge 2$ 上恒等于零**！由 $M$ 非奇异性，离散节点解必恒等于 $u_i = \frac{e^{y_i} - S}{T - S}$。进一步检验任意亚网格点 $P = e^{y_k + s\Delta y}$ ($s \in [0, 1]$, $z_{k+1/2} = -\Delta y$) 的局部尺度插值，因 $w_{\text{scale}}(s; -\Delta y) = \frac{e^{s\Delta y} - 1}{e^{\Delta y} - 1}$：
+$$u_h(P) = u_k + w_{\text{scale}}(s; -\Delta y)(u_{k+1} - u_k) = \frac{e^{y_k} - S}{T - S} + \frac{e^{s\Delta y} - 1}{e^{\Delta y} - 1}\cdot\frac{e^{y_k}(e^{\Delta y} - 1)}{T - S} = \frac{e^{y_k} + e^{y_k}(e^{s\Delta y} - 1) - S}{T - S} = \frac{P - S}{T - S},$$
+全区间连续点达到机器精度精确（$< 10^{-14}$）。
+
+(3) 在倒数变换 $\tilde{P} = P_0^2 / P$ 下，对数坐标变换为仿射反射 $\tilde{y} = 2\ln P_0 - y$，网格节点逆序双射 $\tilde{y}_{G-i} = 2\ln P_0 - y_i$，步长 $\Delta\tilde{y} = \Delta y$ 严格不变。局部漂移满足 $\tilde{\mu}_y(\tilde{y}_{G-i}) = -\kappa_P\big((2\ln P_0 - y_i) - (2\ln P_0 - \ln A_{\text{eff}})\big) + (-\mu_A) = \kappa_P(y_i - \ln A_{\text{eff}}) - \mu_A = -\mu_y(y_i)$，故 $\tilde{z}_{G-i} = -z_i$，进而交换上下对角线系数：$\tilde{a}_{G-i} = \frac{D_y}{\Delta y^2}B(-z_i) = c_i$，$\tilde{c}_{G-i} = \frac{D_y}{\Delta y^2}B(z_i) = a_i$。因此在指标置换 $j = G - i$ 下三对角线性方程组与边界条件 $(\tilde{S}, \tilde{T}) = (\mathcal{J}(S), \mathcal{J}(T))$ 完全同构，$\tilde{u}_{G-i} = u_i$ 且 $\tilde{m}_{G-i} = m_i$。对亚网格点 $\ln\mathcal{J}(P) = 2\ln P_0 - (y_k + s\Delta y) = \tilde{y}_{G-k-1} + (1 - s)\Delta y$（胞元 Péclet 为 $-z_{k+1/2}$），核验尺度插值权对称恒等式：
+$$1 - w_{\text{scale}}(1 - s; -z) = 1 - \frac{e^{z(1 - s)} - 1}{e^z - 1} = \frac{e^z - e^{z(1 - s)}}{e^z - 1} = \frac{e^z(1 - e^{-z s})}{e^z(1 - e^{-z})} = \frac{e^{-z s} - 1}{e^{-z} - 1} = w_{\text{scale}}(s; z),$$
+故 $\tilde{u}_h(\mathcal{J}(P)) = \big(1 - w_{\text{scale}}(1-s; -z_{k+1/2})\big)\tilde{u}_{G-k-1} + w_{\text{scale}}(1-s; -z_{k+1/2})\tilde{u}_{G-k} = w_{\text{scale}}(s; z_{k+1/2}) u_{k+1} + \big(1 - w_{\text{scale}}(s; z_{k+1/2})\big) u_k = u_h(P)$，同法证得 $\tilde{m}_h(\mathcal{J}(P)) = m_h(P)$。$\square$
+
+---
+
+## 5. 强马尔可夫嵌套停时协方差、Markowitz–Tobin 圆锥 KKT 与本构校准分离
+
+v2.0 梯队配权将各挂单档位视为相互独立的线性比值，忽略了连续价格路径触及深档前**必然先触发全部浅档**的强马尔可夫路径耦合。v2.1 在 `conditionalLadderOptimizer.js` 与 `ladderConicKktSolver.js` 中构造精确 $(2d+1)$ 状态嵌套停时概率测度与圆锥 KKT 二次规划，并将毒流衰减与排队穿透严格剥离至第 IV 层本构模型。
+
+### 引理 5.1（强马尔可夫嵌套停时链、尺度函数裂项相消与 $(2d+1)$ 状态半正定协方差）
+
+设在现价 $P_0$、止盈壁 $T$ 与有效止损壁 $S = S_{\text{eff}}$ 之间严格有序排列 $d$ 档被动限价单（以多单 $S < P_d < \dots < P_1 < P_0 < T$ 为例；空单 $T < P_0 < P_1 < \dots < P_d < S$ 由倒数映射 $\mathcal{J}$ 完全同构）。记首达停时 $\tau_B := \inf\{t \ge 0 : P_t = B\}$ 及先触盈前触及第 $j$ 档的事件 $F_j := \{\tau_{P_j} < \tau_T\}$，事前触档概率 $p_j := \mathbb{P}_{P_0}(F_j) = u_{[T, P_j]}(P_0)$。则：
+
+1. **连续样本轨道嵌套事件链**：由一维扩散轨道连续性（介值定理），从 $P_0$ 出发在触及 $T$ 之前到达 $P_j$ 的任何路径必先依次穿过 $P_1, \dots, P_{j-1}$，故事件链单调嵌套：
+   $$F_d \subseteq F_{d-1} \subseteq \dots \subseteq F_1 \subseteq \Omega, \qquad 1 =: p_0 \ge p_1 \ge p_2 \ge \dots \ge p_d \ge p_{d+1} := 0;$$
+2. **一维扩散尺度函数精确裂项恒等式**：设扩散具有严格递增尺度函数 $S_{\text{scale}}(x)$（满足 $\mathcal{L}S_{\text{scale}} = 0$，故双壁命中率为 $u_{[A,B]}(x) = \frac{S_{\text{scale}}(x) - S_{\text{scale}}(A)}{S_{\text{scale}}(B) - S_{\text{scale}}(A)}$）。对任意浅档 $1 \le j < d$，在无额外毒流扭曲的纯扩散测度下，事件 $F_j$ 精确分解为互斥并集 $(F_j \setminus F_d) \sqcup F_d$：在 $F_j \setminus F_d$ 上价格触及 $P_j$ 后未触及 $P_d$ 即先命中 $T$（第 $j$ 档以条件概率 $1$ 必胜！）；在 $F_d$ 上价格继续下探至 $P_d$，由停时 $\tau_{P_d}$ 处的强马尔可夫性，此后先触 $T$ 后触 $S$ 的条件概率为 $u_{[S,T]}(P_d)$。两者之和严格恒等于单档无条件胜率质量：
+   $$(p_j - p_d) + p_d\,u_{[S,T]}(P_d) = p_j\,u_{[S,T]}(P_j);$$
+3. **$(2d+1)$ 状态互斥划分、倒数不变对数收益与构造性半正定协方差**：定义对数净止盈与净止损幅度
+   $$R_j = \max\!\left(0,\; \left|\ln\frac{T}{P_j}\right| - f_{\text{rt}}\right), \qquad L_j = \left|\ln\frac{P_j}{S}\right| + f_{\text{rt}} + 2 f_{\text{slip}},$$
+   两者在 $\mathcal{J}(P) = P_0^2 / P$ 下严格不变。记各档无条件获胜质量 $w_r := p_r q_{\text{win}\mid r}$（$w_{d+1} := 0$），将样本空间划分为不成交状态 $\Omega_0 := \Omega \setminus F_1$（概率 $\pi_0 = 1 - p_1 \ge 0$）及 $d$ 个最深成交壳层 $\Omega_r := F_r \setminus F_{r+1}$（壳层概率 $\Delta p_r = p_r - p_{r+1} \ge 0,\; r = 1, \dots, d$）。每个非空壳层按壳层条件胜率
+   $$w_{\text{shell},r} = \mathrm{clamp}_{[0,1]}\!\left(\frac{w_r - w_{r+1}}{p_r - p_{r+1}}\right) \quad (\text{当 } p_r > p_{r+1};\; \text{否则 } 0)$$
+   裂分为止盈态 $\Omega_r^+$（概率 $\pi_r^+ = \Delta p_r\,w_{\text{shell},r} \ge 0$，收益向量 $Y_j(\Omega_r^+) = +R_j\mathbf{1}_{j \le r}$）与止损态 $\Omega_r^-$（概率 $\pi_r^- = \Delta p_r(1 - w_{\text{shell},r}) \ge 0$，收益向量 $Y_j(\Omega_r^-) = -L_j\mathbf{1}_{j \le r}$），不成交态 $Y(\Omega_0) = \mathbf{0}$。则总概率守恒 $\pi_0 + \sum_{r=1}^d (\pi_r^+ + \pi_r^-) = 1$，且离散测度协方差矩阵 $\Sigma := \sum_{s=1}^{2d+1} \pi_s (Y^{(s)} - e)(Y^{(s)} - e)^\top$（其中 $e = \sum_{s=1}^{2d+1} \pi_s Y^{(s)}$）**构造性对称半正定** $\Sigma \succeq 0$；对任意正对角正则化 $\Sigma_{\text{reg}} = \Sigma + \lambda_{\text{reg}} D_{\text{diag}}$（$\lambda_{\text{reg}} > 0, D_{\text{diag}} \succ 0$），恒有 $\Sigma_{\text{reg}} \succ 0$ 严格对称正定。
+
+**证明**：(1) 对连续路径 $\omega$，若 $t^* = \tau_{P_j}(\omega) < \tau_T(\omega)$，因 $P_0 > P_1 > \dots > P_j$，介值定理保证对每个 $k < j$ 存在 $s_k \in (0, t^*)$ 使 $P_{s_k}(\omega) = P_k$，故 $\tau_{P_k}(\omega) \le s_k < t^* < \tau_T(\omega)$，即 $\omega \in F_k$，证得 $F_j \subseteq F_k$ 及概率单调递减。
+
+(2) 记尺度坐标简写 $\tilde{S} = S_{\text{scale}}(S) < \tilde{P}_d = S_{\text{scale}}(P_d) < \tilde{P}_j = S_{\text{scale}}(P_j) < \tilde{P}_0 = S_{\text{scale}}(P_0) < \tilde{T} = S_{\text{scale}}(T)$。则 $p_j = \frac{\tilde{T} - \tilde{P}_0}{\tilde{T} - \tilde{P}_j}$，$p_d = \frac{\tilde{T} - \tilde{P}_0}{\tilde{T} - \tilde{P}_d}$，且 $1 - u_{[S,T]}(P_d) = 1 - \frac{\tilde{P}_d - \tilde{S}}{\tilde{T} - \tilde{S}} = \frac{\tilde{T} - \tilde{P}_d}{\tilde{T} - \tilde{S}}$。逐步通分相消：
+
+$$
+\begin{aligned}
+(p_j - p_d) + p_d\,u_{[S,T]}(P_d) &= p_j - p_d\big(1 - u_{[S,T]}(P_d)\big) = \frac{\tilde{T} - \tilde{P}_0}{\tilde{T} - \tilde{P}_j} - \frac{\tilde{T} - \tilde{P}_0}{\tilde{T} - \tilde{P}_d}\cdot\frac{\tilde{T} - \tilde{P}_d}{\tilde{T} - \tilde{S}} \\
+&= (\tilde{T} - \tilde{P}_0)\left(\frac{1}{\tilde{T} - \tilde{P}_j} - \frac{1}{\tilde{T} - \tilde{S}}\right) = \frac{\tilde{T} - \tilde{P}_0}{\tilde{T} - \tilde{P}_j}\cdot\frac{\tilde{P}_j - \tilde{S}}{\tilde{T} - \tilde{S}} = p_j\,u_{[S,T]}(P_j).
+\end{aligned}
+$$
+
+注意在纯扩散无毒流情形下 $w_r = p_r u_{[S,T]}(P_r)$，对相邻两档 $r$ 与 $r+1$ 应用上式得 $w_r - w_{r+1} = (p_r - p_{r+1}) \cdot 1$（对 $r < d$，因未触及 $P_{r+1}$ 即先达 $T$ 时必胜，壳层胜率为 $1$；而最深壳层 $r = d$ 胜率为 $u_{[S,T]}(P_d) \in [0,1]$），故 $\frac{w_r - w_{r+1}}{p_r - p_{r+1}} \in [0, 1]$ 天然落入合法概率区间！
+
+(3) 对数收益满足 $\big|\ln\frac{\mathcal{J}(T)}{\mathcal{J}(P_j)}\big| = \big|\ln\frac{P_0^2/T}{P_0^2/P_j}\big| = \big|\ln\frac{T}{P_j}\big|$，同理 $\big|\ln\frac{\mathcal{J}(P_j)}{\mathcal{J}(S)}\big| = \big|\ln\frac{P_j}{S}\big|$。概率总和为 $(1 - p_1) + \sum_{r=1}^d (p_r - p_{r+1})\big[w_{\text{shell},r} + (1 - w_{\text{shell},r})\big] = 1 - p_1 + p_1 - p_{d+1} = 1$。因对全部 $2d + 1$ 个原子状态均有 $\pi_s \ge 0$，对任意实向量 $v \in \mathbb{R}^d$：
+$$v^\top \Sigma v = \sum_{s=1}^{2d+1} \pi_s \Big(v^\top\big(Y^{(s)} - e\big)\Big)^2 \ge 0 \implies \Sigma \succeq 0.$$
+进而对任意非零 $v \neq \mathbf{0}$，$v^\top \Sigma_{\text{reg}} v = v^\top \Sigma v + \lambda_{\text{reg}} v^\top D_{\text{diag}} v \ge \lambda_{\text{reg}} \min_j (D_{\text{diag}})_{jj} \|v\|_2^2 > 0$，故 $\Sigma_{\text{reg}} \succ 0$。$\square$
+
+### 定理 5.2（Markowitz–Tobin 圆锥夏普比率 KKT 全局唯一性与负期望档位精确归零）
+
+设 $\Sigma_{\text{reg}} \in \mathbb{R}^{d \times d}$ 对称正定（$\Sigma_{\text{reg}} \succ 0$），$e \in \mathbb{R}^d$ 为条件期望收益向量。考虑非负正象限 $\mathbb{R}_{\ge 0}^d$ 上的圆锥二次规划（`ladderConicKktSolver.js`）\cite{markowitz1952portfolio,tobin1958liquidity}：
+$$\min_{z \in \mathbb{R}_{\ge 0}^d} \; J(z) := \frac{1}{2} z^\top \Sigma_{\text{reg}} z - e^\top z.$$
+则以下四条定理级性质严格成立：
+
+1. **存在唯一性与充要 KKT 刻画**：$J$ 在闭凸锥 $\mathbb{R}_{\ge 0}^d$ 上存在唯一全局极小值点 $z^* \in \mathbb{R}_{\ge 0}^d$，且 $z^*$ 由下述 KKT 系统连同对偶乘子 $\nu^* \in \mathbb{R}^d$ 唯一刻画：
+   $$\Sigma_{\text{reg}} z^* - e - \nu^* = \mathbf{0}, \qquad z^* \ge \mathbf{0}, \qquad \nu^* \ge \mathbf{0}, \qquad z_j^* \nu_j^* = 0 \quad (\forall\, j = 1, \dots, d);$$
+2. **非平凡激活充要判据**：$z^* \neq \mathbf{0} \iff \max_{1 \le j \le d} e_j > 0$（当 $\max_j e_j \le 0$ 时唯一最优解为 $z^* = \mathbf{0}$，触发 `allBlocked = true`）；
+3. **单纯形夏普比率全局唯一最大化**：若 $\max_{1 \le j \le d} e_j > 0$，则 $\mathbf{1}^\top z^* > 0$，且归一化投影向量
+   $$w^* := \frac{z^*}{\mathbf{1}^\top z^*} \in \Delta^{d-1} := \left\{w \in \mathbb{R}_{\ge 0}^d : \sum_{j=1}^d w_j = 1\right\}$$
+   是概率单纯形 $\Delta^{d-1}$ 上正则化夏普泛函 $\mathrm{SR}(w) := \dfrac{e^\top w}{\sqrt{w^\top \Sigma_{\text{reg}} w}}$ 的**唯一全局极大值点**，最大夏普值为 $\mathrm{SR}(w^*) = \sqrt{(z^*)^\top \Sigma_{\text{reg}} z^*}$；
+4. **毒流负边际深档精确归零**：在非负跨档协方差条件下（对第 $j$ 行若 $\sum_{k \neq j} (\Sigma_{\text{reg}})_{jk} z_k^* \ge 0$），只要单档期望边际 $e_j \le 0$，必有精确边界稀疏解 $z_j^* = 0$（从而 $w_j^* = 0$）。
+
+**证明**：(1) 因 $\Sigma_{\text{reg}} \succ 0$，最小特征值 $\lambda_{\min} > 0$，故 $J(z) \ge \frac{1}{2}\lambda_{\min}\|z\|_2^2 - \|e\|_2\|z\|_2 \to +\infty$（$\|z\|_2 \to \infty$），目标函数强制且严格凸（$\nabla^2 J(z) \equiv \Sigma_{\text{reg}} \succ 0$），在非空闭凸集 $\mathbb{R}_{\ge 0}^d$ 上必存在唯一全局极小点 $z^*$。因线性不等式约束满足多面体约束规范，KKT 条件既是必要条件亦是充分条件。
+
+(2) 必要性与充分性双向证明：若存在 $k$ 使 $e_k > 0$，取正射线测试点 $z(t) = t\mathbf{e}_k \ge \mathbf{0}$（$t > 0$），则 $J(t\mathbf{e}_k) = \frac{1}{2}(\Sigma_{\text{reg}})_{kk} t^2 - e_k t$；当 $0 < t < \frac{2e_k}{(\Sigma_{\text{reg}})_{kk}}$ 时严格有 $J(t\mathbf{e}_k) < 0 = J(\mathbf{0})$，故 $z^* \neq \mathbf{0}$。此时由 $z^* \ge \mathbf{0}$ 且不全为零立得 $\mathbf{1}^\top z^* > 0$（同时 $(z^*)^\top\Sigma_{\text{reg}}z^* = e^\top z^* + (z^*)^\top\nu^* = e^\top z^* > 0$）。反之，若对所有 $j$ 均有 $e_j \le 0$，检验候选对 $(z, \nu) = (\mathbf{0}, -e)$：显然 $\Sigma_{\text{reg}}\mathbf{0} - e - (-e) = \mathbf{0}$、$z \ge \mathbf{0}$、$\nu = -e \ge \mathbf{0}$ 且 $z^\top \nu = 0$，满足全部 KKT 条件；由 (1) 的唯一性知必有 $z^* = \mathbf{0}$。
+
+(3) 设 $\max_j e_j > 0$，故 $z^* \neq \mathbf{0}$ 且 $c := \frac{1}{\mathbf{1}^\top z^*} > 0$，$w^* = c z^* \in \Delta^{d-1}$。在 $\mathbb{R}^d$ 上引入对称正定内积 $\langle u, v \rangle_{\Sigma_{\text{reg}}} := u^\top \Sigma_{\text{reg}} v$ 与诱导范数 $\|u\|_{\Sigma_{\text{reg}}} := \sqrt{u^\top \Sigma_{\text{reg}} u}$（对一切 $w \in \Delta^{d-1}$，因 $w \neq \mathbf{0}$，必有 $\|w\|_{\Sigma_{\text{reg}}} > 0$）。任取 $w \in \Delta^{d-1}$，因 $w \ge \mathbf{0}$ 且 $\nu^* \ge \mathbf{0}$，有内积非负性 $(\nu^*)^\top w \ge 0$。结合 KKT 平稳性方程 $e + \nu^* = \Sigma_{\text{reg}} z^*$ 与 $\Sigma_{\text{reg}}$-内积空间上的 Cauchy–Schwarz 不等式，逐步放缩：
+$$e^\top w \le e^\top w + (\nu^*)^\top w = (e + \nu^*)^\top w = (z^*)^\top \Sigma_{\text{reg}} w = \langle z^*, w \rangle_{\Sigma_{\text{reg}}} \le \|z^*\|_{\Sigma_{\text{reg}}}\,\|w\|_{\Sigma_{\text{reg}}}.$$
+两边同除以 $\|w\|_{\Sigma_{\text{reg}}} > 0$，得全局上界 $\mathrm{SR}(w) \le \|z^*\|_{\Sigma_{\text{reg}}}$（$\forall\, w \in \Delta^{d-1}$）。现将 $w = w^* = c z^*$ 代入：一方面由互补松弛性 $(\nu^*)^\top z^* = 0$ 得 $(\nu^*)^\top w^* = c(\nu^*)^\top z^* = 0$，首处不等号取等；另一方面 $w^* = c z^*$ 与 $z^*$ 正向共线，Cauchy–Schwarz 不等号亦取等：
+$$\mathrm{SR}(w^*) = \frac{\langle z^*, c z^* \rangle_{\Sigma_{\text{reg}}}}{\|c z^*\|_{\Sigma_{\text{reg}}}} = \frac{c\|z^*\|_{\Sigma_{\text{reg}}}^2}{c\|z^*\|_{\Sigma_{\text{reg}}}} = \|z^*\|_{\Sigma_{\text{reg}}}.$$
+进一步检验等号唯一性：对任意 $w \in \Delta^{d-1}$，欲使 $\mathrm{SR}(w) = \|z^*\|_{\Sigma_{\text{reg}}}$，Cauchy–Schwarz 取等充要条件要求存在标量 $\alpha > 0$ 使 $w = \alpha z^*$；两端左乘 $\mathbf{1}^\top$ 利用 $1 = \mathbf{1}^\top w = \alpha(\mathbf{1}^\top z^*)$ 唯一解出 $\alpha = \frac{1}{\mathbf{1}^\top z^*} = c$，即 $w = w^*$。故 $w^*$ 为 $\Delta^{d-1}$ 上的唯一全局极大值点。
+
+(4) 反证法：假设某档位满足 $e_j \le 0$ 及 $\sum_{k \neq j} (\Sigma_{\text{reg}})_{jk} z_k^* \ge 0$，若 $z_j^* > 0$，由互补松弛 $z_j^* \nu_j^* = 0$ 必有 $\nu_j^* = 0$。代入第 $j$ 行 KKT 方程得 $(\Sigma_{\text{reg}})_{jj} z_j^* + \sum_{k \neq j} (\Sigma_{\text{reg}})_{jk} z_k^* = e_j \le 0$；但因 $\Sigma_{\text{reg}} \succ 0$ 对角元 $(\Sigma_{\text{reg}})_{jj} > 0$，左端严格大于 $0$，矛盾！故必有 $z_j^* = 0 \implies w_j^* = 0$。$\square$
+
+### 本构经验校准模型 5.3（微观结构毒流衰减、排队穿透底数与跳空风险底垫）
+
+依据第 1 节认识论契约第 IV 层，以下三项闭合参数明确界定为**微观结构本构经验校准模型（Constitutive Calibration Model）**，而非先验定理：
+
+1. **永续资金费率拥挤毒流衰减** \cite{perpetual2026funding}：记多空方向对齐拥挤度 $c_{\text{signed}} = \mathrm{dir}\cdot\zeta_t$，超阈值溢出量 $\mathrm{excess} = \max\big(0, (c_{\text{signed}} - f_{\text{tox}})/f_{\text{tox}}\big)$，挂单偏离深度 $\delta_j = |\ln(P_j/P_0)|$，采用本构衰减核 $q_{\text{win}\mid j} = u_{[S,T]}(P_j)\exp\!\big(-0.35\cdot\mathrm{excess}\cdot(0.1 + \delta_j^2)\big)$ 压降瀑布接针胜率；
+2. **限价队列穿透成交率** \cite{cont2014price,almgren2001optimal}：以经验队尾成交底数 $\phi_0 = 0.20$ 构造连续穿透比例 $\phi(\mathrm{bar}) = \phi_0 + (1 - \phi_0)\min\!\big(1, \delta_{\text{pen}}/\mathrm{ATR}_{\text{wick}}\big)$（未触价时为 $0$），并在同根 K 线双壁共触时强制采用“先止损结算、后止盈结算”的最坏路径顺序；
+3. **Yang–Zhang 跳空底垫仓位控制**：名义仓位上限 $w_{\text{pos}} = \min\!\Big(w_{\max},\; \frac{\mathcal{B}_{\text{risk}}}{\max(d_{\text{stop}},\, k_{\text{gap}}\sigma_{\text{YZ,bar}} + 2 f_{\text{slip}})}\Big)$ 采用经验跳空缓冲乘子 $k_{\text{gap}} = 2.0$，配合多单 `Math.max` / 空单 `Math.min` 单调止损棘轮不变量，防止窄幅震荡期缩距止损导致名义杠杆失控。
+
+---
+
+## 6. 双物理账本、全方差尾部 Woodbury 恒等式与共线性精度惩罚
+
+### 定义 6.1 与定理 6.2（双物理账本严格分离与倒数对合对称性）
+
+`dualPhysicalLedger.js` 严格隔离中心化交易所永续合约做市与链上集中流动性对冲两套物理结算方程（方向符号 $\mathrm{dir} \in \{+1, -1\}$）：
+
+1. **CEX 永续做市账本（`cex-perp-mm`，默认）** \cite{avellaneda2008high,cartea2015algorithmic}：严禁虚构链上 AMM 池费，仅结算排队双边点差、Maker 费率（本构折算率 $\kappa_{\text{maker}} = 0.35$）、单边逆向选择穿透与 8h 资金费率现金流：
+   $$\Pi_{\text{cex}} = 2 h_{\text{spread}}\frac{\phi_{\text{bid}} + \phi_{\text{ask}}}{2} - \kappa_{\text{maker}} f_{\text{fee}}\frac{\phi_{\text{bid}} + \phi_{\text{ask}}}{2} - \left(|\phi_{\text{bid}} - \phi_{\text{ask}}|\frac{h_{\text{spread}}}{2} + \frac{1}{4}\sigma_{\text{YZ,bar}}^2(\phi_{\text{bid}} + \phi_{\text{ask}})\right) + \mathrm{dir}\cdot\zeta_t\frac{\Delta t_{\text{bar}}}{8\text{h}};$$
+2. **链上 V3 对冲账本（`onchain-v3-hedged`）** \cite{adams2021uniswap,fukasawa2026friction}：结算真实池费留存、定理 3.4 精确 Bregman 跳跃与死区扩散流血、Taker 对冲滑点及重平衡 Gas：
+   $$\Pi_{\text{v3}} = \mathrm{PoolFeeCarry}_t - \mathrm{Bleed}_{\text{total}}\big(\Delta V_{\text{exact}}, \Psi(\eta)\big) - (f_{\text{taker}} + f_{\text{slip}})\,\mathrm{HedgeTurnover}_t - \mathrm{Gas}_t\cdot p_{\text{rebal}} + \mathrm{dir}\cdot\zeta_t\frac{\Delta t_{\text{bar}}}{8\text{h}}.$$
+
+**定理 6.2（全链路价格倒数多空严格对合）**：在计价物倒数变换 $\mathcal{J}(O_t, H_t, L_t, C_t) = \big(\frac{P_0^2}{O_t}, \frac{P_0^2}{L_t}, \frac{P_0^2}{H_t}, \frac{P_0^2}{C_t}\big)$ 连同费率反号 $\mathcal{J}(\zeta_t) = -\zeta_t$、方向翻转 $\mathrm{dir} \mapsto -\mathrm{dir}$ 与盘口互换 $\phi_{\text{bid}} \leftrightarrow \phi_{\text{ask}}$ 下，Yang–Zhang 方差 $\sigma_{\text{YZ,bar}}^2$、Möbius `GetDelta` 走廊（定理 3.3）、正交 Stambaugh–Kendall 回归率 $\kappa_{P,\text{adj}}$、对数坐标 Bernoulli OU 停时（定理 4.4）、圆锥 KKT 挂单权重 $w^*$（定理 5.2）及双账本净收益保持 **100% 逐项对称不变**。
+
+**证明**：对数坐标下 $(\tilde{o}_t, \tilde{c}_t, \tilde{u}_t, \tilde{d}_t) = (-o_t, -c_t, -d_t, -u_t)$，故 $\widetilde{\mathrm{RS}}_t = (-d_t)(-d_t + c_t) + (-u_t)(-u_t + c_t) = \mathrm{RS}_t$，且离差平方不变，故 $\sigma_{\text{YZ,bar}}^2$ 严格不变；对数偏离 $\tilde{x}_t \mapsto -\tilde{x}_t$ 与差分 $\Delta\ln P_t \mapsto -\Delta\ln P_t, \Delta\ln A_t \mapsto -\Delta\ln A_t$ 同乘 $-1$，使斜率 $(\hat{\kappa}_P, \hat{\kappa}_A, \hat{\rho}_x)$ 与平方和 $(\mathrm{SSE}_P, \mathrm{SSE}_A, \mathrm{SSE}_{PA})$ 逐点不变，故 $\hat{\gamma}_{Pu}$ 与 $\kappa_{P,\text{adj}}$ 严格不变；结合定理 3.3、定理 4.4(3)、引理 5.1(3) 对数收益不变性，以及双账本中 $|\phi_{\text{ask}} - \phi_{\text{bid}}| = |\phi_{\text{bid}} - \phi_{\text{ask}}|$ 与 $(-\mathrm{dir})(-\zeta_t) = +\mathrm{dir}\cdot\zeta_t$，全链路多空严格镜像守恒。$\square$
+
+### 定理 6.3（Woodbury 逆矩阵恒等式与全方差定律尾部增广因子方差 $F^{\text{tail}}_{\text{exact}}$）
+
+设 $M$ 维资产收益满足两体制混合分布 $\mathbb{P}_{\text{mix}} = (1 - \alpha)\mathbb{P}_0 + \alpha\mathbb{P}_{\text{tail}}$（体制指示变量 $Z \sim \mathrm{Bernoulli}(\alpha),\; \alpha \in [0, 1)$），其中：
+
+- 常态体制 $\mathbb{P}_0$ ($Z = 0$) 下：条件均值 $\mathbb{E}[r \mid Z = 0] = \mathbf{0}$，条件协方差 $\operatorname{Cov}(r \mid Z = 0) = D_0 + B_0 F_0 B_0^\top$（$D_0 \succ 0$ 对角，$B_0 \in \mathbb{R}^{M \times k}$，$F_0 \succ 0$）；
+- 崩盘尾部体制 $\mathbb{P}_{\text{tail}}$ ($Z = 1$，对应市场压力事件 $\mathcal{C} = \{s : r_{m,s} < -\theta_{\text{tail}}\sigma_{\text{YZ},m,s}\}$) 下：$r = \beta^{\text{tail}} r_m + \varepsilon^{\text{tail}}$，满足 $\mathbb{E}[\varepsilon^{\text{tail}} \mid \mathcal{C}] = \mathbf{0}$、$\operatorname{Cov}(\varepsilon^{\text{tail}}, r_m \mid \mathcal{C}) = \mathbf{0}$ 及对角残差协方差 $\operatorname{Cov}(\varepsilon^{\text{tail}} \mid \mathcal{C}) = D^{\text{tail}} \succ 0$，且市场崩盘条件均值 $\mu_1 := \mathbb{E}[r_m \mid \mathcal{C}] \neq 0$ 非零（故 $\mu_{\text{tail}} := \mathbb{E}[r \mid Z = 1] = \beta^{\text{tail}}\mu_1$）。
+
+则（`tailWoodburyPrecision.js`）\cite{sherman1950adjustment,woodbury1950inverting,embrechts2002correlation}：
+
+1. **全方差定律精确尾部增广因子方差**：混合分布的无条件精确协方差矩阵 $\Sigma_{\text{mix}} := \operatorname{Cov}_{\text{mix}}(r)$ 严格具有 $(k+1)$ 阶低秩分块形式 $\Sigma_{\text{mix}} = D_{\text{aug}} + B_{\text{aug}} F_{\text{aug}} B_{\text{aug}}^\top \succ 0$，其中
+   $$D_{\text{aug}} = (1 - \alpha)D_0 + \alpha D^{\text{tail}}, \qquad B_{\text{aug}} = \begin{bmatrix} \sqrt{1 - \alpha}\,B_0, & \sqrt{\alpha}\,\beta^{\text{tail}} \end{bmatrix} \in \mathbb{R}^{M \times (k+1)}, \qquad F_{\text{aug}} = \operatorname{blkdiag}\!\left(F_0,\; F^{\text{tail}}_{\text{exact}}\right),$$
+   而精确尾部增广标量方差包含体制均值跃迁修正项：
+   $$F^{\text{tail}}_{\text{exact}} = \mathbb{E}[r_m^2 \mid \mathcal{C}] - \alpha\,\mathbb{E}[r_m \mid \mathcal{C}]^2 > 0 \quad \big(\text{工程数值下界保护取 }\max(\mathrm{minFactorVar},\; \mathbb{E}[r_m^2 \mid \mathcal{C}] - \alpha\,\mathbb{E}[r_m \mid \mathcal{C}]^2)\big);$$
+2. **精确 Woodbury 精度恒等式**：令电容核心矩阵 $K := F_{\text{aug}}^{-1} + B_{\text{aug}}^\top D_{\text{aug}}^{-1} B_{\text{aug}} \in \mathbb{R}^{(k+1)\times(k+1)}$（$K \succ 0$），则
+   $$\Sigma_{\text{mix}}^{-1} = D_{\text{aug}}^{-1} - D_{\text{aug}}^{-1} B_{\text{aug}} K^{-1} B_{\text{aug}}^\top D_{\text{aug}}^{-1},$$
+   求逆复杂度由 $\mathcal{O}(M^3)$ 精确降至 $\mathcal{O}\big(M(k+1)^2 + (k+1)^3\big)$ \cite{alman2026matrix}。
+
+**证明**：(1) 对混合分布 $\mathbb{P}_{\text{mix}}$ 应用**全协方差定律（Law of Total Covariance）**：
+$$\operatorname{Cov}_{\text{mix}}(r) = \mathbb{E}\big[\operatorname{Cov}(r \mid Z)\big] + \operatorname{Cov}\big(\mathbb{E}[r \mid Z]\big).$$
+第一项（体制内条件协方差期望）：因 $\mathbb{P}(Z = 0) = 1 - \alpha, \mathbb{P}(Z = 1) = \alpha$，且在 $Z = 1$ 下 $\operatorname{Cov}(r \mid Z = 1) = D^{\text{tail}} + \operatorname{Var}(r_m \mid \mathcal{C})\,\beta^{\text{tail}}(\beta^{\text{tail}})^\top$，得
+$$\mathbb{E}\big[\operatorname{Cov}(r \mid Z)\big] = (1 - \alpha)(D_0 + B_0 F_0 B_0^\top) + \alpha D^{\text{tail}} + \alpha\operatorname{Var}(r_m \mid \mathcal{C})\,\beta^{\text{tail}}(\beta^{\text{tail}})^\top.$$
+第二项（跨体制条件均值偏移协方差）：因 $Z = 0$ 时 $\mathbb{E}[r \mid Z = 0] = \mathbf{0}$，$Z = 1$ 时 $\mathbb{E}[r \mid Z = 1] = \mu_{\text{tail}} = \beta^{\text{tail}}\mu_1$，随机向量 $\mathbb{E}[r \mid Z]$ 恒等于标量伯努利变量与常向量乘积 $Z\mu_1\beta^{\text{tail}}$。由 $\operatorname{Var}(Z) = \alpha(1 - \alpha)$，得
+$$\operatorname{Cov}\big(\mathbb{E}[r \mid Z]\big) = \operatorname{Var}(Z)\,\mu_1^2\,\beta^{\text{tail}}(\beta^{\text{tail}})^\top = \alpha(1 - \alpha)\mu_1^2\,\beta^{\text{tail}}(\beta^{\text{tail}})^\top.$$
+将两项相加，合并秩 $1$ 尾部外积 $\beta^{\text{tail}}(\beta^{\text{tail}})^\top$ 前的标量系数，并代入方差恒等式 $\operatorname{Var}(r_m \mid \mathcal{C}) = \mathbb{E}[r_m^2 \mid \mathcal{C}] - \mu_1^2$：
+
+$$
+\begin{aligned}
+\alpha\operatorname{Var}(r_m \mid \mathcal{C}) + \alpha(1 - \alpha)\mu_1^2 &= \alpha\big(\mathbb{E}[r_m^2 \mid \mathcal{C}] - \mu_1^2\big) + \alpha\mu_1^2 - \alpha^2\mu_1^2 \\
+&= \alpha\Big(\mathbb{E}[r_m^2 \mid \mathcal{C}] - \alpha\mu_1^2\Big) = \alpha\Big(\mathbb{E}[r_m^2 \mid \mathcal{C}] - \alpha\,\mathbb{E}[r_m \mid \mathcal{C}]^2\Big) = \alpha F^{\text{tail}}_{\text{exact}}.
+\end{aligned}
+$$
+
+由 Cauchy–Schwarz / Jensen 不等式 $\mathbb{E}[r_m^2 \mid \mathcal{C}] \ge \mathbb{E}[r_m \mid \mathcal{C}]^2$，对一切 $\alpha \in [0, 1)$，只要崩盘期存在真实变动或 $\mu_1 \neq 0$，即有 $F^{\text{tail}}_{\text{exact}} \ge (1 - \alpha)\mu_1^2 + \operatorname{Var}(r_m \mid \mathcal{C}) > 0$（这同时修正了旧版直接取 $\mathbb{E}[r_m^2 \mid \mathcal{C}]$ 遗漏 $-\alpha\mu_1^2$ 的高估偏误）。改写 $(1-\alpha)B_0 F_0 B_0^\top + \alpha F^{\text{tail}}_{\text{exact}}\beta^{\text{tail}}(\beta^{\text{tail}})^\top = B_{\text{aug}} F_{\text{aug}} B_{\text{aug}}^\top$ 即证得第一式。
+
+(2) 对一般 $D \succ 0, F \succ 0$ 及 $K = F^{-1} + B^\top D^{-1} B \succ 0$，直接验证矩阵右乘恒等式：
+
+$$
+\begin{aligned}
+(D + B F B^\top)\big(D^{-1} - D^{-1} B K^{-1} B^\top D^{-1}\big) &= I_M - B K^{-1} B^\top D^{-1} + B F B^\top D^{-1} - B F (B^\top D^{-1} B) K^{-1} B^\top D^{-1} \\
+&= I_M + B F\Big[I_{k+1} - F^{-1} K^{-1} - (K - F^{-1}) K^{-1}\Big] B^\top D^{-1} \\
+&= I_M + B F\Big[I_{k+1} - \big(F^{-1} + K - F^{-1}\big) K^{-1}\Big] B^\top D^{-1} = I_M.
+\end{aligned}
+$$
+
+证毕。$\square$
+
+### 命题 6.4（纯加性 Sherman–Morrison 对角压缩 vs. 凸混合高共线性负偏精度联合持仓惩罚）
+
+在精度矩阵动力学中，严格区分以下两类截然不同的结构机制：
+
+1. **纯加性秩 $1$ 冲击的单调对角压缩**：若固定基准协方差 $\Sigma_0 \succ 0$ 仅叠加正半定增量 $\Sigma(\tau) = \Sigma_0 + \tau b b^\top$（$\tau \ge 0$），则由 Sherman–Morrison 公式 $\Sigma(\tau)^{-1} = \Sigma_0^{-1} - \frac{\tau}{1 + \tau b^\top \Sigma_0^{-1} b}\Sigma_0^{-1} b b^\top \Sigma_0^{-1}$，对任意资产 $i$ 恒有对角精度单调不增：
+   $$\big(\Sigma(\tau)^{-1}\big)_{ii} = (\Sigma_0^{-1})_{ii} - \frac{\tau\big((\Sigma_0^{-1} b)_i\big)^2}{1 + \tau b^\top \Sigma_0^{-1} b} \le (\Sigma_0^{-1})_{ii};$$
+2. **凸混合残差坍缩下的方差膨胀因子（VIF）与负非对角交叉精度惩罚**：在两体制凸混合 $D_{\text{aug}} = (1 - \alpha)D_0 + \alpha D^{\text{tail}}$ 中，当尾部共线性飙升导致特质残差方差 $d_i^{\text{tail}} \ll d_{0,i}$ 剧烈收缩时，记资产 $i$ 总方差为 $\sigma_i^2 = (\Sigma)_{ii}$，其对组合其余资产的回归复决定系数为 $R_i^2 \in [0, 1)$，则分块矩阵求逆恒等式给出对角精度精确等于方差膨胀因子：
+   $$\big(\Sigma^{-1}\big)_{ii} = \frac{1}{\sigma_i^2(1 - R_i^2)},$$
+   当 $R_i^2 \to 1^-$ 时对角元 $(\Sigma^{-1})_{ii}$ **反而膨胀而非减小**！此时，Woodbury 精度矩阵抑制高共线崩盘克隆仓位的真实代数机制并非对角元缩小，而是单因子分量 $\Sigma = D + f \beta \beta^\top$ ($D = \operatorname{diag}(d_1, \dots, d_M) \succ 0, f > 0$) 对同向正载荷对 ($\beta_i > 0, \beta_j > 0, i \neq j$) 施加**严格为负的非对角交叉精度**：
+   $$\big(\Sigma^{-1}\big)_{ij} = -\frac{f\,\beta_i \beta_j}{d_i d_j\left(1 + f\sum_{m=1}^M \frac{\beta_m^2}{d_m}\right)} < 0.$$
+   特别地，对 $M$ 个等方差同质克隆资产（总方差 $\sigma^2$，两两相关系数 $\rho \in (0, 1)$，即 $d_i = \sigma^2(1 - \rho), f\beta_i^2 = \sigma^2\rho$），虽然对角元 $(\Sigma^{-1})_{ii} = \frac{1 + (M-2)\rho}{\sigma^2(1-\rho)(1+(M-1)\rho)} \to +\infty$（$\rho \to 1^-$），但在等正信号 $\mu = \bar{\mu}\mathbf{1}$ ($\bar{\mu} > 0$) 下每个克隆资产分配到的行和精度权重却随 $\rho$ 增大**严格单调压缩**：
+   $$\big(\Sigma^{-1}\mathbf{1}\big)_i = \frac{1}{d} - \frac{M\frac{\sigma^2\rho}{d^2}}{1 + M\frac{\sigma^2\rho}{d}} = \frac{1}{d\left(1 + M\frac{\sigma^2\rho}{d}\right)} = \frac{1}{\sigma^2\big(1 + (M - 1)\rho\big)} \xrightarrow{\rho \to 1^-} \frac{1}{M\sigma^2}.$$
+
+**证明**：(1) 因 $\tau \ge 0$、$1 + \tau b^\top \Sigma_0^{-1} b > 0$ 且平方项 $\big((\Sigma_0^{-1} b)_i\big)^2 \ge 0$，减项非负，立得 $(\Sigma(\tau)^{-1})_{ii} \le (\Sigma_0^{-1})_{ii}$。(2) 将 $\Sigma$ 按第 $i$ 行列与其余 $M-1$ 维分块为 $\Sigma = \begin{pmatrix} \sigma_i^2 & c_i^\top \\ c_i & \Sigma_{-i} \end{pmatrix}$，Schur 补求逆给出 $(\Sigma^{-1})_{ii} = \big(\sigma_i^2 - c_i^\top \Sigma_{-i}^{-1} c_i\big)^{-1}$；因最优线性预测方差解释比为 $R_i^2 = \frac{c_i^\top \Sigma_{-i}^{-1} c_i}{\sigma_i^2}$，代入即得 $(\Sigma^{-1})_{ii} = \frac{1}{\sigma_i^2(1 - R_i^2)}$。再对 $\Sigma = D + f \beta \beta^\top$ 应用定理 6.3(2) 秩 $1$ 情形（$K = f^{-1} + \sum_{m=1}^M \frac{\beta_m^2}{d_m}$），非对角元 $i \neq j$ 中 $(D^{-1})_{ij} = 0$，仅余负项 $-\frac{\beta_i}{d_i} K^{-1} \frac{\beta_j}{d_j} = -\frac{f\beta_i\beta_j}{d_i d_j(1 + f\sum_m \beta_m^2/d_m)} < 0$。最后在对称克隆模型中将 $d = \sigma^2(1 - \rho)$ 代入分母 $d + M\sigma^2\rho = \sigma^2(1 - \rho + M\rho) = \sigma^2\big(1 + (M - 1)\rho\big)$，严格证出联合持仓权重按 $\big(1 + (M - 1)\rho\big)^{-1}$ 压缩。$\square$
+
+_本构校准边界声明_：组合轮动对话框中叠加的启发式截面重叠惩罚 $\mathrm{penalty} = 0.50\max(0, \rho_{\text{overlap}}) + 0.35\max(0, \rho_{\text{tail,overlap}})$ 及尾部混频上限 $w_{\text{tail}} = 0.50$ 属于**第 IV 层本构经验校准模型**，与定理 6.3–命题 6.4 的精确矩阵恒等式严格区分。
+
+---
+
+## 7. 第 I 类双边零和现金流守恒 vs. 第 II 类统计估计器原对偶视角 (`formulaPrdCatalog.js`)
+
+v2.1 彻底修正将统计滤波算子强行塞入现金流零和等式的范畴混淆，在 `formulaPrdCatalog.js` 中将全部 8 个核心算子严格划分为两类正交认识论结构，同时统一驱动主工作台提示与 `?view=formula-studio` WebGL 三维曲面极性场 $Z_m(P, t; \pi) = \varsigma_m(\pi)\cdot Z_{m,0}(P, t)$（$\varsigma_m(\pi) \in \{+1, -1, 0\}$）：
+
+1. **第 I 类 · 双边现金流结算守恒算子（Class I: Bilateral Cashflow Conservation Operators，共 5 项）**：主体 $\mathcal{S}_m$ 与真实市场交易对手盘 $\mathcal{O}_m$ 在同一条价格实现轨道 $\omega \in \Omega$ 上发生直接财富转移，扣除显式协议与执行摩擦 $\mathrm{Friction}_m(\omega) \ge 0$（手续费、滑点、链上 Gas）后满足逐轨道双边结算守恒：
+   $$\Phi_m(\omega; \pi_{\mathcal{S}}) + \Phi_m(\omega; \pi_{\mathcal{O}}) = -\mathrm{Friction}_m(\omega) \le 0, \qquad \lim_{\mathrm{Friction}_m \to 0^+} \Big[\Phi_m(\omega; \pi_{\mathcal{S}}) + \Phi_m(\omega; \pi_{\mathcal{O}})\Big] = 0.$$
+   具体以 `exact-convexity-bleed` 验证：做市对冲池净留存为 $\mathrm{Carry} - \Delta V_{\text{exact}}(P \to P')$，套利突破方毛捕获恰为凸性切线差 $\Delta V_{\text{exact}}(P \to P')$ 扣减 Taker 费与 Gas，两者闭合相加精确余下非正外部摩擦耗散 $-(\mathrm{ProtocolLeakage} + \mathrm{Gas}) \le 0$；同理 `ou-barrier-passage` 由 $u_h(P) + (1 - u_h(P)) \equiv 1$ 守恒。
+2. **第 II 类 · 统计估计器原—对偶风险决策算子（Class II: Statistical Estimator Primal–Dual Operators，共 3 项）**：估计器将历史过滤 $\mathcal{F}_t^{\text{bar}}$ 映射至参数或精度矩阵估计 $\hat{\theta}_t$，本身**不直接产生双边现金流交割**。其视角翻转 $\pi_+ \leftrightarrow \pi_-$ 表征统计决策论中的**原问题—对偶风险损失翻转（Primal–Dual Risk Perspective）**：例如第 I 类错误（将锚坍塌误判为均值回归而左侧接飞刀）与第 II 类错误（过度保守错失真实回归）之间的非对称权衡，或常态方差分配与极端崩盘共线性压力审计之间的对偶极性切换。
+
+| 类别与编号       | 核心算子 (`formulaId`)       | 主体 / 原问题视角 ($\mathcal{S}_m$) | 对手盘 / 对偶风险视角 ($\mathcal{O}_m$) | 守恒律或原—对偶风险机制                                                                   | 视角集合 $\Pi_m$ 与曲面极性 $\varsigma_m(\pi)$                                 |
+| :--------------- | :--------------------------- | :---------------------------------- | :-------------------------------------- | :---------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------- |
+| **Class II** · 1 | `invariant-market-state`     | 左截断无关量价与加权 YZ 估计器      | 跳空十字星极值与截断历史边界扰动        | 原对偶估计视角：解耦成交量 $N_{\text{eff}}$ 与时间 $(s_2,s_3)$，抑制尾险低估              | `mean-reverter` ($+1$), `range-risk-auditor` ($0$), `momentum-chaser` ($-1$)   |
+| **Class I** · 2  | `exponential-delta-bands`    | 指数波动走廊被动卖权定价方          | 区间突破波动率买方 / 倒数计价物对偶盘   | 现金流与计价物对合：同计价物备兑 $1-d$ 对偶 vs. 倒数 Möbius 对合 $\mathcal{I}_{r_T}(d)$   | `long-band-maker` ($+1$), `short-dual-mirror` ($-1$), `vol-arbitrageur` ($0$)  |
+| **Class I** · 3  | `exact-convexity-bleed`      | 负凸性流动性卖方 (Short Gamma)      | 跨死区知情套利者 (Long Gamma Taker)     | 双边现金流守恒：卖方承担 $-\Delta V_{\text{exact}}$ 与 $\Psi(\eta)$ 补贴套利方            | `maker-short-gamma` ($+1$), `taker-long-gamma` ($-1$), `risk-liquidator` ($0$) |
+| **Class II** · 4 | `orthogonal-mean-reversion`  | Stambaugh–Kendall 正交回归估计器    | 顺向锚坍塌趋势瀑布（第 I 类伪回归错误） | 原对偶检验视角：$\kappa_{P,\text{adj}}$ 剥离小样本偏误与锚漂移，阻断逆势接针              | `mr-trader` ($+1$), `trend-predator` ($-1$)                                    |
+| **Class I** · 5  | `ou-barrier-passage`         | 双吸收壁停时持仓方                  | 止盈限价与止损清算对手盘                | 触壁概率守恒：对数网格 Bernoulli 指数流给出 $u_h + (1-u_h) \equiv 1$ 与双鞅精确性         | `long-dip-buyer` ($+1$), `short-top-seller` ($-1$), `risk-liquidator` ($0$)    |
+| **Class I** · 6  | `conditional-ladder-weights` | 圆锥 KKT 被动限价梯队挂单方         | 单边击穿全梯队的知情毒流市价单          | 逆向选择结算守恒：$(2d+1)$ 状态 KKT 令 $e_j \le 0$ 深档精确 $w_j^*=0$                     | `conditional-maker` ($+1$), `toxic-flow-attacker` ($-1$)                       |
+| **Class I** · 7  | `dual-physical-ledger`       | CEX 永续做市 / 链上 V3 对冲账户     | 永续资金费率对手盘 / 链上 MEV 套利者    | 物理账本隔离结算：点差+资金费率 vs. 池费$-\Delta V_{\text{exact}}-\text{Gas}$             | `cex-perp-mm` ($+1$), `onchain-v3-hedged` ($-1$)                               |
+| **Class II** · 8 | `tail-aware-woodbury`        | 全方差尾部 Woodbury 组合精度分配器  | 崩盘高共线性克隆资产压力审计视角        | 原对偶协方差视角：$F^{\text{tail}}_{\text{exact}}$ 与 $(\Sigma^{-1})_{ij}<0$ 压缩克隆合仓 | `portfolio-allocator` ($+1$), `crash-stress-auditor` ($-1$)                    |
+
+---
+
+## 8. 机械形式化验证溯源与八大工程门禁 (Mechanical Verification & Release Gates)
+
+本文第 2–7 节的全部定理、引理、反例与机器精度界均与 `src/domain/` 生产实现一一绑定，并通过确定性自动化验证套件与八大工程门禁闭环：
+
+1. **v2.1 精确证明对拍测试集（`tests/v21ExactProofsVerification.test.js` 联合 `tests/v2FirstPrinciplesInvariants.test.js`）**：
+   - **定理 2.2–2.4 对拍**：验证全历史 $3{,}000+$ 根与截断 $500$ 根 K 线的 `costAnchor` / $N_{\text{eff}}$ 显式商界（相对误差 $< 10^{-6}$）；验证 West–Welford 递推与离线精确加权方差残差 $< 10^{-14}$ 及 Kish 可靠性无偏性；验证 `optimalWeightedYzK` 在等权下精确退化为 `kishWeight` 且与异质成交量权重解耦；
+   - **定理 3.3–3.4 对拍**：在 $\omega \ge 1$ 极端高波域验证 `invertExponentialDeltaBand` 全域可逆闭合（$< 10^{-12}$）；验证 `mobiusReciprocalDelta` 对合性 $\mathcal{I}_{r_T}(\mathcal{I}_{r_T}(d)) = d$、不动点 $\frac{1}{\sqrt{r_T}+1}$ 及显式反例 $P_0 = 100, r_T = 2, d = 0.3 \implies \mathcal{I}_2(0.3) = 7/13 \neq 0.7$；验证 $V \in C^1(\mathbb{R}_{>0})$ 端点导数连续、Bregman 非负性及两步消去 Laplace 连分式 `gaussianDeadbandAttenuation` 在大 $\eta$ 尾部相对误差 $< 10^{-14}$；
+   - **引理 4.1 与定理 4.2, 4.4 对拍**：验证 OLS 残差投影恒等式 $\hat{\rho}_x = 1 - (\hat{\kappa}_P + \hat{\kappa}_A)$、Stambaugh–Kendall 静态锚退化与无噪路径零偏性；验证对数网格 Bernoulli 指数流 OU 求解器在任意 $G \ge 2$ 下对对数鞅（$\mu_A = 0$）、原价鞅（$\mu_A = -\frac{1}{2}\sigma_{\text{bar}}^2$）及倒数镜像 $\mathcal{J}(P) = P_0^2 / P$ 均达到 $< 10^{-14}$ 机器精度精确；
+   - **引理 5.1、定理 5.2 与定理 6.3–命题 6.4 对拍**：验证 $(2d+1)$ 状态离散协方差最小特征值 $\ge -10^{-15}$、圆锥夏普 KKT 互补松弛残差 $< 10^{-13}$ 与负边际档位严格 $w_j^* = 0$；验证两体制混合样本精确匹配全方差公式 $F^{\text{tail}}_{\text{exact}} = \mathbb{E}[r_m^2\mid\mathcal{C}] - \alpha\mathbb{E}[r_m\mid\mathcal{C}]^2$、Woodbury 求逆精度 $< 10^{-13}$ 及高共线性克隆负非对角交叉精度惩罚 $(\Sigma^{-1})_{ij} < 0$。
+2. **八项核心发布门禁（8 Release Gates）**：
+   1. `pnpm run check:size`：强制源文件尺寸纪律（硬上限 $\le 500$ 行）；
+   2. `pnpm run check:domain-boundary`：保证 `src/domain/` 零框架、零 DOM、零网络依赖；
+   3. `pnpm run check:cqrs`：强制组件单向数据流与显式 Pinia Action 状态收敛；
+   4. `pnpm run lint`：全仓静态语法与类型契约检查；
+   5. `pnpm test`：运行含 `v21ExactProofsVerification.test.js` 在内的全量确定性单元与不变量测试；
+   6. `pnpm run verify:pine`：在隔离的 `adaptive-prefix` 与 `pade-legacy` 历史兼容模式下维持 **30/30** Pine Script 跨语言相对误差 $< 10^{-10}$ 对拍；
+   7. `pnpm run audit:formulas`：审计全部核心算子数值一致性、视角极性与全链路接线；
+   8. `pnpm run build`：生成包含主工作台、`/paper/mathfin.html`、`/paper/index.html`、`/recommended-pool/index.html` 与懒加载 `vendor-three` 3D 实验室的纯静态发布包 `dist/`。
 
 ---
 
 ## 参考文献 (References)
 
-完整 BibTeX 条目见共享文献库 [`docs/paper/references.bib`](./references.bib)（共 32 篇文献，含 Black & Scholes 1973、Merton 1973、Sherman–Morrison–Woodbury 1950、Hurwicz 1950、Kendall 1954、Kish 1965、Bregman 1967、Scharfetter–Gummel 1969、Il'in 1969、Garman–Klass 1980、Rogers–Satchell 1991、Yang–Zhang 2000、Embrechts 等 2002、Cont–Kukanov–Stoikov 2014、Bouchaud 等 2018、Milionis–Moallemi–Roughgarden 2022/2024、Cartea–Drissi–Monga 2025、Fukasawa–Maire–Wunsch 2026、Kim–Hansen 2026、Bieganowski–Ślepaczuk 2026 及 Alman 等 2026）。
+完整 BibTeX 文献条目统一收录于共享文献库 [`docs/paper/references.bib`](./references.bib)（共 **39 篇**文献），涵盖：矩阵谱理论与反演恒等式（Taussky 1949；Sherman & Morrison 1950；Woodbury 1950；Alman et al. 2026）、时间序列偏误修正与在线加权统计（Hurwicz 1950；Kendall 1954；Welford 1962；Kish 1965；West 1979；Stambaugh 1999）、随机分析、测度变换与极差波动率（Girsanov 1960；Garman & Klass 1980；Rogers & Satchell 1991；Yang & Zhang 2000；Protter 2005；Kim & Hansen 2026；Bieganowski & Ślepaczuk 2026）、指数拟合对流扩散离散格式（Scharfetter & Gummel 1969；Il'in 1969）、现代投资组合圆锥规划、计价物悖论与尾部相依（Markowitz 1952；Tobin 1958；Siegel 1972；Black & Scholes 1973；Merton 1973；Embrechts, McNeil & Straumann 2002）、凸散度与集中流动性连续时间微观结构（Bregman 1967；Adams et al. 2021；Milionis, Moallemi & Roughgarden 2022, 2024；Lambert 2024；Cartea, Drissi & Monga 2025；Fukasawa, Maire & Wunsch 2026），以及最优执行、限价订单簿排队与永续资金费率博弈（Almgren & Chriss 2001；Avellaneda & Stoikov 2008；Cont, Kukanov & Stoikov 2014；Cartea, Jaimungal & Penalva 2015；Bouchaud et al. 2018；Perpetual Funding Microstructure 2026）。

@@ -2,7 +2,7 @@
 
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
-\usepackage[margin=1in]{geometry}
+\usepackage[margin=0.95in]{geometry}
 \usepackage{amsmath,amssymb,amsthm,mathtools}
 \usepackage{booktabs}
 \usepackage{array}
@@ -14,7 +14,7 @@
   linkcolor=blue!60!black,
   citecolor=blue!60!black,
   urlcolor=blue!60!black,
-  pdftitle={Seven Plausible Lies That Fooled v1: Market Lab v2.0 Quantitative Preprint},
+  pdftitle={Seven Plausible Lies That Fooled v1: Market Lab v2.1 Quantitative Preprint},
   pdfauthor={Market Lab Quantitative Architecture and Microstructure Group}
 }
 
@@ -39,17 +39,18 @@
 \newcommand{\CE}{\mathrm{CE}}
 \newcommand{\RS}{\mathrm{RS}}
 \newcommand{\YZ}{\mathrm{YZ}}
+\newcommand{\SSE}{\mathrm{SSE}}
 
 \title{\textbf{Seven Plausible Lies That Fooled v1:\\
-A Time-Translation Invariant, Singularity-Free Exponential \texttt{GetDelta}, and Path-Conditioned Quant State Machine}\\[6pt]
-\large \texttt{arXiv:2611.0XFFv2 [q-fin.TR $\cdot$ q-fin.MF $\cdot$ q-fin.PM]} \quad (Supersedes \texttt{v1})}
+A Time-Translation Invariant, Singularity-Free Exponential \texttt{GetDelta}, and Exact Conic-KKT Quant State Machine}\\[6pt]
+\large \texttt{arXiv:2611.0XFFv2 [q-fin.TR $\cdot$ q-fin.MF $\cdot$ q-fin.PM]} \quad (v2.1 Exact Operator Sync $\cdot$ Supersedes \texttt{v1})}
 
 \author{
   \textbf{Market Lab Quantitative Architecture \& Microstructure Group}\\
-  \small Pure-Domain Kernel (\texttt{src/domain/}) $\cdot$ Invariant Suite (\texttt{v2FirstPrinciplesInvariants.test.js}) $\cdot$ Three.js WebGL Studio
+  \small Pure-Domain Kernel (\texttt{src/domain/}) $\cdot$ Exact Proof Suite (\texttt{v21ExactProofsVerification.test.js}) $\cdot$ Three.js WebGL2 Studio
 }
 
-\date{November 29, 2026}
+\date{November 30, 2026}
 
 \begin{document}
 
@@ -59,208 +60,192 @@ A Time-Translation Invariant, Singularity-Free Exponential \texttt{GetDelta}, an
 \noindent
 Contemporary quantitative finance suffers from a polite but expensive division of labor: AMM theorists compute concentrated-liquidity Loss-Versus-Rebalancing (LVR) while assuming liquidity providers stand motionless as a fat-tailed breakout steamrolls their upper tick; continuous HJB papers ignore 8-hour perpetual funding seasonality; statistical arbitrageurs demand $q = 1$ full reversion to cost, converting 15-minute scalps into generational inheritances; and countless empirical alpha models survive solely inside Jupyter Notebooks blessed by \texttt{df.shift(-1)} lookahead leakage.
 
-Yet after publishing \texttt{arXiv:2611.0XFFv1}, a brutal first-principles audit uncovered an awkward truth: \textbf{v1 itself told seven plausible, mathematically photogenic lies} that quietly fail under hostile live regimes---including a $\lfloor\sqrt{t+1}\rfloor$ window sensitive to HTTP \texttt{limit=} truncation, a Pad\'e \texttt{GetDelta} corridor that returns \texttt{null} right when volatility breaches $\omega \ge 1$, slow-bear pseudo-reversion manufactured by a collapsing cost anchor, hardcoded \texttt{[0.25, 0.35, 0.40]} ladders suffering the passive-fill Winner's Curse, phantom Uniswap pool fees on Binance perpetuals, tight-stop full-leverage gap traps, and \texttt{UTC 16:00} correlation collapse.
-
-\textbf{Market Lab v2.0 (\texttt{arXiv:2611.0XFFv2})} executes a complete self-inflicted forensic rewrite across five prefix-causal mathematical pillars: (1) a left-truncation-invariant \texttt{turnover-ewma-invariant} market state driven by Kish's effective sample size $N_{\mathrm{eff}}$ ($h=16$, $< 10^{-6}$ discrepancy between $500$ and $3{,}000+$ bars) and Yang--Zhang range/gap volatility $\sigma_{\YZ}^2$; (2) a globally invertible, singularity-free Exponential \texttt{GetDelta} semigroup $r_T = e^{4\omega}z$ paired with exact Bregman finite-difference jump-diffusion bleed $\Delta V_{\mathrm{exact}} \ge 0$; (3) orthogonal log-deviation decomposition ($\Delta \ln P_t$ vs.\ $\Delta \ln A_t$) with Hurwicz--Kendall bias correction $\kappa_{P,\mathrm{adj}}$, coupled to Theorem~1 ($0 < q < 1$) and an $O(G)$ Scharfetter--Gummel / Il'in tridiagonal Ornstein--Uhlenbeck double-barrier solver ($\mathcal{L}u = 0, \mathcal{L}m = -1$); (4) path-conditioned optimal $\sqrt{P}$ ladder weights $w_j^*$ that auto-zero negative-expectancy toxic rungs ($e_j \le 0$), enforced alongside a Yang--Zhang gap floor, $\phi_0 = 0.20$ queue penetration, and worst-case replay; and (5) strictly separated physical ledgers (\texttt{cex-perp-mm} vs.\ \texttt{onchain-v3-hedged}), exact $100\%$ long/short mirror symmetry under $P_t \mapsto P_0^2/P_t$, and tail-aware $O(Mk^2)$ Woodbury precision penalizing crash-resonant clones. Every operator is further structured into an 8-module \emph{Formula PRD Matrix} (Background, Scenario, Subject vs.\ Counterparty, and live perspective polarity) driving a real Three.js WebGL2 3D Formula Studio (\texttt{?view=formula-studio}).
+Yet after publishing \texttt{arXiv:2611.0XFFv1}, a brutal first-principles audit uncovered an awkward truth: \textbf{v1 itself told seven plausible, mathematically photogenic lies} that quietly fail under hostile live regimes---including a $\lfloor\sqrt{t+1}\rfloor$ window sensitive to HTTP \texttt{limit=} truncation, a Pad\'e \texttt{GetDelta} corridor that returns \texttt{null} right when volatility breaches $\omega \ge 1$, slow-bear pseudo-reversion manufactured by a collapsing cost anchor, hardcoded \texttt{[0.25, 0.35, 0.40]} ladders suffering the passive-fill Winner's Curse, phantom Uniswap pool fees on Binance perpetuals, tight-stop full-leverage gap traps, and \texttt{UTC 16:00} correlation collapse. Pushing further to \textbf{Market Lab v2.1 (\texttt{arXiv:2611.0XFFv2})}, we purge every remaining heuristic shortcut across five prefix-causal pillars: (1) a left-truncation-invariant \texttt{turnover-ewma-invariant} cost anchor ($h=16$, Kish $N_{\mathrm{eff}}$) strictly decoupled from consistent time-weighted Yang--Zhang volatility via the exact Gaussian quadratic-form trace-optimal weight $k^*_w(s_2, s_3)$ (\texttt{optimalWeightedYzK}); (2) singularity-free Exponential \texttt{GetDelta} ($r_T = e^{4\omega}z$) cleanly distinguishing cash-hedged covered-short slope reflection $(1-d)$ from the exact num\'eraire-reciprocal M\"obius involution $\mathcal{I}_{r_T}(d) = \frac{1-d}{d(r_T-1)+1}$, paired with zero-local-time $C^1$ Bregman bleed $\Delta V_{\mathrm{exact}}$ and cancellation-free Laplace continued-fraction deadband exceedance $\Psi(\eta)$; (3) exact bivariate Stambaugh--Kendall residual-projection bias correction $\kappa_{P,\mathrm{adj}}$ coupled to Theorem~1 ($0 < q < 1$) and a constant-diffusion log-coordinate Bernoulli exponential-flux OU double-barrier solver ($< 10^{-14}$ exact at $G=16$ for both log- and price-martingales); (4) Strong Markov $(2d+1)$-state nested stopping covariance $\Sigma \succeq 0$ with Markowitz--Tobin conic KKT ladder weights $w^*$ (\texttt{ladderConicKktSolver.js}, KKT residual $< 10^{-13}$), explicitly demarcating proven theorems from \emph{Constitutive Calibration Models}; and (5) strictly separated physical ledgers (\texttt{cex-perp-mm} vs.\ \texttt{onchain-v3-hedged}), $100\%$ reciprocal mirror symmetry, and Law-of-Total-Covariance mixture tail Woodbury precision $F^{\mathrm{tail}}_{\mathrm{exact}} = \max(v_{\min}, \E[r_m^2\mid\mathcal{C}] - \alpha\E[r_m\mid\mathcal{C}]^2)$, organized into Class~I (zero-sum conservation) and Class~II (primal--dual estimator) Formula PRDs driving a Three.js WebGL2 3D Studio.
 \end{abstract}
 
-\noindent\textbf{Keywords:} Left-truncation invariance; Yang--Zhang volatility; exponential \texttt{GetDelta}; Bregman jump bleed; orthogonal mean reversion; Scharfetter--Gummel OU barriers; conditional limit ladders; dual physical ledgers; Formula PRD duality; WebGL 3D studio.\\
+\noindent\textbf{Keywords:} Left-truncation invariance; trace-optimal Yang--Zhang volatility; exponential \texttt{GetDelta} \& M\"obius involution; Meyer--It\^o--Tanaka deadband bleed; Stambaugh--Kendall orthogonal reversion; log-coordinate Bernoulli OU barriers; conic KKT limit ladders; constitutive calibration; mixture tail Woodbury.\\
 \textbf{JEL Classification:} G11, G12, G13, C61, C63 \quad \textbf{MSC 2020:} 91G20, 91G80, 60G40, 65F05
 
 \section{Introduction: Siloed Ivory Towers and Self-Inflicted Illusions}
 
-In quantitative market lore, short-horizon liquidity provision is routinely likened to ``picking up pennies in front of a steamroller.'' Our primary objection to this metaphor is empirical: without exact jump-convexity accounting, orthogonal anchor diagnostics, and conditional stopping gates, most strategies never pick up the pennies while still paying double-sided taker fees three times for the privilege of inspecting the steamroller's undercarriage.
+In quantitative market lore, short-horizon liquidity provision is routinely likened to ``picking up pennies in front of a steamroller.'' Our primary objection to this metaphor is empirical: without exact jump-convexity accounting, orthogonal anchor diagnostics, and nested stopping covariances, most strategies never pick up the pennies while still paying double-sided taker fees three times for the privilege of inspecting the steamroller's undercarriage.
 
-Between 1950 and 2026, financial mathematics and numerical physics solved every piece of this puzzle in isolation (Table~\ref{tab:synthesis}), yet production trading systems remained trapped across five silos: (i) AMM models \cite{adams2021uniswap,lambert2024panoptic,milionis2022automated,milionis2024arbitrage,fukasawa2026friction} price continuous LVR while ignoring discrete jump gaps across range cliffs and refusing to ride upper-bound breakouts; (ii) range-volatility estimators \cite{garman1980estimation,rogers1991estimating,yang2000drift} capture overnight gaps and long-legged doji wicks that close-to-close estimators miss, yet rarely feed execution sizing; (iii) mean-reversion models ignore Hurwicz--Kendall small-sample bias \cite{hurwicz1950least,kendall1954note} and anchor-chase artifacts; (iv) high-P\'eclet PDE solvers in semiconductor physics \cite{scharfetter1969large,ilin1969differencing} prevent spurious oscillations where naive finite differences explode; and (v) order-book execution \cite{cont2014price,bouchaud2018trades,cartea2025concentrated,perpetual2026funding} and tail dependence \cite{embrechts2002correlation} expose why passive resting grids and calm-regime covariances fail precisely when \texttt{UTC 16:00} liquidation cascades arrive \cite{kim2026intraday,alman2026matrix}.
+Between 1949 and 2026, financial mathematics, econometrics, and numerical physics solved every piece of this puzzle in isolation (Table~\ref{tab:synthesis}), yet production trading systems remained trapped across five silos: (i) AMM models \cite{adams2021uniswap,lambert2024panoptic,milionis2022automated,milionis2024arbitrage,fukasawa2026friction} price continuous LVR while conflating covered-short delta reflection with reciprocal num\'eraire inversion and masking discrete boundary jumps; (ii) range-volatility estimators \cite{garman1980estimation,rogers1991estimating,yang2000drift} capture overnight gaps and long-legged doji wicks, yet practitioners routinely plug heterogeneous volume $N_{\mathrm{eff}}$ into equal-weight formulas; (iii) mean-reversion models ignore bivariate Stambaugh--Kendall predictive bias \cite{hurwicz1950least,kendall1954note,stambaugh1999predictive} and anchor-chase artifacts; (iv) arithmetic-grid PDE discretizations break log-reciprocal symmetry and sacrifice off-node martingale exactness that log-coordinate Bernoulli schemes \cite{taussky1949recurring,scharfetter1969large,ilin1969differencing} preserve; and (v) order-book execution \cite{cont2014price,bouchaud2018trades,cartea2025concentrated,perpetual2026funding} and tail dependence \cite{embrechts2002correlation} expose why diagonal ladder heuristics and uncentered tail moments fail precisely when \texttt{UTC 16:00} liquidation cascades arrive \cite{kim2026intraday,alman2026matrix}.
 
 \begin{table}[htbp]
 \centering
-\small
-\renewcommand{\arraystretch}{1.20}
-\begin{tabular}{@{}p{0.26\textwidth}p{0.29\textwidth}p{0.39\textwidth}@{}}
+\scriptsize
+\renewcommand{\arraystretch}{1.22}
+\begin{tabular}{@{}p{0.25\textwidth}p{0.33\textwidth}p{0.37\textwidth}@{}}
 \toprule
-\textbf{Lineage \& Literature} & \textbf{Canonical Mathematical Law} & \textbf{Market Lab v2.0 Operator (\texttt{src/domain/})} \\
+\textbf{Lineage \& Literature} & \textbf{Exact v2.1 Mathematical Law} & \textbf{Market Lab v2.1 Operator (\texttt{src/domain/})} \\
 \midrule
-Kish \cite{kish1965survey}; Garman--Klass \cite{garman1980estimation}; Rogers--Satchell \cite{rogers1991estimating}; Yang--Zhang \cite{yang2000drift} & $N_{\mathrm{eff}} = (\sum w_i)^2 / \sum w_i^2$; $\sigma_{\YZ}^2 = \sigma_o^2 + k\sigma_c^2 + (1-k)\sigma_{\RS}^2$ & Left-truncation-invariant EWMA ($h=16$) \& range/gap vol (\texttt{invariantMarketState.js}, \texttt{yangZhangVolatility.js}) \\
-Black--Scholes--Merton \cite{black1973pricing,merton1973theory}; Carr--Madan \cite{carr2001optimal}; Lambert \cite{lambert2024panoptic} & $\tau = T/(2\pi)$, $\sqrt{P}$ static curvature spanning & Singularity-free exponential $r_T = e^{4\omega}z$ \& global log inverse (\texttt{exponentialDeltaBands.js}) \\
-Bregman \cite{bregman1967relaxation}; Milionis et al.\ \cite{milionis2022automated,milionis2024arbitrage}; Fukasawa et al.\ \cite{fukasawa2026friction} & $\Delta V_{\mathrm{exact}} = V(P) + V'(P)(P'-P) - V(P') \ge 0$; deadband $e^{-f/\sigma}$ & Jump-diffusion convexity bleed (\texttt{exactConvexityBleed.js}) \& dual ledgers (\texttt{dualPhysicalLedger.js}) \\
-Hurwicz \cite{hurwicz1950least}; Kendall \cite{kendall1954note}; Scharfetter--Gummel \cite{scharfetter1969large}; Il'in \cite{ilin1969differencing} & Orthogonal $\Delta\ln P$ vs.\ $\Delta\ln A$, $\kappa_{P,\mathrm{adj}}$, M-matrix upwind fitting & Pseudo-reversion kill-switch \& $O(G)$ OU double-barrier Thomas solver (\texttt{orthogonalMeanReversion.js}, \texttt{ouBarrierPassage.js}) \\
-Cont et al.\ \cite{cont2014price}; Bouchaud et al.\ \cite{bouchaud2018trades}; Cartea \cite{cartea2025concentrated}; Funding \cite{perpetual2026funding} & Queue penetration $\phi_0 = 0.20 \to 1$; toxic cascade attenuation & Path-conditioned ladder $w_j^*$ \& YZ gap floor (\texttt{conditionalLadderOptimizer.js}, \texttt{makerLadderRules.js}) \\
-Welford \cite{welford1962note}; Neumaier \cite{neumaier1974rundungsfehleranalyse}; Kim \& Hansen \cite{kim2026intraday} & Online compensated moments; $< t$ diurnal energy shrinkage & Causal dual-reset VWAPs \& slot energy ($\lambda_0 = 3$, \texttt{intradaySessions.js}) \\
-Woodbury \cite{sherman1950adjustment,woodbury1950inverting}; Embrechts \cite{embrechts2002correlation} vs.\ $\omega \ge 9/4$ \cite{alman2026matrix} & Block-augmented $(B_{\mathrm{aug}}, F_{\mathrm{aug}}, D_{\mathrm{aug}})^{-1}$ in $O(Mk^2)$ & Tail-aware $-1\sigma_{\YZ}$ stress precision (\texttt{tailWoodburyPrecision.js}, \texttt{portfolioRotationEngine.js}) \\
+Kish \cite{kish1965survey}; West \cite{west1979updating}; Girsanov \cite{girsanov1960transforming}; Yang--Zhang \cite{yang2000drift} & Volume $N_{\mathrm{eff}} = S_W^2 / S_{W2}$; time-weight trace-optimal $k^*_w(s_2, s_3)$ with $\mathrm{Cov}(\sigma_{\mathrm{OC},w}^2, \sigma_{\RS,w}^2)=0$ & Decoupled cost anchor \& \texttt{optimalWeightedYzK} (\texttt{invariantMarketState.js}, \texttt{yangZhangVolatility.js}) \\
+Black--Scholes--Merton \cite{black1973pricing,merton1973theory}; Carr--Madan \cite{carr2001optimal}; Lambert \cite{lambert2024panoptic} & $r_T = e^{4\omega}z$; covered-short $(1-d)$ vs.\ num\'eraire M\"obius involution $\mathcal{I}_{r_T}(d) = \frac{1-d}{d(r_T-1)+1}$ & Global inverse \& M\"obius self-dual fixed point $d^*$ (\texttt{exponentialDeltaBands.js}) \\
+Bregman \cite{bregman1967relaxation}; Revuz--Yor \cite{revuz1999continuous}; Protter \cite{protter2005stochastic}; Fukasawa \cite{fukasawa2026friction} & $V \in C^1 \Rightarrow$ zero tick local time; $\Delta V_{\mathrm{exact}} \ge 0$; Laplace CF $\Psi(\eta) = \E[(|X|-\eta)_+^2]$ & \texttt{exAnteBleed} vs.\ \texttt{exPostBleed} \& \texttt{gaussianDeadbandAttenuation} (\texttt{exactConvexityBleed.js}) \\
+Hurwicz \cite{hurwicz1950least}; Kendall \cite{kendall1954note}; Stambaugh \cite{stambaugh1999predictive} & Bivariate residual projection $\hat{\gamma}_{Pu}$ \& $\kappa_{P,\mathrm{adj}} = \hat{\kappa}_P - \hat{\gamma}_{Pu}\frac{1+3\hat{\rho}_x}{T-3}$ & Pseudo-reversion kill-switch \& noiseless-exact \texttt{computeStambaughKendallBias} (\texttt{orthogonalMeanReversion.js}) \\
+Taussky \cite{taussky1949recurring}; Scharfetter--Gummel \cite{scharfetter1969large}; Il'in \cite{ilin1969differencing} & Log-grid $y_i = \ln L + i\Delta y$, constant $D_y$, Bernoulli $B(z) = \frac{z}{e^z-1}$, scale interp.\ \texttt{wScale} & $<10^{-14}$ dual-martingale \& mirror-exact $O(G)$ Thomas solver (\texttt{ouBarrierPassage.js}) \\
+Tobin \cite{tobin1958liquidity}; Cont et al.\ \cite{cont2014price}; Bouchaud \cite{bouchaud2018trades}; Cartea \cite{cartea2025concentrated} & $(2d+1)$-state nested stopping $\Sigma \succeq 0$ + conic KKT $w^*$; explicit constitutive calibration layer & \texttt{ladderConicKktSolver.js}, \texttt{conditionalLadderOptimizer.js}, \texttt{makerLadderRules.js} \\
+Woodbury \cite{sherman1950adjustment,woodbury1950inverting}; Embrechts \cite{embrechts2002correlation}; Alman \cite{alman2026matrix} & Mixture total covariance $F^{\mathrm{tail}}_{\mathrm{exact}} = \E[r_m^2\mid\mathcal{C}] - \alpha\E[r_m\mid\mathcal{C}]^2$ in $O(Mk^2)$ & Crash-clone cross-precision penalty \& Class I/II PRDs (\texttt{tailWoodburyPrecision.js}, \texttt{formulaPrdCatalog.js}) \\
 \bottomrule
 \end{tabular}
-\caption{Synthesis of 1950--2026 mathematical finance, econometrics, and computational physics in Market Lab v2.0.}
+\caption{Synthesis of 1949--2026 mathematical finance, econometrics, and computational physics in Market Lab v2.1.}
 \label{tab:synthesis}
 \end{table}
 
 \section{Seven Plausible Lies That Fooled v1: A Self-Inflicted Forensic Audit}
 \label{sec:seven-lies}
 
-In quantitative engineering, the deadliest bugs are not syntax errors; they are mathematically elegant formulas that look impeccable in calm backtests and quietly unplug your life support in extreme regimes. Before building v2.0, we placed v1 in the forensic dock and executed seven plausible lies we told ourselves.
+In quantitative engineering, the deadliest bugs are not syntax errors; they are mathematically elegant formulas that look impeccable in calm backtests and quietly unplug your life support in extreme regimes. We placed v1 in the forensic dock and executed seven plausible lies---upgrading every v2.1 replacement to exact closed-form or KKT-certified precision.
 
 \begin{enumerate}
-  \item \textbf{Lie \#1 --- The Moving-Goalpost Mirage:} v1 regressed relative deviation $x_t = (P_t - A_t)/A_t$ via zero-intercept AR(1) and celebrated whenever $0 < \hat{\rho} < 1$. In a slow bear drift $P_t = P_0 e^{-\mu t}$, price never reverts upward---yet the EWMA anchor $A_t$ dutifully collapses downward to meet $P_t$. Shrinking the spread by moving the goalpost toward the ball fooled v1 into buying falling knives. \emph{v2 Execution:} \texttt{orthogonalMeanReversion.js} decomposes $\Delta\ln P_t$ vs.\ $\Delta\ln A_t$ separately with Hurwicz--Kendall correction $\kappa_{P,\mathrm{adj}}$, $t_{\mathrm{stat},P} \ge 2.5$, and an explicit \texttt{anchorCollapseDetected} kill-switch.
+  \item \textbf{Lie \#1 --- The Moving-Goalpost Mirage:} v1 regressed relative deviation $x_t = (P_t - A_t)/A_t$ via zero-intercept AR(1) and celebrated whenever $0 < \hat{\rho} < 1$. In a slow bear drift $P_t = P_0 e^{-\mu t}$, price never bounces---yet the adaptive anchor $A_t$ dutifully collapses downward to meet $P_t$. Moving the goalpost toward the ball fooled v1 into buying falling knives. \emph{v2.1 Execution:} \texttt{orthogonalMeanReversion.js} decomposes $\Delta\ln P_t$ vs.\ $\Delta\ln A_t$ with exact bivariate Stambaugh--Kendall residual projection $\hat{\gamma}_{Pu}$, requiring $\kappa_{P,\mathrm{adj}} \in (0, 1)$, $t_{\mathrm{stat},P} \ge 2.5$, and \texttt{anchorCollapseDetected === false}.
 
-  \item \textbf{Lie \#2 --- The HTTP \texttt{limit=} Butterfly Effect:} v1 praised $w_{\mathrm{cost}}(t) = \lfloor\sqrt{t+1}\rfloor$ as parameter-free and prefix-causal. Sadly, prefix-causal is not time-translation invariant: querying an exchange REST endpoint with \texttt{limit=500} bars gave $w_{\mathrm{cost}} = 22$, whereas loading \texttt{3,000} cached bars gave $w_{\mathrm{cost}} = 54$ at the exact same timestamp! Changing an API pagination parameter altered today's trading signals. \emph{v2 Execution:} \texttt{invariantMarketState.js} (\texttt{turnover-ewma-invariant}, half-life $h=16$, Kish $N_{\mathrm{eff}}$) converges within $< 10^{-6}$ relative error between $500$ and $3{,}000$ bars, relegating \texttt{adaptive-prefix} strictly to the \texttt{verify:pine} compatibility museum.
+  \item \textbf{Lie \#2 --- The HTTP \texttt{limit=} Butterfly Effect (and Volume-into-Time Contamination):} v1 praised $w_{\mathrm{cost}}(t) = \lfloor\sqrt{t+1}\rfloor$ as prefix-causal, forgetting that querying \texttt{limit=500} gave $w_{\mathrm{cost}} = 22$ while \texttt{3,000} cached bars gave $w_{\mathrm{cost}} = 54$ at the identical timestamp! Worse, plugging volume-weighted $N_{\mathrm{eff}}$ into equal-weight Yang--Zhang $k$ lets a single liquidation volume spike crush effective degrees of freedom toward $1^+$. \emph{v2.1 Execution:} \texttt{invariantMarketState.js} ($h=16$, $< 10^{-6}$ truncation error) governs volume cost anchors, while \texttt{yangZhangVolatility.js} strictly uses time-decay moments $(s_2, s_3)$ via \texttt{optimalWeightedYzK}.
 
-  \item \textbf{Lie \#3 --- Pad\'e Horizon Blindness:} v1's rational Pad\'e wave $r(\omega) = \left(\frac{1+\omega}{1-\omega}\right)^2 z$ featured an algebraic pole at $\omega = \sigma\sqrt{\tau} = 1$, returning \texttt{null} right when market crashes drove volatility past $\omega \ge 1$---an airbag engineered to disconnect above 100\,km/h. Meanwhile, local Taylor expansion $\frac{1}{2}|V''|P^2\sigma^2$ ignored discrete jump gaps across range cliffs. \emph{v2 Execution:} \texttt{exponentialDeltaBands.js} replaces Pad\'e with the entire semigroup $r_T = e^{4\omega}z$ and global log inverse $\omega_{\mathrm{imp}} = \frac{1}{4}\ln(r/z)$ (finite for all $\sigma \in [0.01, 50.0]$; round-trip error $< 10^{-11}$), while \texttt{exactConvexityBleed.js} charges full Bregman finite-difference jump losses $\Delta V_{\mathrm{exact}} \ge 0$ (\texttt{mode: 'pade-legacy'} remains isolated for Pine parity).
+  \item \textbf{Lie \#3 --- Pad\'e Horizon Blindness and the Siegel Reciprocal Trap:} v1's rational Pad\'e wave $r(\omega) = \left(\frac{1+\omega}{1-\omega}\right)^2 z$ blew up to \texttt{null} at $\omega = \sigma\sqrt{\tau} \ge 1$---an airbag wired to disconnect above 100\,km/h---while local Taylor LVR ignored cliff jumps, and naive intuition falsely assumed $d \mapsto 1 - d$ mirrors corridors under $\mathcal{J}(P) = P_0^2/P$. \emph{v2.1 Execution:} \texttt{exponentialDeltaBands.js} deploys $r_T = e^{4\omega}z$, separates $(1-d)$ covered-short delta from the exact M\"obius involution $\mathcal{I}_{r_T}(d)$, and pairs zero-local-time Bregman $\Delta V_{\mathrm{exact}}$ with Laplace continued-fraction deadband attenuation $\Psi(\eta)$.
 
-  \item \textbf{Lie \#4 --- The Passive Ladder Waterfall Magnet:} v1 hardcoded $\sqrt{P}$ ladder weights \texttt{[0.25, 0.35, 0.40]}, assumed any boundary wick touch yielded a $100\%$ fill, and suffered split-brain syndrome between \texttt{shortHold} (reversion without stop barriers) and \texttt{firstPassage} (stop barriers without reversion drift). This manufactured the classic Winner's Curse: benign bounces barely filled the shallow $25\%$ rung at the back of the queue ($\phi_0 = 0.20$), while toxic liquidation waterfalls filled $100\%$ of the pyramid straight into the stop-loss. \emph{v2 Execution:} \texttt{ouBarrierPassage.js} unifies $\mathcal{L}u=0, \mathcal{L}m=-1$; \texttt{conditionalLadderOptimizer.js} sets $w_j^* = 0$ on any rung with $e_j \le 0$; \texttt{computeQueuePenetrationFill} models continuous $\phi_0 = 0.20 \to 1.0$ depth fills; and replay enforces worst-case \texttt{stop-before-target} resolution.
+  \item \textbf{Lie \#4 --- The Passive Ladder Waterfall Magnet:} v1 hardcoded $\sqrt{P}$ weights \texttt{[0.25, 0.35, 0.40]}, assumed $100\%$ touch fills, split \texttt{shortHold} from \texttt{firstPassage}, and ignored stop-cascade covariance across rungs. Benign bounces barely grazed rung~1 ($\phi_0 = 0.20$), whereas toxic liquidation waterfalls filled $100\%$ of all three rungs into the same stop-loss. \emph{v2.1 Execution:} \texttt{ouBarrierPassage.js} solves $\mathcal{L}_y u=0, \mathcal{L}_y m=-1$ on a log-price Bernoulli grid; \texttt{ladderConicKktSolver.js} builds the exact $(2d+1)$-state nested stopping covariance $\Sigma \succeq 0$ and solves the Markowitz--Tobin conic QP ($w_j^* = 0$ whenever $e_j \le 0$).
 
-  \item \textbf{Lie \#5 --- Phantom Uniswap Fees on Binance:} v1's \texttt{intraday-lp-hybrid} calmly credited fictional Uniswap v3 \texttt{lpFeeTier} carry on Binance perpetual futures while hardcoding \texttt{side === 'buy'} long-only bias. Neither CEX matching engines nor market crashes honor one-sided fairy tales. \emph{v2 Execution:} \texttt{dualPhysicalLedger.js} isolates \texttt{cex-perp-mm} (two-sided maker spread + 8h funding cashflows, zero AMM pool fees) from \texttt{onchain-v3-hedged} (real pool carry minus $\Delta V_{\mathrm{exact}}$, taker slippage, and gas), with $100\%$ long/short mirror symmetry under $P_t \mapsto P_0^2/P_t$.
+  \item \textbf{Lie \#5 --- Phantom Uniswap Fees on Binance:} v1's \texttt{intraday-lp-hybrid} credited fictional Uniswap v3 \texttt{lpFeeTier} carry on Binance perpetual futures while hardcoding \texttt{side === 'buy'} long bias. \emph{v2.1 Execution:} \texttt{dualPhysicalLedger.js} strictly separates \texttt{cex-perp-mm} (queue spread + maker fee + adverse selection + 8h funding, zero AMM fees) from \texttt{onchain-v3-hedged} (pool carry minus $\Delta V_{\mathrm{exact}}$, taker slippage, and gas), with $100\%$ reciprocal mirror symmetry.
 
-  \item \textbf{Lie \#6 --- The Tight-Stop Full-Leverage Trap:} v1 sized positions via $w = \min(1, \mathcal{B}_{\mathrm{risk}}/d_{\mathrm{stop}})$. During low-volume pre-breakout squeezes, a $0.1\%$ structural stop invited $100\%$ notional exposure---turning a $3\%$ overnight gap straight into a $30\%$ equity crater. \emph{v2 Execution:} \texttt{makerLadderRules.js} imposes the Yang--Zhang gap floor $\max(d_{\mathrm{stop}}, k_{\mathrm{gap}}\sigma_{\YZ,\mathrm{bar}} + 2f_{\mathrm{slip}})$ ($k_{\mathrm{gap}} = 2.0$).
+  \item \textbf{Lie \#6 --- The Tight-Stop Full-Leverage Trap:} Sizing via $w = \min(1, \mathcal{B}_{\mathrm{risk}}/d_{\mathrm{stop}})$ turned a $0.1\%$ low-volume squeeze stop into $100\%$ notional exposure right before a $3\%$ overnight gap. \emph{v2.1 Execution:} \texttt{makerLadderRules.js} enforces the Yang--Zhang gap floor $\max(d_{\mathrm{stop}}, k_{\mathrm{gap}}\sigma_{\YZ,\mathrm{bar}} + 2f_{\mathrm{slip}})$.
 
-  \item \textbf{Lie \#7 --- The \texttt{UTC 16:00} Correlation Collapse:} v1's baseline Woodbury matrix treated calm-market orthogonality as permanent diversification, letting five high-$\beta^-$ clones crowd the portfolio minutes before a $-1\sigma_{\YZ}$ cascade locked cross-sectional correlations to $1.0$. \emph{v2 Execution:} \texttt{tailWoodburyPrecision.js} extracts crash-frame loadings $B^{\mathrm{tail}}$ and penalizes downside-resonant clones ($s_{\mathrm{tail}} = 0.35$).
+  \item \textbf{Lie \#7 --- The \texttt{UTC 16:00} Correlation Collapse:} Calm-regime Woodbury covariances let five high-$\beta^-$ clones crowd the portfolio until a $-1\sigma_{\YZ}$ cascade locked correlations to $1.0$, while uncentered crash second moments violated total covariance. \emph{v2.1 Execution:} \texttt{tailWoodburyPrecision.js} applies the exact Law-of-Total-Covariance mixture variance $F^{\mathrm{tail}}_{\mathrm{exact}}$, penalizing co-crashing clones while rewarding $\beta_i^{\mathrm{tail}} < 0$ hedges.
 \end{enumerate}
 
-\section{The Five First-Principles Mathematical Pillars of v2.0}
+\section{The Five Exact Mathematical Pillars and Epistemic Boundaries of v2.1}
 
-In quantitative backtesting, ``slight lookahead leakage'' is like ``being slightly pregnant'': it does not exist. Every operator below remains strictly $\mathcal{F}_t$-measurable on $X_{0:t} = \{(\mathrm{ts}_i, O_i, H_i, L_i, C_i, V_i)\}_{i=0}^t$ (stamped with \texttt{Symbol('market-lab-prefix-causal-state-path')}) under unified annualization $N_{\mathrm{bars/year}}(m, \Delta m) \in \{365, 252, 242\} \times M_{\mathrm{session}}(m)/\Delta m$ (\texttt{tdpy.js}).
+Every operator is strictly $\mathcal{F}_t$-measurable on $X_{0:t}$ (\texttt{PREFIX\_CAUSAL\_PATH}) under unified annualization $N_{\mathrm{bars/year}}(m, \Delta m) \in \{365, 252, 242\} \times M_{\mathrm{session}}(m)/\Delta m$ (\texttt{tdpy.js}).
 
-\subsection{Pillar 1: Left-Truncation-Invariant State and Yang--Zhang Range Energy}
+\subsection{Pillar 1: Left-Truncation Invariance and Consistent-Weight Optimal Yang--Zhang Volatility}
 
-To cure Lie~\#2, \texttt{invariantMarketState.js} replaces $\lfloor\sqrt{t+1}\rfloor$ with a turnover-weighted EWMA of half-life $h = 16$ ($\beta = 2^{-1/16}$, $h_{\mathrm{recent}} = \max(2, \sqrt{h}) = 4$, macro half-life $2h = 32$). With typical price $\tilde{P}_t = (H_t + L_t + C_t)/3$, accumulators evolve as
+With typical price $\tilde{P}_t = (H_t + L_t + C_t)/3$ and half-life $h = 16$ ($\beta = 2^{-1/16}$), \texttt{invariantMarketState.js} updates turnover-weighted accumulators $S_W(t) = \beta S_W(t-1) + V_t$, $S_{W2}(t) = \beta^2 S_{W2}(t-1) + V_t^2$, and $S_{WP}(t) = \beta S_{WP}(t-1) + V_t\tilde{P}_t$, giving cost anchor $A_t = S_{WP}(t)/S_W(t)$ and volume Kish effective sample size \cite{kish1965survey} $N_{\mathrm{eff}}(t) = S_W(t)^2/S_{W2}(t)$ ($< 10^{-6}$ discrepancy between $500$ and $3{,}000+$ bars).
+
+Crucially, heterogeneous volume weights must \emph{never} be mixed into time-weighted EWMA volatility: a single volume spike shrinks volume $N_{\mathrm{eff}} \to 1^+$, corrupting Bessel degrees of freedom. Instead, \texttt{yangZhangVolatility.js} tracks pure time-decaying West--Welford \cite{welford1962note,west1979updating} moments ($W_k = \sum_{i=1}^t \tilde{w}_i^k$ for $\tilde{w}_i = \beta^{t-i}$, agreeing with batch moments to $< 10^{-13}$) over $o_t = \ln(O_t/C_{t-1})$, $c_t = \ln(C_t/O_t)$, and $\RS_t = \max(0, u_t(u_t - c_t) + d_t(d_t - c_t))$, and combines them via the exact trace-optimal weight (\texttt{optimalWeightedYzK}):
 \begin{equation}
-  S_W(t) = \beta S_W(t-1) + V_t, \quad
-  S_{W2}(t) = \beta^2 S_{W2}(t-1) + V_t^2, \quad
-  S_{WP}(t) = \beta S_{WP}(t-1) + V_t \tilde{P}_t,
+  s_2 = \frac{W_2}{W_1^2}, \qquad
+  s_3 = \frac{W_3}{W_1^3}, \qquad
+  k^*_w(s_2, s_3) = \frac{0.34\,s_2(1 - s_2)^2}{0.34\,s_2(1 - s_2)^2 + 2(s_2 - 2s_3 + s_2^2)}, \qquad
+  \sigma_{\YZ,\mathrm{bar}}^2 = \sigma_o^2 + k^*_w\sigma_{\mathrm{OC},w}^2 + (1 - k^*_w)\sigma_{\RS,w}^2.
 \end{equation}
-yielding cost anchor $A_t = S_{WP}(t)/S_W(t)$ and Kish effective sample size \cite{kish1965survey} $N_{\mathrm{eff}}(t) = S_W(t)^2/S_{W2}(t)$ (with equal-weight fallback when $V_t \equiv 0$ and pass-through guarding on invalid bars). Because boundary memory decays geometrically as $\beta^L = 2^{-L/16}$ ($< 4 \times 10^{-10}$ at $L = 500$), 500-bar and 3,000-bar tails agree to $< 10^{-6}$ relative error.
+Three exact probability identities underpin $k^*_w$: (i) conditioned on endpoint $c_i$, Girsanov's theorem \cite{girsanov1960transforming} removes drift identically from the Brownian bridge, and the reflection extremum law yields $u_i(u_i - c_i) \sim \mathrm{Exp}(2/\sigma^2) \perp c_i$ (symmetrically for $d_i$), so $\E[\RS_i \mid c_i] = \sigma^2$ and the \textbf{tower property} gives $\mathrm{Cov}(\sigma_{\mathrm{OC},w}^2, \sigma_{\RS,w}^2) = \E\big[\sigma_{\mathrm{OC},w}^2\,\E[\sigma_{\RS,w}^2 - \sigma^2 \mid \{c_i\}]\big] \equiv 0$; writing $\sigma_{\mathrm{OC},w}^2 = c^\top Q c$ ($Q = \frac{1}{1-s_2}(\mathrm{diag}(w) - ww^\top)$) yields Gaussian quadratic-form variance $\mathrm{Var}(\sigma_{\mathrm{OC},w}^2) = 2\sigma^4\mathrm{tr}(Q^2) = 2\sigma^4\frac{s_2 - 2s_3 + s_2^2}{(1-s_2)^2}$ vs.\ $\mathrm{Var}(\sigma_{\RS,w}^2) = 0.34\,\sigma^4 s_2$; (ii) at equal weights $w_i = 1/n$ ($s_2 = 1/n, s_3 = 1/n^2$), $k^*_w$ collapses algebraically to Yang--Zhang's \cite{yang2000drift} $\frac{0.34}{1.34 + \frac{n+1}{n-1}}$ (\texttt{kishWeight}) to $< 10^{-14}$; and (iii) Kim--Hansen \cite{kim2026intraday} $< t$ diurnal shrinkage ($\lambda_0 = 3$) evaluates $\mathrm{barEnergy}_t = o_t^2 + 0.34\,c_t^2 + 0.66\,\RS_t$.
 
-Simultaneously, \texttt{yangZhangVolatility.js} evaluates the exponentially-weighted Welford \cite{welford1962note} Yang--Zhang \cite{yang2000drift} range/gap variance using overnight log-returns $o_t = \ln(O_t/C_{t-1})$, open-close $c_t = \ln(C_t/O_t)$, and Rogers--Satchell \cite{rogers1991estimating} intrabar term $\RS_t = \max(0, u_t(u_t - c_t) + d_t(d_t - c_t))$:
+\subsection{Pillar 2: Exponential \texttt{GetDelta}, M\"obius Involution vs.\ Covered-Short Duality, and $C^1$ Deadband Bleed}
+
+With $\tau = H_{\mathrm{bars}}/(N_{\mathrm{bars/year}}\cdot 2\pi)$ and $\omega = \sigma_{\YZ}\sqrt{\tau} \in (0, \infty)$, \texttt{exponentialDeltaBands.js} defines the singularity-free corridor $r_T = e^{4\omega}z > z \ge 1$, $C_{\mathrm{long}}(P_0, d, r_T) = P_0\frac{(d\,r_T - d + 1)^2}{r_T}$, and $[P_{\mathrm{low}}, P_{\mathrm{high}}] = [C_{\mathrm{long}}/r_T,\, C_{\mathrm{long}}r_T]$, inverted in closed form via $r = \sqrt{U/L}$, $\omega_{\mathrm{imp}} = \frac{1}{4}\ln(r/z)$, and $d_{\mathrm{imp}} = \mathrm{clamp}_{[0,1]}\!\big(\frac{\sqrt{U/P_0}-1}{r-1}\big)$ ($< 10^{-11}$ round-trip error across $\sigma \in [0.01, 50]$).
+
+For concentrated LP value $V(P; C, r) = \frac{2\sqrt{PCr} - P - C}{r - 1}$ on $(C/r, Cr)$ with $V'(P; C, r) = \frac{\sqrt{Cr/P} - 1}{r - 1}$, v2.1 rigorously separates two distinct dualities that must never be conflated:
+\begin{enumerate}
+  \item \textbf{Cash-Hedged Covered-Short Slope Duality ($d \mapsto 1 - d$):} Setting $r_{\mathrm{short}} = 1/r_T$ yields $C_{\mathrm{short}}(P_0, d, r_T) \equiv C_{\mathrm{long}}(P_0, 1 - d, r_T)$, so $V'(P_0; C_{\mathrm{long}}, r_T) = +d$ while the covered-short payoff $C_{\mathrm{short}} + P - V(P; C_{\mathrm{short}}, r_T)$ has net slope $V'(P_0; C_{\mathrm{short}}, r_T) - 1 = (1 - d) - 1 = -d$ in the \emph{same} quote currency.
+  \item \textbf{Num\'eraire Reciprocal Inversion $\mathcal{J}(P) = P_0^2 / P$ (\texttt{mobiusReciprocalDelta}):} Mapping $[P_{\mathrm{low}}, P_{\mathrm{high}}] \mapsto [P_0^2/P_{\mathrm{high}},\, P_0^2/P_{\mathrm{low}}]$ preserves $r_T$ and $\sigma_{\mathrm{imp}}$ identically, but induces the exact \textbf{M\"obius involution} on $d \in [0, 1]$:
+  \begin{equation}
+    \mathcal{I}_{r_T}(d) = \frac{1 - d}{d(r_T - 1) + 1}, \qquad
+    \mathcal{I}_{r_T}\!\big(\mathcal{I}_{r_T}(d)\big) \equiv d, \qquad
+    d^*(r_T) = \frac{1}{\sqrt{r_T} + 1}, \qquad
+    \mathcal{I}_{r_T}(d) - (1 - d) = -\frac{d(1 - d)(r_T - 1)}{d(r_T - 1) + 1} < 0,
+  \end{equation}
+  with unique neutral self-dual fixed point $d^*(r_T)$ (\texttt{neutralSelfDualDelta}, where $C_{\mathrm{long}} \equiv P_0$) and strict Siegel convexity wedge: at $P_0 = 100, r_T = 2, d = 0.3$, the long band $[42.25, 169]$ inverts under $P_0^2/P$ to $[59.17, 236.69]$ with implied slope $\mathcal{I}_2(0.3) = 7/13 \approx 0.5385 \neq 0.7 = 1 - d$ (whose covered-short band is $[72.25, 289]$).
+\end{enumerate}
+
+At tick boundaries $\{C/r, Cr\}$, one-sided derivatives match ($V'(C/r^-) = V'(C/r^+) = 1$ and $V'(Cr^-) = V'(Cr^+) = 0$), so $V(\cdot; C, r) \in C^1(\R_{>0})$ has \textbf{zero slope jump}. By the Meyer--It\^o--Tanaka formula \cite{revuz1999continuous,protter2005stochastic}, boundary local time $\frac{1}{2}[V']_a\,\mathrm{d}L_t^a(P) \equiv 0$ vanishes identically! In \texttt{exactConvexityBleed.js}, realized pathwise \texttt{exPostBleed} equals the exact Bregman \cite{bregman1967relaxation} divergence $\Delta V_{\mathrm{exact}}(P \to P') = \max(0, V(P) + V'(P)(P'-P) - V(P')) \ge 0$, while single-bar \texttt{exAnteBleed} replaces heuristic $e^{-f/\sigma}$ with exact integration-by-parts Gaussian deadband exceedance (\texttt{gaussianDeadbandAttenuation}, $\eta = f/\sigma_{\mathrm{diff,bar}}$) \cite{fukasawa2026friction}:
 \begin{equation}
-  \sigma_{\YZ,\mathrm{bar}}^2(t) = \sigma_{\mathrm{overnight}}^2(t) + k\,\sigma_{\mathrm{OC}}^2(t) + (1 - k)\,\sigma_{\RS}^2(t), \qquad
-  k = \frac{0.34}{1.34 + \frac{N_{\mathrm{eff}} + 1}{N_{\mathrm{eff}} - 1}} \quad (N_{\mathrm{eff}} > 1).
+  \Psi(\eta) = \E\bigl[(|X| - \eta)_+^2\bigr]
+  = 2\bigl[(1 + \eta^2)\bar{\Phi}(\eta) - \eta\phi(\eta)\bigr]
+  = \frac{2\phi(\eta)R_2(\eta)}{\eta\bigl(\eta + R_2(\eta)\bigr) + 1}, \qquad
+  R_2(\eta) = \cfrac{2}{\eta + \cfrac{3}{\eta + \cfrac{4}{\eta + \cdots}}} > 0,
 \end{equation}
-Even a long-legged doji ($O_t = C_t \implies c_t = 0$) with $10\%$ wicks preserves full intrabar volatility $\sigma_{\YZ,\mathrm{bar}} > \sigma_{\mathrm{OC}} = 0$. The strictly $< t$ Kim--Hansen \cite{kim2026intraday} empirical-Bayes slot normalizer (\texttt{intradaySessions.js}, $\lambda_0 = 3$) upgrades similarly to $\mathrm{barEnergy}_t = o_t^2 + 0.34\,c_t^2 + 0.66\,\RS_t$.
+eliminating subtractive cancellation for $\eta \ge 1.5$ via two exact Laplace continued-fraction steps ($< 10^{-14}$ relative accuracy across $\eta \in [0, \infty)$).
 
-\subsection{Pillar 2: Singularity-Free Exponential \texttt{GetDelta} and Exact Bregman Bleed}
+\subsection{Pillar 3: Exact Bivariate Stambaugh--Kendall Reversion and Log-Coordinate Bernoulli OU Solver}
 
-Under Lambert's wave scaling \cite{lambert2024panoptic} $\tau = H_{\mathrm{bars}}/(N_{\mathrm{bars/year}}\cdot 2\pi)$ and $\omega = \sigma_{\YZ}\sqrt{\tau} \in (0, \infty)$, \texttt{exponentialDeltaBands.js} replaces Pad\'e with the globally finite exponential corridor and exact $(1-d)$ short duality ($r_{\mathrm{short}} = 1/r_T$):
+On $\tilde{x}_t = \ln(P_t/A_t)$, \texttt{orthogonalMeanReversion.js} estimates $\Delta\ln P_t = -\kappa_P\tilde{x}_{t-1} + \mu_P + \varepsilon_{P,t}$ and $\Delta\ln A_t = +\kappa_A\tilde{x}_{t-1} + \mu_A + \varepsilon_{A,t}$, implying $\tilde{x}_t = \alpha_x + \rho_x\tilde{x}_{t-1} + u_t$ with $\rho_x = 1 - (\kappa_P + \kappa_A)$ and $u_t = \varepsilon_{P,t} - \varepsilon_{A,t}$. Projecting $\varepsilon_{P,t} = \gamma_{Pu}u_t + \eta_t$ via Stambaugh (1999) \cite{stambaugh1999predictive} and Kendall (1954) \cite{hurwicz1950least,kendall1954note} yields \texttt{computeStambaughKendallBias}:
 \begin{equation}
-  r_T = e^{4\omega} z > z \ge 1, \quad
-  C_{\mathrm{long}} = P_0 \frac{(d\, r_T - d + 1)^2}{r_T}, \quad
-  [P_{\mathrm{low}}, P_{\mathrm{high}}] = \left[\frac{C_{\mathrm{long}}}{r_T},\; C_{\mathrm{long}} r_T\right],
+  \hat{\gamma}_{Pu} = \frac{\SSE_P - \SSE_{PA}}{\SSE_P - 2\,\SSE_{PA} + \SSE_A}, \qquad
+  \hat{\rho}_x = 1 - (\hat{\kappa}_P + \hat{\kappa}_A), \qquad
+  \kappa_{P,\mathrm{adj}} = \hat{\kappa}_P - \hat{\gamma}_{Pu}\frac{1 + 3\hat{\rho}_x}{T - 3}.
 \end{equation}
-matching Pad\'e to third order as $\omega \to 0^+$ ($\ln(r_{\text{Pad\'e}}/r_T) = \frac{4}{3}\omega^3 + O(\omega^5)$) while never returning \texttt{null} for $\omega \ge 1$. Its closed-form logarithmic inverse \texttt{invertExponentialDeltaBand} recovers
+When $A_t \equiv A_0$ ($\SSE_A = \SSE_{PA} = 0$), $\hat{\gamma}_{Pu} \equiv 1$ reduces identically to Kendall's $\frac{T\hat{\kappa}_P - 4}{T - 3}$; on noiseless exponential relaxation ($\SSE_u = 0$), $\hat{\gamma}_{Pu} = 0$ leaves $\kappa_{P,\mathrm{adj}} \equiv \hat{\kappa}_P$ undistorted. Under $\kappa_{P,\mathrm{adj}} \in (0, 1)$, $t_{\mathrm{stat},P} \ge 2.5$, and no anchor collapse, \textbf{Codebase Theorem~1} enforces finite-quantile horizons $H_{\mathrm{bars}}(q) = \lceil (\ln 2/\kappa_{P,\mathrm{adj}})\log_2(1/(1-q)) \rceil$ for $q \in (0, 1)$---steering between the \emph{Asymptotic Bagholder's Paradox} ($q \to 1^-$) and the \emph{Exchange VIP Fee-Donation Protocol} ($q \to 0^+$).
+
+In \texttt{ouBarrierPassage.js}, double-barrier passage transforms to the \textbf{uniform log-price grid} $y_i = \ln L + i\Delta y$ ($L = \min(S, T), U = \max(S, T)$, $\Delta y = \ln(U/L)/G$) with constant diffusion $D_y = \frac{1}{2}\sigma_{\YZ,\mathrm{bar}}^2$, It\^o-consistent drift $\mu_y(y_i) = -\kappa_{P,\mathrm{adj}}(y_i - \ln A) + \mu_A$, and Bernoulli flux $B(z) = \frac{z}{e^z - 1} > 0$:
 \begin{equation}
-  C_{\mathrm{imp}} = \sqrt{P_{\mathrm{low}} P_{\mathrm{high}}}, \quad
-  r = \sqrt{\frac{P_{\mathrm{high}}}{P_{\mathrm{low}}}}, \quad
-  \omega_{\mathrm{imp}} = \frac{1}{4}\ln\!\left(\frac{r}{z}\right), \quad
-  \sigma_{\mathrm{imp}} = \frac{\omega_{\mathrm{imp}}}{\sqrt{\tau}}, \quad
-  d_{\mathrm{imp}} = \mathrm{clamp}_{[0,1]}\!\left(\frac{\sqrt{P_{\mathrm{high}}/P_0} - 1}{r - 1}\right)
+  \mathcal{L}_y f = D_y f''(y) + \mu_y(y) f'(y), \qquad
+  \alpha_i = \frac{D_y}{\Delta y^2}B(z_i), \quad
+  \gamma_i = \frac{D_y}{\Delta y^2}B(-z_i), \quad
+  z_i = \frac{\mu_y(y_i)\Delta y}{D_y}, \quad
+  w_{\mathrm{scale}} = \frac{e^{-z_{\mathrm{cell}} s} - 1}{e^{-z_{\mathrm{cell}}} - 1}.
 \end{equation}
-to $< 10^{-11}$ round-trip accuracy across $\sigma \in [0.01, 50.0]$.
+Combining cancellation-free $O(G)$ M-matrix Thomas elimination ($\mathcal{L}_y u = 0, \mathcal{L}_y m = -1$) with off-node scale-function interpolation \texttt{wScale} achieves $< 10^{-14}$ exactness even at $G = 16$ on \emph{both} log-martingales ($\mu_A = 0 \implies u = \frac{\ln(P_0/S)}{\ln(T/S)}$) and price-martingales ($\mu_A = -\frac{1}{2}\sigma_{\YZ,\mathrm{bar}}^2 \implies u = \frac{P_0 - S}{T - S}$), plus $< 10^{-14}$ reciprocal mirror symmetry under $\mathcal{J}(P) = P_0^2/P$.
 
-For concentrated LP value $V(P; C, r)$ (concave on $(C/r, Cr)$ with $V''(P) = -\frac{\sqrt{Cr}}{2(r-1)P^{3/2}} < 0$), \texttt{exactConvexityBleed.js} charges the exact non-negative Bregman \cite{bregman1967relaxation} finite difference
+\subsection{Pillar 4: Strong Markov $(2d+1)$-State Conic KKT Ladders and Honest Constitutive Boundaries}
+
+Ordering passive $\sqrt{P}$ rungs from shallowest to deepest gives nested stopping events $F_d \subseteq \dots \subseteq F_1$ ($1 \ge p_1 \ge \dots \ge p_d \ge 0$, $p_{d+1} := 0$) with reciprocal-invariant log payoffs $R_j = \max(0, |\ln(T/P_j)| - f)$ and $L_j = |\ln(P_j/S)| + f + 2f_{\mathrm{slip}}$. Partitioning outcomes by the deepest rung reached ($\Delta p_r = p_r - p_{r+1} \ge 0$) defines an exact $(2d+1)$-state measure $\pi$ (\texttt{buildNestedStoppingDistribution} in \texttt{ladderConicKktSolver.js}) obeying the constant-drift Strong Markov scale identity $\sum_{r=j}^{d-1}(p_r - p_{r+1}) + p_d u(P_d) \equiv p_j u(P_j)$ ($< 10^{-13}$) and constructively yielding $\Sigma = \mathrm{Cov}_\pi(X) \succeq 0$. Pruning $e_j \le 0$ ($w_j^* = 0$) and setting $\Sigma_{\mathrm{reg}} = \Sigma + 0.25\,\mathrm{diag}(\max(L_j^2, \sigma_{\mathrm{bar}}^2))$, Markowitz--Tobin conic tangency \cite{tobin1958liquidity} (\texttt{solveConicSharpeKkt}) solves
 \begin{equation}
-  \Delta V_{\mathrm{exact}}(P \to P') = \max\!\Big(0,\; V(P) + V'(P)(P' - P) - V(P')\Big) \ge 0.
+  z^* = \arg\min_{z \ge 0}\left[\frac{1}{2}z^\top \Sigma_{\mathrm{reg}} z - e^\top z\right], \qquad
+  w^* = \frac{z^*}{\mathbf{1}^\top z^*}, \qquad
+  \max_i\bigl|\min\bigl(z_i^*, (\Sigma_{\mathrm{reg}}z^* - e)_i\bigr)\bigr| < 10^{-13}.
 \end{equation}
-Continuous small diffusion enjoys Fukasawa's \cite{fukasawa2026friction} friction deadband attenuation $e^{-f/\sigma_{\mathrm{diff,bar}}}$, whereas threshold-crossing jumps trigger full $\Delta V_{\mathrm{exact}}$ loss accounting. Risk analytics retain CK's palindromic quartic inflection $x^*(1) = \frac{\sqrt{5+2\sqrt{10}}}{4} \approx 0.8413$ and spot-carry Bachelier parity Greeks.
 
-\subsection{Pillar 3: Orthogonal Drift, Finite-Quantile Theorem 1, and Scharfetter--Gummel OU Barriers}
+\begin{remark}[Epistemic Honesty: Proven Theorems vs.\ Constitutive Calibration Models]
+Market Lab strictly refuses to disguise empirical microstructure calibrations as mathematical theorems. Whereas $k^*_w$, $\mathcal{I}_{r_T}(d)$, $\Psi(\eta)$, $\kappa_{P,\mathrm{adj}}$, log-Bernoulli exactness, and conic KKT optimality are exact theorems, four empirical couplings are explicitly labeled \textbf{Constitutive Calibration Models}: (i) funding-memory toxicity attenuation $\exp(-0.35\cdot\mathrm{excess}\cdot(0.1 + \delta_j^2))$ \cite{perpetual2026funding}; (ii) passive queue penetration baseline $\phi_0 = 0.20 \to 1.0$ \cite{cont2014price,bouchaud2018trades}; (iii) CEX Maker half-spread/fee multipliers ($\max(0.45\sigma_{\mathrm{bar}}, 2.5f_{\mathrm{maker}})$, $k_{\mathrm{gap}} = 2.0$, $6f_{\mathrm{roundtrip}}$); and (iv) cross-sectional/multi-horizon overlap weights $(0.50, 0.35)$.
+\end{remark}
 
-To defeat Lie~\#1, \texttt{orthogonalMeanReversion.js} regresses log-price and log-anchor changes separately against $\tilde{x}_{t-1} = \ln(P_{t-1}/A_{t-1})$ with Hurwicz--Kendall \cite{hurwicz1950least,kendall1954note} bias correction:
+\subsection{Pillar 5: Dual Physical Ledgers, Reciprocal Symmetry, and Law-of-Total-Covariance Tail Woodbury}
+
+\texttt{dualPhysicalLedger.js} isolates \texttt{cex-perp-mm} (queue spread capture, maker fees, adverse selection, and 8h funding---zero AMM pool fees) from \texttt{onchain-v3-hedged} (pool carry minus $\Delta V_{\mathrm{exact}}$, taker hedge costs, and gas, gated by $\mathrm{Carry}_{\mathrm{net}} > 1.15\,\mathrm{BleedRate}$), while all three bidirectional engines obey $100\%$ mirror symmetry under $\mathcal{J}: P_t \mapsto P_0^2/P_t$. Cross-sectionally, \texttt{tailWoodburyPrecision.js} models the two-regime mixture $(1-\alpha)\Prob_0 + \alpha\Prob_{\mathrm{tail}}$ on crash frames $\mathcal{C} = \{s : r_{m,s} < -\theta_{\mathrm{tail}}\sigma_{\YZ,m,s}\}$. By the \textbf{Law of Total Covariance}, combining within-crash variance $\mathrm{Var}(r_m \mid \mathcal{C})$ with the between-regime mean shift $\alpha(1-\alpha)\E[r_m \mid \mathcal{C}]^2$ yields the exact augmented factor variance:
 \begin{equation}
-  \Delta \ln P_t = -\kappa_P \tilde{x}_{t-1} + \mu_P + \varepsilon_{P,t}, \quad
-  \Delta \ln A_t = +\kappa_A \tilde{x}_{t-1} + \mu_A + \varepsilon_{A,t}, \quad
-  \kappa_{P,\mathrm{adj}} = \frac{T\hat{\kappa}_P - 4(1 - R_P^2)}{T - 3(1 - R_P^2)}.
+  F^{\mathrm{tail}}_{\mathrm{exact}} = \max\!\Bigl(v_{\min},\; \E[r_m^2 \mid \mathcal{C}] - \alpha\,\E[r_m \mid \mathcal{C}]^2\Bigr),
 \end{equation}
-Mean reversion is accepted only when $\kappa_{P,\mathrm{adj}} \in (0, 1)$, $t_{\mathrm{stat},P} \ge 2.5$, and \texttt{anchorCollapseDetected} is false (blocking co-directional anchor-chase bear drifts).
+inverted in $O(Mk^2 + k^3)$ via Woodbury \cite{sherman1950adjustment,woodbury1950inverting}. Whereas pure additive rank-1 stress $\Sigma_0 + \tau uu^\top$ monotonically compresses $(\Sigma^{-1})_{ii}$, convex variance mixing obeys $(\Sigma^{-1})_{ii} = \frac{1}{\sigma_i^2(1 - R_i^2)}$ and penalizes co-crashing clones via negative off-diagonal cross-precision $(\Sigma^{-1})_{ij} < 0$ while rewarding $\beta_i^{\mathrm{tail}} < 0$ crash hedges.
 
-\begin{theorem}[Endogenous Finite-Quantile Horizon --- Codebase Theorem 1]
-\label{thm:horizon}
-When $\kappa_{P,\mathrm{adj}} > 0$ ($\HL_P = \ln 2 / \kappa_{P,\mathrm{adj}}$) and $P_{\mathrm{target}}(q) = P_0 + q(A - P_0)$ for strict quantile $q \in (0, 1)$, the unique recovery horizon and ceiling bars are
-\begin{equation}
-  H_{\mathrm{raw}}(q) = \HL_P \cdot \log_2\!\left(\frac{1}{1 - q}\right), \qquad
-  H_{\mathrm{bars}}(q) = \left\lceil H_{\mathrm{raw}}(q) \right\rceil.
-\end{equation}
-Demanding $q \to 1^-$ triggers the \emph{Asymptotic Bagholder's Paradox} ($H_{\mathrm{raw}} \to +\infty$, turning a 15-minute scalp into a family trust heirloom, blocked by \texttt{asymptotic-quantile-horizon-infinite}); ratcheting stops to $0\%$ on the first tick bounce ($q \to 0^+$) triggers the \emph{Exchange VIP Fee-Donation Protocol} inside Brownian local-time noise. Market Lab enforces $q = 0.68$ on reversion legs and delays breakeven ratchets on uncapped breakout legs until $+2.5R$.
-\end{theorem}
+\section{Formula PRD Epistemic Duality, WebGL2 Studio, and Mechanical Gates}
 
-Unifying drift and stopping, \texttt{ouBarrierPassage.js} discretizes the OU generator
-\begin{equation}
-  \mathcal{L}f(P) = \frac{1}{2}\sigma_{\YZ,\mathrm{bar}}^2 P^2 f''(P) + \big(\kappa_{P,\mathrm{adj}}(A - P) + \mu_A P\big) f'(P)
-\end{equation}
-on $[L, U] = [\min(S, T), \max(S, T)]$ ($G = 160$) via Scharfetter--Gummel \cite{scharfetter1969large} / Il'in \cite{ilin1969differencing} exponential fitting, guaranteeing an irreducible strictly diagonally dominant M-matrix ($\alpha_i, \gamma_i > 0, \beta_i = \alpha_i + \gamma_i$) across all cell P\'eclet numbers $\xi_i = \mu_i\Delta P / \sigma_i^2$. A cancellation-free $O(G)$ Thomas sweep solves $\mathcal{L}u = 0$ (target-before-stop probability $u(P)$ with $u + (1-u) \equiv 1$) and $\mathcal{L}m = -1$ (expected hitting time) to $< 10^{-8}$ residual.
-
-\subsection{Pillar 4: Conditional Ladder Weights, Gap-Floor Sizing, and Penetration Queue Fills}
-
-Serving a Michelin 12-hour wagyu with an excavator is foolish; placing a static \texttt{[0.25, 0.35, 0.40]} buy ladder into a liquidation waterfall is worse. While $\sqrt{P}$ rungs $P_k^{\mathrm{sqrt}} = ((1-t_k)\sqrt{P_{\mathrm{start}}} + t_k\sqrt{P_{\mathrm{end}}})^2$ satisfy $P_1^{\mathrm{arith}} - P_1^{\mathrm{sqrt}} = \frac{1}{4}(\sqrt{P_{\mathrm{start}}} - \sqrt{P_{\mathrm{end}}})^2 > 0$ by Jensen's inequality, \texttt{conditionalLadderOptimizer.js} calls \texttt{solveOuBarrierPassage} for each rung $P_j$ to evaluate pre-target fill probability $p_{\mathrm{fill},j}$, post-fill win probability $u(P_j)$, and mirror-symmetric Funding-Memory \cite{perpetual2026funding} toxic attenuation $q_{\mathrm{win}\mid j} = u(P_j)\exp(-0.35\,\mathrm{excess}\cdot(0.1 + \delta_j^2))$:
-\begin{equation}
-  e_j = p_{\mathrm{fill},j}\Big[q_{\mathrm{win}\mid j} R_{\mathrm{net}}(P_j) - (1 - q_{\mathrm{win}\mid j}) L_{\mathrm{net}}(P_j)\Big], \qquad
-  w_j^* \propto \frac{\max(0, e_j)}{\max(L_{\mathrm{net},j}, \sigma_{\mathrm{bar}})}.
-\end{equation}
-Any rung with $e_j \le 0$ is automatically zeroed ($w_j^* = 0$); if all rungs fail, passive left-side placement is blocked. Sizing (\texttt{makerLadderRules.js}) couples the $6f_{\mathrm{roundtrip}}$ barrier and directional stops (\texttt{Math.max} for longs, \texttt{Math.min} for shorts) with the Yang--Zhang gap floor $w_{\mathrm{pos}} = \min\big(w_{\max}, \mathcal{B}_{\mathrm{risk}}/\max(d_{\mathrm{stop}}, 2\sigma_{\YZ,\mathrm{bar}} + 2f_{\mathrm{slip}})\big)$, capping Kelly--It\^o variance drag $-\frac{1}{2}w^2\sigma^2$ \cite{kelly1956new}. Execution replay (\cite{cont2014price,bouchaud2018trades}) uses continuous penetration queue fill $\phi_0 = 0.20 \to 1.0$ by wick depth over $\mathrm{ATR}_{\mathrm{wick}}$ and strict worst-case \texttt{gapThroughStop -> stopHit -> gapThroughTarget -> targetHit} ordering.
-
-\subsection{Pillar 5: Dual Physical Ledgers, Price-Reciprocal Symmetry, and Tail Woodbury}
-
-\texttt{dualPhysicalLedger.js} strictly separates \texttt{cex-perp-mm} (two-sided queue spread capture, maker fees, adverse selection, and 8h funding cashflows---zero fictional Uniswap fees) from \texttt{onchain-v3-hedged} (pool carry minus $\Delta V_{\mathrm{exact}}$, hedge taker slippage, and gas), gated by $\mathrm{Carry}_{\mathrm{net}} > 1.15\,\mathrm{BleedRate}$. Under the price-reciprocal involution $\mathcal{J}: P_t \mapsto P_0^2/P_t$ (with $\zeta_t \mapsto -\zeta_t$), $\sigma_{\YZ}^2$ is strictly invariant, $\mathcal{J}$ maps long \texttt{GetDelta} bands onto short bands, and all three bidirectional strategies (\texttt{intraday-pin-sniper}, \texttt{session-squeeze-breakout}, \texttt{intraday-lp-hybrid}) plus ladder planning and replay obey $100\%$ mirror symmetry. Cross-sectionally, \texttt{tailWoodburyPrecision.js} isolates $> 1\sigma_{\YZ}$ crash frames ($B^{\mathrm{tail}}, F^{\mathrm{tail}}$), preserving $O(Mk^2)$ Woodbury inversion \cite{sherman1950adjustment,woodbury1950inverting} while down-weighting crash clones ($s_{\mathrm{tail}} = 0.35$)---outperforming galactic $O(M^{9/4})$ tensor dreams \cite{alman2026matrix} whenever 50 altcoins sneeze in unison at \texttt{UTC 16:00} \cite{embrechts2002correlation}.
-
-\section{Structured Formula PRD Matrix: Subject, Counterparty, and Who Is Actually the Yield}
-
-In \texttt{src/domain/formula-research/formulaPrdCatalog.js}, every v2 operator is modeled as a live Product Requirements Specification (PRD) with explicit background, forbidden zones, bilateral counterparties, and switchable perspective polarity (\texttt{surfacePolarity} $\in \{+1, -1, 0\}$), summarized in Table~\ref{tab:prd}.
+In \texttt{formulaPrdCatalog.js}, v2.1 partitions the 8 live Formula PRDs (Table~\ref{tab:prd}) into \textbf{Class~I (Bilateral Zero-Sum Cashflow/Probability Conservation)}, where Maker and Taker (or target and stop walls) share an exact conservation identity, and \textbf{Class~II (Statistical Estimator Primal--Dual Risk Perspectives)}, where flipping \texttt{surfacePolarity} ($\pm 1$) switches between alpha-harvesting and adverse-regime risk auditing rather than claiming nature signs a bilateral swap ticket.
 
 \begin{table}[htbp]
 \centering
 \scriptsize
 \renewcommand{\arraystretch}{1.18}
-\begin{tabular}{@{}p{0.18\textwidth}p{0.23\textwidth}p{0.27\textwidth}p{0.26\textwidth}@{}}
+\begin{tabular}{@{}p{0.19\textwidth}p{0.10\textwidth}p{0.23\textwidth}p{0.23\textwidth}p{0.19\textwidth}@{}}
 \toprule
-\textbf{Formula PRD ID} & \textbf{Background \& Kill-Switch} & \textbf{Subject vs.\ Counterparty \& Value Transfer} & \textbf{Perspectives (\texttt{surfacePolarity})} \\
+\textbf{Formula PRD ID} & \textbf{Class} & \textbf{Background \& Kill-Switch} & \textbf{Subject vs.\ Object / Counterparty} & \textbf{Perspectives (\texttt{surfacePolarity})} \\
 \midrule
-\texttt{invariant-market-state} & Cures \texttt{sqrt(t+1)} truncation \& doji blindness; forbids leverage on zero-vol halts & Estimator vs.\ Book Noise \& Gaps: prices wicks/gaps into $\sigma_{\YZ}$ so takers aren't subsidized & \texttt{mean-reverter} ($+1$), \texttt{range-risk-auditor} ($0$), \texttt{momentum-chaser} ($-1$) \\
-\texttt{exponential-delta-bands} & Eliminates Pad\'e $\omega \ge 1$ pole; forbids $z<1$ or one-sided illiquid quotes & Band Maker vs.\ Breakout Buyer: sells finite vol budget; taker pays spread for boundary convexity & \texttt{long-band-maker} ($+1$), \texttt{short-dual-mirror} ($-1$), \texttt{vol-arbitrageur} ($0$) \\
-\texttt{exact-convexity-bleed} & Replaces Taylor evasion with $\Delta V_{\mathrm{exact}}$; forbids deadband reliance in runaway jumps & Short-Gamma Maker vs.\ Long-Gamma Arb: maker pays $-\Delta V_{\mathrm{exact}}$, surviving only if net carry exceeds bleed & \texttt{maker-short-gamma} ($+1$), \texttt{taker-long-gamma} ($-1$), \texttt{risk-liquidator} ($0$) \\
-\texttt{orthogonal-mean-reversion} & Exposes bear-market anchor collapse; blocks fades when \texttt{anchorCollapseDetected} & Mean Reverter vs.\ Trend Waterfall: earns liquidity premium in stationarity, exit liquidity in collapse & \texttt{mr-trader} ($+1$), \texttt{trend-predator} ($-1$) \\
-\texttt{ou-barrier-passage} & Ends \texttt{shortHold}/\texttt{firstPassage} split-brain; rejects invalid barrier order & Double-Barrier Holder vs.\ Stop/Target Liquidity: zero-sum boundary conservation $u + (1-u) = 1$ & \texttt{long-dip-buyer} ($+1$), \texttt{short-top-seller} ($-1$), \texttt{risk-liquidator} ($0$) \\
-\texttt{conditional-ladder-weights} & Abolishes hardcoded \texttt{[0.25,0.35,0.40]}; blocks all rungs when $e_j \le 0$ & Passive Ladder vs.\ Toxic Cascade Flow: zeroes deep negative-$e_j$ rungs to starve toxic sweeps & \texttt{conditional-maker} ($+1$), \texttt{toxic-flow-attacker} ($-1$) \\
-\texttt{dual-physical-ledger} & Bans phantom Uniswap fees on CEX; forbids \texttt{lpFeeTier} leakage in perp mode & Maker/Hedged Account vs.\ Funding/Arb Counterparty: CEX spread+funding vs.\ V3 fee $-\Delta V_{\mathrm{exact}}-$ gas & \texttt{cex-perp-mm} ($+1$), \texttt{onchain-v3-hedged} ($-1$) \\
-\texttt{tail-aware-woodbury} & Exposes calm-regime fake diversification; safe fallback on short samples & Risk Budget Allocator vs.\ Crash-Beta Clones: reserves scarce margin for genuine diversifiers & \texttt{portfolio-allocator} ($+1$), \texttt{crash-stress-auditor} ($-1$) \\
+\texttt{invariant-market-state} & Class II & Cures \texttt{sqrt(t+1)} drift \& vol-weight mixing; halts leverage on zero-vol & State Estimator vs.\ Microstructure \& Gap Noise & \texttt{mean-reverter} ($+1$), \texttt{auditor} ($0$), \texttt{momentum} ($-1$) \\
+\texttt{exponential-delta-bands} & Class I & Cures Pad\'e $\omega \ge 1$ pole; separates $(1-d)$ vs.\ M\"obius $\mathcal{I}_{r_T}(d)$ & Band Maker vs.\ Breakout Convexity Buyer & \texttt{long-band-maker} ($+1$), \texttt{short-dual} ($-1$), \texttt{vol-arb} ($0$) \\
+\texttt{exact-convexity-bleed} & Class I & Zero tick local time ($V \in C^1$), $\Delta V_{\mathrm{exact}}$ \& Laplace CF $\Psi(\eta)$ & Short-Gamma Maker vs.\ Long-Gamma Jump Arb & \texttt{maker-short-gamma} ($+1$), \texttt{taker-long-gamma} ($-1$), \texttt{auditor} ($0$) \\
+\texttt{orthogonal-mean-reversion} & Class II & Stambaugh--Kendall $\kappa_{P,\mathrm{adj}}$; blocks \texttt{anchorCollapseDetected} & Mean Reverter vs.\ Collapsing-Anchor Waterfall & \texttt{mr-trader} ($+1$), \texttt{trend-predator} ($-1$) \\
+\texttt{ou-barrier-passage} & Class I & Log-grid Bernoulli $B(z)$ \& \texttt{wScale}; exact $u + (1-u) \equiv 1$ & Double-Barrier Holder vs.\ Stop/Target Liquidity & \texttt{long-dip} ($+1$), \texttt{short-top} ($-1$), \texttt{liquidator} ($0$) \\
+\texttt{conditional-ladder-weights} & Class II & $(2d+1)$-state $\Sigma \succeq 0$ conic KKT; blocks all rungs if $e_j \le 0$ & Conic KKT Maker Ladder vs.\ Toxic Cascade Sweeps & \texttt{conditional-maker} ($+1$), \texttt{toxic-attacker} ($-1$) \\
+\texttt{dual-physical-ledger} & Class I & Bans phantom Uniswap fees on CEX; strict physical settlement & Maker/Hedged Account vs.\ Funding/AMM Counterparty & \texttt{cex-perp-mm} ($+1$), \texttt{onchain-v3-hedged} ($-1$) \\
+\texttt{tail-aware-woodbury} & Class II & Total-covariance $F^{\mathrm{tail}}_{\mathrm{exact}}$; compresses high-$\beta^-$ clones & Risk Budget Allocator vs.\ Crash-Resonant Clones & \texttt{portfolio-allocator} ($+1$), \texttt{crash-auditor} ($-1$) \\
 \bottomrule
 \end{tabular}
-\caption{Structured Formula PRD Matrix covering all 8 canonical v2 operators in \texttt{formulaPrdCatalog.js}.}
+\caption{Epistemic Class~I (zero-sum conservation) vs.\ Class~II (primal--dual estimator) Formula PRD Matrix.}
 \label{tab:prd}
 \end{table}
 
-\section{Three.js WebGL 3D Formula Studio (\texttt{?view=formula-studio}) and Engineering Gates}
-
-To keep the primary trading workbench compact, interactive second-order calculus lives in a lazy-loaded Three.js WebGL2 laboratory (\texttt{src/infrastructure/webgl/}, isolated into chunk \texttt{vendor-three} with zero \texttt{three} imports inside \texttt{src/domain/}):
-\begin{itemize}
-  \item \textbf{True WebGL2 Engine:} Uses \texttt{THREE.WebGLRenderer} with DPR scaling, full Geometry/Material/Renderer disposal on unmount (plus graceful jsdom fallback), damped \texttt{OrbitControls}, Perspective/Orthographic camera toggling, GPU \texttt{THREE.Raycaster} picking without hover flicker, \texttt{InstancedMesh} OHLCV/volume bars, and 3D \texttt{Sprite} axis labels.
-  \item \textbf{Three Live-Cursor Physical Scenes:} (1) \texttt{spacetime-surface} (3D OHLCV candles, PBR Bregman bleed surface, glowing band cliffs, and conditional $w_j^*$ $\sqrt{P}$ baffles); (2) \texttt{v1-vs-v2-fork} (simultaneous 3D contrast of v1's moving-goalpost mirage, Pad\'e pole, and \texttt{[0.25,0.35,0.40]} cascade vs.\ v2's orthogonal, exponential, and $w_j^*$ surfaces); and (3) \texttt{ou-barrier-wave} (evolving probability density hitting glowing target/stop absorbing walls). Flipping a Formula PRD perspective inverts the 3D surface polarity live via \texttt{surfacePolarity}.
-\end{itemize}
-
-Mechanical verification enforces \texttt{check:domain-boundary} (\texttt{LEGACY\_ALLOWLIST = 0}), \texttt{check:cqrs}, \texttt{check:size} ($\le 500$ lines), \texttt{v2FirstPrinciplesInvariants.test.js}, \texttt{audit:formulas}, and isolated \texttt{verify:pine} ($30/30$, $< 10^{-10}$).
+Interactive 3D geometry lives in lazy-loaded \texttt{vendor-three} (\texttt{?view=formula-studio}, \texttt{THREE.WebGLRenderer} with full VRAM disposal, damped \texttt{OrbitControls}, GPU \texttt{Raycaster}, and live \texttt{surfacePolarity} inversion across \texttt{spacetime-surface}, \texttt{v1-vs-v2-fork}, and \texttt{ou-barrier-wave}). Release gates enforce \texttt{check:domain-boundary}, \texttt{check:cqrs}, \texttt{check:size} ($\le 500$ lines), \texttt{v21ExactProofsVerification.test.js}, \texttt{v2FirstPrinciplesInvariants.test.js}, \texttt{audit:formulas}, and isolated \texttt{verify:pine} ($30/30$, $< 10^{-10}$).
 
 \appendix
-\section{Compact Derivations of v2 Invariants}
+\section{Compact Proofs of Exact v2.1 Theorems}
 
-\begin{lemma}[Exponential Left-Truncation Error Bound]
-Under bounded volume $0 < \underline{v} \le V_t \le \overline{v}$ and typical price $\tilde{P}_t \in [\underline{P}, \overline{P}]$, decomposing $S_{WP}^{\mathrm{full}}(T) = \beta^L S_{WP}^{\mathrm{full}}(T-L) + S_{WP}^{\mathrm{trunc}}(T)$ gives
-\[
-  \big|A_T^{\mathrm{full}} - A_T^{\mathrm{trunc}}\big|
-  = \frac{\beta^L S_W^{\mathrm{full}}(T-L)}{S_W^{\mathrm{full}}(T)}\big|A_{T-L}^{\mathrm{full}} - A_T^{\mathrm{trunc}}\big|
-  \le (\overline{P} - \underline{P})\frac{\overline{v}}{\underline{v}}\frac{\beta^L}{1 - \beta^L} = O\!\big(e^{-(\ln 2/h)L}\big).
-\]
-For $h=16$ and $L=500$, $\beta^L < 4 \times 10^{-10}$, guaranteeing $< 10^{-6}$ live convergence.
+\begin{lemma}[Left-Truncation Decay and Trace-Optimal Yang--Zhang Weight]
+For bounded volume $0 < \underline{v} \le V_t \le \overline{v}$ and $\tilde{P}_t \in [\underline{P}, \overline{P}]$, $\big|A_T^{\mathrm{full}} - A_T^{\mathrm{trunc}}\big| \le (\overline{P}-\underline{P})\frac{\overline{v}}{\underline{v}}\frac{\beta^L}{1-\beta^L} = O(e^{-(\ln 2/h)L})$ ($< 4\times 10^{-10}$ at $h=16, L=500$). For normalized time weights $\sum w_i = 1$, $Q = \frac{1}{1-s_2}(\mathrm{diag}(w) - ww^\top)$ satisfies $\mathrm{tr}(Q)=1$ and $\mathrm{tr}(Q^2) = \frac{s_2 - 2s_3 + s_2^2}{(1-s_2)^2}$, giving $\mathrm{Var}(c^\top Qc) = 2\sigma^4\mathrm{tr}(Q^2)$; since $\mathrm{Cov}(\sigma_{\mathrm{OC},w}^2, \sigma_{\RS,w}^2) = 0$ by Girsanov endpoint conditioning and the tower property, minimizing $k^2\mathrm{Var}(\sigma_{\mathrm{OC},w}^2) + (1-k)^2 V_{\RS}\sigma^4 s_2$ yields $k^*_w(s_2, s_3)$.
 \end{lemma}
 
-\begin{lemma}[M-Matrix Positivity of the Scharfetter--Gummel OU Solver]
-On $P_i = L + i\Delta P$ ($1 \le i \le G-1$), setting $D_{\mathrm{eff}} = \frac{1}{2}\sigma_i^2(1 + \xi_i^2/3 - \xi_i^4/45)$ for $|\xi_i| < 10^{-4}$ and upwind weight $s_i = |\mu_i|/(\Delta P(1 - e^{-2|\xi_i|}))$ vs.\ downwind $s_i e^{-2|\xi_i|}$ otherwise gives strictly positive off-diagonals $\alpha_i, \gamma_i > 0$ and $\beta_i = \alpha_i + \gamma_i$. Strict inequality at boundary rows $i = 1, G-1$ makes $M$ an irreducible M-matrix ($M^{-1} > 0$), while $q_i = (\alpha_i q_{i-1})/(\gamma_i + \alpha_i q_{i-1}) \in (0, 1)$ keeps Thomas elimination free of subtractive cancellation.
+\begin{lemma}[Log-Coordinate Bernoulli M-Matrix, Dual-Martingale Exactness, and M\"obius Involution]
+Because $B(z) = \frac{z}{e^z - 1} > 0$ on $\R$, $\alpha_i, \gamma_i > 0$ and $\beta_i = \alpha_i + \gamma_i$ with strict boundary dominance form a nonsingular M-matrix by Taussky's theorem \cite{taussky1949recurring}, keeping $q_i = \frac{\alpha_i q_{i-1}}{\gamma_i + \alpha_i q_{i-1}} \in (0, 1)$. For $\kappa_P = 0$ ($z_i \equiv z$), characteristic roots $1$ and $\alpha/\gamma = e^{-z}$ match the exact exponential scale function at nodes and off-node via \texttt{wScale}, yielding zero discretization error for both $z=0$ (log-martingale) and $z = -\Delta y$ ($\mu_A = -\frac{1}{2}\sigma_{\mathrm{bar}}^2$, price-martingale). Under $\mathcal{J}(P) = P_0^2/P$, $\sqrt{(P_0^2 r_T / C_{\mathrm{long}})/P_0} = \frac{r_T}{d(r_T-1)+1}$ yields $d_{\mathrm{recip}} = \frac{1-d}{d(r_T-1)+1} = \mathcal{I}_{r_T}(d)$.
 \end{lemma}
 
-\section{Forensic Post-Mortems of Five Classic Money-Losing Bugs}
+\section{Forensic Post-Mortems and Formal Proof Verification Ledger}
 
-Every case in \texttt{src/domain/\_\_tests\_\_/calculationBugRegressions.test.js} documents a real algebraic bug permanently sealed by tests:
+All five historical money-losing bugs in \texttt{calculationBugRegressions.test.js}, together with the seven formal v2.1 theorems in \texttt{v21ExactProofsVerification.test.js} and \texttt{ladderConicKktSolver.js}, are permanently locked into CI:
 \begin{enumerate}
-  \item \textbf{The Philanthropy Operator (\texttt{Math.min} vs.\ \texttt{Math.max} \& \texttt{Math.abs} Masking):} Translating ``cap long loss at $12\%$'' into \texttt{Math.min(stop, entry * 0.88)} widens $-3\%$ stops to $-12\%$ and adopts $-45\%$ abyssal stops verbatim, while \texttt{Math.abs(entry - stop)} approves inverted stops above spot. Fixed via directional clamping (\texttt{Math.max} long / \texttt{Math.min} short) and hard \texttt{'blocked'} rejection.
-  \item \textbf{The Double-Long ``Hedge'' Sign Flip:} Reversing the sign in \texttt{hedgePnl} turned a short delta hedge into a second long leg; permanently sealed via \texttt{value === lpPnl + hedgePnl + feeIncome}.
-  \item \textbf{Short-Side Denominator Flattery:} Computing a $100 \to 80$ short return as $100/80 - 1 = +25\%$ instead of $(100 - 80)/100 = +20\%$ systematically bribed the $6f_{\mathrm{roundtrip}}$ barrier.
-  \item \textbf{The Gross-Profit Mirage at Expiry:} Logging $+0.3\%$ gross return as positive \texttt{returnRate} when $0.4\%$ roundtrip fees made net PnL negative; fixed via \texttt{returnRate === pnl / investedCost}.
-  \item \textbf{The Time-Traveling Prefix Window:} Passing \texttt{rows.length} instead of \texttt{index + 1} leaked future sample sizes backward; permanently eradicated by \texttt{PREFIX\_CAUSAL\_PATH} and \texttt{turnover-ewma-invariant}.
+  \item \textbf{The Philanthropy Operator (\texttt{Math.min} vs.\ \texttt{Math.max} \& \texttt{Math.abs} Masking):} Using \texttt{Math.min(stop, entry * 0.88)} widened $-3\%$ long stops to $-12\%$ and adopted $-45\%$ abyssal stops; sealed via directional \texttt{Math.max}/\texttt{Math.min} clamping and \texttt{'blocked'} rejection.
+  \item \textbf{The Double-Long ``Hedge'' Sign Flip:} Reversing \texttt{hedgePnl} turned a short hedge into a second long leg; sealed via \texttt{value === lpPnl + hedgePnl + feeIncome}.
+  \item \textbf{Short-Side Denominator Flattery:} Computing $100 \to 80$ as $100/80 - 1 = +25\%$ instead of $(100-80)/100 = +20\%$ bribed the $6f_{\mathrm{roundtrip}}$ gate; conic KKT ladders now use exact reciprocal-invariant log payoffs $|\ln(T/P_j)|$.
+  \item \textbf{The Gross-Profit Mirage at Expiry:} Enforces \texttt{returnRate === pnl / investedCost} whenever roundtrip fees turn gross gains into net losses.
+  \item \textbf{Time-Traveling Windows \& v2.0 Shortcut Excision:} \texttt{PREFIX\_CAUSAL\_PATH} bans \texttt{rows.length} lookahead, while \texttt{v21ExactProofsVerification.test.js} seals $k^*_w$ streaming equivalence ($<10^{-13}$), M\"obius involution ($<10^{-14}$), Laplace CF $\Psi(\eta)$, Stambaugh--Kendall zero-noise exactness, $G=16$ dual-martingale/mirror exactness ($<10^{-14}$), $(2d+1)$-state conic KKT complementarity ($<10^{-13}$), and total-covariance mixture Woodbury precision.
 \end{enumerate}
 
 \bibliographystyle{plain}

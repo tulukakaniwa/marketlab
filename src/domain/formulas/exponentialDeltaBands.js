@@ -14,6 +14,22 @@ export const EXPONENTIAL_GET_DELTA_SOURCE = {
 }
 
 /**
+ * Exact Möbius involution on [0, 1] induced by numéraire / price-reciprocal inversion J(P) = P0^2 / P:
+ *   I_r(d) = (1 - d) / (d * (r - 1) + 1),   satisfying I_r(I_r(d)) === d,  I_r(0) = 1,  I_r(1) = 0,
+ * with unique self-dual fixed point d*(r) = 1 / (sqrt(r) + 1) where C_long(P0, d*, r) === P0.
+ */
+export function mobiusReciprocalDelta(d, r) {
+  if (!Number.isFinite(d) || !Number.isFinite(r) || r <= 1) return null
+  const clamped = clamp(d, 0, 1)
+  return (1 - clamped) / (clamped * (r - 1) + 1)
+}
+
+export function neutralSelfDualDelta(r) {
+  if (!Number.isFinite(r) || r <= 1) return null
+  return 1 / (Math.sqrt(r) + 1)
+}
+
+/**
  * Global singularity-free exponential GetDelta forward operator:
  *   tau = horizonBars / (barsPerYear * 2 * pi),  omega = iv * sqrt(tau) > 0
  *   r_T = exp(4 * omega) * z > z >= 1

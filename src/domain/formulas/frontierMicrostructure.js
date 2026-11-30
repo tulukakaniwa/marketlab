@@ -1,6 +1,8 @@
+import { gaussianDeadbandAttenuation } from './exactConvexityBleed.js'
+
 /**
  * Pure closed-form frontier 2025-2026 microstructure operators:
- * 1. Fukasawa et al. (2026) friction-deadzone attenuated LVR curvature bleed
+ * 1. Exact single-bar Gaussian no-arbitrage deadband attenuated curvature bleed Psi(eta)
  * 2. Cartea-Drissi-Monga cube-root impulse-control hysteresis buffer
  * 3. Funding-memory adverse-selection sqrt(P) ladder skew
  */
@@ -8,14 +10,15 @@
 /**
  * Friction-deadzone attenuated single-bar curvature bleed:
  *   eta = f_arb / max(sigma_bar, epsilon)
- *   LVR_eff = LVR_0 * exp(-eta)
+ *   Psi(eta) = E[(|X| - eta)_+^2] = 2 * [(1 + eta^2) * (1 - Phi(eta)) - eta * phi(eta)]
+ *   LVR_eff = LVR_0 * Psi(eta)
  */
 export function frictionAdjustedCurvatureBleed({ curvatureBleed, sigmaBar, arbFriction = 0, epsilon = 1e-8 } = {}) {
   if (![curvatureBleed, sigmaBar, arbFriction, epsilon].every(Number.isFinite)) return null
   if (curvatureBleed < 0 || sigmaBar < 0 || arbFriction < 0 || epsilon <= 0) return null
 
-  const deadzoneRatio = arbFriction / Math.max(sigmaBar, epsilon)
-  const attenuationFactor = Math.exp(-deadzoneRatio)
+  const deadzoneRatio = arbFriction === 0 ? 0 : sigmaBar > 0 ? arbFriction / Math.max(sigmaBar, epsilon) : Infinity
+  const attenuationFactor = arbFriction === 0 ? 1 : sigmaBar > 0 ? gaussianDeadbandAttenuation(deadzoneRatio) : 0
   const effectiveBleed = curvatureBleed * attenuationFactor
 
   return {

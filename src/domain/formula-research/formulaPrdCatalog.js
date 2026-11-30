@@ -216,10 +216,11 @@ const PRD_CATALOG = {
   },
   'exact-convexity-bleed': {
     id: 'exact-convexity-bleed',
-    title: '跳跃 + 扩散精确 Bregman 差分凸性流血',
-    background: '废除纯局部二阶泰勒近似抵赖，以集中流动性 Bregman 有限差分 ΔV_exact 精确计提跨界跳跃损失。',
+    title: 'Meyer–Itô–Lévy 精确 Bregman 跳跃与死区流血',
+    background:
+      '废除纯局部二阶泰勒近似与拍脑袋指数衰减，以 C¹ 凹价值 Bregman 差分 ΔV_exact 与高斯死区精确超越积分 Ψ(η) 计提流血。',
     scenarios: {
-      whenToUse: '主动做市/LP 对冲流血评估、区分连续小幅扩散 (Fukasawa 死区保护) 与跨边界跳跃尾部惩罚。',
+      whenToUse: '主动做市/LP 对冲流血评估、区分连续扩散无套利死区衰减 Ψ(f/σ_diff) 与跨边界跳跃尾部有限差分损失。',
       whenForbidden: '单边暴走破界行情中禁止假设套利死区继续免疫真实跳跃无常损失。',
     },
     counterparties: {

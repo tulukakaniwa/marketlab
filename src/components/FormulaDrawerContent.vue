@@ -159,7 +159,7 @@ const decisionImpact = computed(() => {
     'risk-surface': '研究价格情景下的局部曲率；默认模拟挂单不消费该输出',
     'net-lp-efficiency': '拆解几何倍数、同期限 IL 与路径手续费；缺真实费用时不能判断是否可行',
     'net-carry': '同口径归因资金成本；缺真实结算数据时保持研究态',
-    'mean-reversion': '正交漂移分解 + Hurwicz–Kendall 偏误修正；仅作节奏坐标，不将慢熊锚点同步漂移误认作回归',
+    'mean-reversion': '正交漂移分解 + Stambaugh–Kendall 二元偏误修正；仅作节奏坐标，不将慢熊锚点同步漂移误认作回归',
     'dynamic-holding-state': '把回撤、z、半衰期和结构目标合成观察/等待/剔除',
     'gamma-pnl': '单位与名义口径下的凸性情景值；不是已实现人民币收益',
     'vol-confidence': '历史已实现波动样本区间；不是市场 IV 的置信区间或未来保证',

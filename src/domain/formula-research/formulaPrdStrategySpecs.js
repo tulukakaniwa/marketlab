@@ -14,10 +14,11 @@ export function makePerspective(id, label, polarity, pnlSign, liveEdge, exposure
 export const STRATEGY_PRD_ENTRIES = {
   'orthogonal-mean-reversion': {
     id: 'orthogonal-mean-reversion',
-    title: '正交漂移分解与伪回归拦截 (κ_P vs κ_A)',
+    title: '正交漂移分解与伪回归拦截 (Stambaugh–Kendall κ_P)',
     background: '揭穿 v1 移动锚跌下来迁就价格却伪造 0<ρ<1 的“慢熊伪回归”幻觉，区分价格主动修复与锚点坍塌。',
     scenarios: {
-      whenToUse: '判别均值回归策略可交易性：仅当 Hurwicz-Kendall 修正后 κ_{P,adj} > 0、t 检验显著且无锚坍塌时放行。',
+      whenToUse:
+        '判别均值回归策略可交易性：仅当 Stambaugh–Kendall 二元修正后 κ_{P,adj} > 0、t 检验显著且无锚坍塌时放行。',
       whenForbidden: 'anchorCollapseDetected 为真或 κ_{P,adj} <= 0 时严禁任何左侧接针或逆势加仓。',
     },
     counterparties: {
@@ -60,8 +61,9 @@ export const STRATEGY_PRD_ENTRIES = {
   },
   'ou-barrier-passage': {
     id: 'ou-barrier-passage',
-    title: '统一 OU 双吸收壁三对角首次穿越',
-    background: '终结 v1 周期估算无止损壁、止损概率无回归拉力的左右脑分裂，在同一生成元 L 下联立求解 u(P) 与 m(P)。',
+    title: '对数坐标统一 OU 双吸收壁 Bernoulli 三对角穿越',
+    background:
+      '终结 v1 算术漂移与生成元分裂，在 y = ln P 常扩散坐标下以 Bernoulli 指数拟合同时精确求解 u(P) 与 m(P)。',
     scenarios: {
       whenToUse: '多空双向止盈前于止损命中率 u(P) = P(τ_T < τ_S) 与条件预期持仓时长 m(P) 统一计算。',
       whenForbidden: '区间边界排序违法或极低波动高 Péclet 病态溢出时触发求解器安全拒绝。',
@@ -114,8 +116,9 @@ export const STRATEGY_PRD_ENTRIES = {
   },
   'conditional-ladder-weights': {
     id: 'conditional-ladder-weights',
-    title: '路径条件期望最优挂单权重 w*',
-    background: '废除写死 [0.25, 0.35, 0.40] 越跌越重仓导致瀑布期“赢家诅咒”满额接刀的灾难，按 e_j 动态优化。',
+    title: '路径条件期望最优挂单权重 (嵌套停时圆锥 KKT w*)',
+    background:
+      '废除写死 [0.25, 0.35, 0.40] 与伪对角配权，建立 (2d+1) 态嵌套成交正定协方差并精确求解圆锥二次规划 KKT。',
     scenarios: {
       whenToUse: '多空双向 √P 限价梯队配权：联合触档概率、OU 后验胜率与资金费率毒流惩罚自动归零负期望档位。',
       whenForbidden: '全档边际期望 e_j <= 0 时强制阻断盲挂左侧单 (allBlocked=true)。',
@@ -212,8 +215,9 @@ export const STRATEGY_PRD_ENTRIES = {
   },
   'tail-aware-woodbury': {
     id: 'tail-aware-woodbury',
-    title: '下尾压力非对称 Woodbury 精度矩阵',
-    background: '拆穿“平时低相关、暴跌同步归 1”的假分散幻觉，在 >1σ_YZ 下行压力帧提取 B^tail 并惩罚高 β^- 共振标的。',
+    title: '全方差混合分布下尾 Woodbury 精度矩阵',
+    background:
+      '由两状态混合全方差公式导出 F^tail_exact = E[r_m²|C] - α·E[r_m|C]²，在 >1σ_YZ 崩盘帧精确压缩高 β^- 克隆标的。',
     scenarios: {
       whenToUse: '多资产截面组合轮动风控、识别高下尾共振克隆资产并保护真实低 β^- 负相关对冲标的。',
       whenForbidden: '资产样本长度不足 minSamples 或全部标的方差退化为零时回退不可用状态。',
