@@ -28,6 +28,7 @@
     "plan:market-data": "python3 scripts/fetch-market-data.py --plan",
     "refresh:market-data": "pnpm run fetch:market-data && node scripts/convert-stocks-xlsx.mjs data/workbooks/stocks_latest.xlsx && pnpm run fetch:lp-data && pnpm run generate:data && pnpm run generate:recommended-pool && pnpm run check:data && pnpm run check:generated-data",
     "verify:domain": "node scripts/verify-domain.mjs",
+    "audit:walkforward": "node scripts/audit-strategy-walkforward.mjs",
     "audit:formulas": "python3 scripts/formula_audit.py && python3 scripts/chart_formula_audit.py && python3 scripts/formula_wiring_audit.py",
     "verify:pine": "node scripts/verify-pine.mjs && pnpm run verify:pine-equivalence",
     "verify:pine-equivalence": "vitest run src/test/pine-equivalence.test.js",

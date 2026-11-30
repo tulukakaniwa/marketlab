@@ -8,22 +8,20 @@ import {
   detectSqueezeBreakoutSignalAt,
   shouldExitPreSettlementDecay,
 } from './intradayStrategySignals.js'
-import { checkSpotExit, finalizeSpotTrade, openTrendAtOpen, resolveMakerLadderEntry } from './makerLadderExecution.js'
+import {
+  checkSpotExit,
+  finalizeSpotTrade,
+  openTrendAtOpen,
+  resolveLiveTrailingStop,
+  resolveMakerLadderEntry,
+} from './makerLadderExecution.js'
 
 function positive(value) {
   const n = Number(value)
   return Number.isFinite(n) && n > 0 ? n : null
 }
 
-function liveTrailingStop(trade, market) {
-  if (trade.trailMode === 'uncapped-cost-low-close' && positive(market?.costLow)) {
-    return Math.max(trade.stopPrice, market.costLow)
-  }
-  if (trade.trailMode === 'uncapped-cost-high-close' && positive(market?.costHigh)) {
-    return Math.min(trade.stopPrice, market.costHigh)
-  }
-  return trade.stopPrice
-}
+const liveTrailingStop = resolveLiveTrailingStop
 
 function directionalUnrealized(trade, closePrice) {
   if (!positive(closePrice)) return 0

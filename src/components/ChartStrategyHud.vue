@@ -88,6 +88,9 @@ function pf(value) {
   if (value === Infinity) return '∞'
   return Number.isFinite(value) ? value.toFixed(2) : '—'
 }
+function signedBps(value) {
+  return Number.isFinite(value) ? `${value > 0 ? '+' : ''}${value.toFixed(1)}bp` : '—'
+}
 function formatPrice(value) {
   if (!Number.isFinite(value)) return '—'
   const digits = priceDecimals(value)
@@ -116,6 +119,18 @@ function formatPrice(value) {
     </span>
     <span class="csb-stat">
       <b>盈亏比</b><strong>{{ pf(strategy.summary.profitFactor) }}</strong>
+    </span>
+    <span v-if="Number.isFinite(strategy.summary.expectancyBps)" class="csb-stat">
+      <b>单笔期望</b>
+      <strong :class="strategy.summary.expectancyBps >= 0 ? 'green' : 'red'">
+        {{ signedBps(strategy.summary.expectancyBps) }}
+      </strong>
+    </span>
+    <span v-if="Number.isFinite(strategy.summary.oosNetReturn)" class="csb-stat">
+      <b>样本外(后50%)</b>
+      <strong :class="strategy.summary.oosNetReturn >= 0 ? 'green' : 'red'">
+        {{ signedPct(strategy.summary.oosNetReturn) }}
+      </strong>
     </span>
     <span class="csb-stat">
       <b>最大回撤</b><strong class="red">{{ pct(strategy.summary.maxDrawdown) }}</strong>

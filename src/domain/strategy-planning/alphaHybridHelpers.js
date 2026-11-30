@@ -2,6 +2,7 @@ import { capitalEfficiency, uniswapV3Inventory } from '../formulas/core.js'
 import { getDeltaBands } from '../formulas/options.js'
 import { detectStrategySignalAt } from './chartStrategySignals.js'
 import { computeCausalJumpParams, evaluateDualLedgerCarry } from './dualPhysicalLedger.js'
+import { resolveLiveTrailingStop } from './makerLadderExecution.js'
 
 const LP_ALLOCATION_CAP = 0.55
 const LP_CARRY_BLEED_MULTIPLIER = 1.15
@@ -20,15 +21,7 @@ export function computeHybridSpotUnrealizedAlpha(spotPos, closePrice) {
   return (gross - spotPos.feeDrag) * spotPos.positionWeight
 }
 
-export function liveHybridTrailingStopAlpha(spotPos, market) {
-  if (spotPos.trailMode === 'uncapped-cost-low-close' && positive(market?.costLow)) {
-    return Math.max(spotPos.stopPrice, market.costLow)
-  }
-  if (spotPos.trailMode === 'uncapped-cost-high-close' && positive(market?.costHigh)) {
-    return Math.min(spotPos.stopPrice, market.costHigh)
-  }
-  return spotPos.stopPrice
-}
+export const liveHybridTrailingStopAlpha = resolveLiveTrailingStop
 
 export function detectAlphaHybridOpportunity({
   resolvedMode,

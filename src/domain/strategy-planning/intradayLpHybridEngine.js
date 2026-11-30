@@ -18,7 +18,7 @@ import {
 } from './intradayLpHybridHelpers.js'
 import { evaluateIntradayLpState } from './intradayLpHybridState.js'
 import { buildCausalSlotImpliedVolQuantiles } from './intradayStrategySignals.js'
-import { checkSpotExit, finalizeSpotTrade } from './makerLadderExecution.js'
+import { checkSpotExit, finalizeSpotTrade, resolveLiveTrailingStop } from './makerLadderExecution.js'
 
 export { evaluateIntradayLpState }
 
@@ -52,10 +52,18 @@ export function evaluateIntradayLpHybrid({
   lpWalls = null,
   gammaWalls = null,
   source = null,
-  arbFriction = 0,
-  rebalanceCost = 0,
+  arbFriction = null,
+  rebalanceCost = null,
 } = {}) {
   const resolvedMode = ledgerMode === 'onchain-v3-hedged' ? 'onchain-v3-hedged' : 'cex-perp-mm'
+  const resolvedArbFriction =
+    arbFriction !== null && arbFriction !== undefined
+      ? arbFriction
+      : resolvedMode === 'cex-perp-mm'
+        ? feeRate * 0.35
+        : 0
+  const resolvedRebalanceCost =
+    rebalanceCost !== null && rebalanceCost !== undefined ? rebalanceCost : resolvedMode === 'cex-perp-mm' ? feeRate : 0
   const annualBars = resolveAnnualBars({ barsPerYear, tradingDaysPerYear })
   const resolvedStates =
     Array.isArray(states) && states.length === rows.length ? states : buildMarketStatePath(rows, annualBars)
@@ -163,14 +171,14 @@ export function evaluateIntradayLpHybrid({
       poolFeeTier,
       feeRate,
       barRange: expectedBarRange,
-      arbFriction,
-      rebalanceCost,
+      arbFriction: resolvedArbFriction,
+      rebalanceCost: resolvedRebalanceCost,
     })
 
     let barStop = null
     let barTarget = null
     if (mode === 'lp-range' && lpPos) {
-      accrueLpBarCarry(lpPos, row, lpState.netCarryPerBar, lpState.ledger)
+      accrueLpBarCarry(lpPos, row, lpState.netCarryPerBar, lpState.ledger, expectedBarRange)
       barStop = lpPos.lowerPrice
       barTarget = lpPos.upperPrice
       const heldSessions = index - lpPos.entryIndex + 1
@@ -210,17 +218,14 @@ export function evaluateIntradayLpHybrid({
             market,
             resonanceContext,
             ledgerMode: resolvedMode,
+            hasExplicitCarry: feeCarryPerBar !== null && feeCarryPerBar !== undefined,
+            fromLpBreach: true,
           })
           if (nextAction) pendingAction = nextAction
         }
       }
     } else if (mode === 'spot-trade' && spotPos) {
-      barStop =
-        spotPos.trailMode === 'uncapped-cost-low-close' && pos(market?.costLow)
-          ? Math.max(spotPos.stopPrice, market.costLow)
-          : spotPos.trailMode === 'uncapped-cost-high-close' && pos(market?.costHigh)
-            ? Math.min(spotPos.stopPrice, market.costHigh)
-            : spotPos.stopPrice
+      barStop = resolveLiveTrailingStop(spotPos, market)
       barTarget = spotPos.targetPrice ?? spotPos.displayTarget ?? null
       const spotExit =
         resolveHybridPreSettlementExit({ spotPos, index, row, prevRow, market, micro }) ??
@@ -282,6 +287,7 @@ export function evaluateIntradayLpHybrid({
         market,
         resonanceContext,
         ledgerMode: resolvedMode,
+        hasExplicitCarry: feeCarryPerBar !== null && feeCarryPerBar !== undefined,
       })
     }
   }

@@ -7,6 +7,8 @@ import { clampStopPrice, deriveSqrtPriceLadderRungs, evaluateFeeBarrier } from '
 
 const DEFAULT_PIN_RECOVERY_QUANTILE = 0.68
 const DEFAULT_PIN_LOCK_FRACTION = 0.38
+const DEFAULT_PIN_MAX_RHO = 0.92
+const INTRADAY_MR_LOOKBACK_BARS = 288
 
 function positive(value) {
   const n = Number(value)
@@ -33,6 +35,7 @@ export function buildPinSniperTradePlan({
   halfLifeBars = null,
   halfLifeSessions = null,
   rho = null,
+  maxRho = DEFAULT_PIN_MAX_RHO,
   kappaP = null,
   muA = 0,
   stopPrice = null,
@@ -54,7 +57,7 @@ export function buildPinSniperTradePlan({
   if (!close || !resolvedAnchor) return { eligible: false, reason: 'missing-price-or-anchor' }
   if (safeSide === 'buy' && resolvedAnchor <= close) return { eligible: false, reason: 'no-discount-to-session-vwap' }
   if (safeSide === 'sell' && resolvedAnchor >= close) return { eligible: false, reason: 'no-premium-over-session-vwap' }
-  if (rho !== null && rho !== undefined && (!Number.isFinite(rho) || rho <= 0.15 || rho >= 0.92)) {
+  if (rho !== null && rho !== undefined && (!Number.isFinite(rho) || rho <= 0.15 || rho >= maxRho)) {
     return { eligible: false, reason: 'rho-outside-monotonic-band' }
   }
 
@@ -204,14 +207,20 @@ export function detectIntradayPinSniperSignalAt({
   if (!row || !prevRow || !market || !micro || !positive(row.close) || !positive(barsPerYear)) return null
   if (index < Math.max(12, market.windowSpec?.cost ?? 12)) return null
 
+  const mrStart = Math.max(0, index - INTRADAY_MR_LOOKBACK_BARS)
   const priceSeries = []
   const anchorSeries = []
-  for (let k = 0; k <= index; k += 1) {
+  for (let k = mrStart; k <= index; k += 1) {
     priceSeries.push(rows[k]?.close)
     anchorSeries.push(states[k]?.costAnchor)
   }
   const mr = decomposeAnchoredMeanReversion({ priceSeries, anchorSeries })
-  if (!mr.valid || !(mr.rhoPAdj > 0.15 && mr.rhoPAdj < 0.92) || !positive(mr.halfLifeBars)) {
+  if (
+    mr.anchorCollapseDetected ||
+    !mr.valid ||
+    !(mr.rhoPAdj > 0.1 && mr.rhoPAdj < 0.975) ||
+    !positive(mr.halfLifeBars)
+  ) {
     return null
   }
 
@@ -224,14 +233,19 @@ export function detectIntradayPinSniperSignalAt({
 
   const range = Math.max(row.high - row.low, 1e-9)
   const atrPct = micro.deseasonalizedAtrPct || market.atrPercent || 0.006
-  const maxRiskDistance = Math.min(Math.max(2.2 * atrPct, 0.012), 0.08)
+  const sigmaBar = positive(market.yangZhangSigmaBar) ?? atrPct
+  const maxRiskDistance = Math.min(Math.max(2.4 * atrPct, 0.014), 0.08)
   const horizonRecent = Math.max(4, market.windowSpec?.recent ?? 5)
 
   // 1. Long panic-dip pin
   const lowerWick = Math.min(row.open, row.close) - row.low
-  const bullishReversal = row.close > row.open && row.close > prevRow.close && row.close >= row.low + 0.45 * range
-  const hammerReversal = lowerWick >= 0.4 * range && row.close >= row.low + 0.45 * range
-  const longVwap = Math.max(positive(micro.utc24hVwap) ?? 0, positive(micro.funding8hVwap) ?? 0)
+  const bullishReversal = row.close > row.open && row.close > prevRow.close && row.close >= row.low + 0.42 * range
+  const hammerReversal = lowerWick >= 0.36 * range && row.close >= row.low + 0.42 * range
+  const longVwap = Math.max(
+    positive(micro.utc24hVwap) ?? 0,
+    positive(micro.funding8hVwap) ?? 0,
+    positive(market.costAnchor) ?? 0,
+  )
   if (micro.allowLongDip && !micro.isWaterfall && (bullishReversal || hammerReversal) && longVwap > row.close) {
     const deltaBands = getDeltaBands({
       entryPrice: longVwap,
@@ -241,13 +255,16 @@ export function detectIntradayPinSniperSignalAt({
       barsPerYear,
     })
     const pinLow = Math.min(row.low, prevRow.low)
-    if (deltaBands?.long?.low && pinLow < deltaBands.long.low) {
+    const bandLow = Math.max(positive(deltaBands?.long?.low) ?? 0, positive(market.costLow) ?? 0)
+    if (bandLow > 0 && pinLow <= bandLow) {
+      const bufferedStop = pinLow * Math.exp(-0.25 * sigmaBar)
+      const floorPrice = bufferedStop * Math.pow(row.close / bufferedStop, 0.45)
       const resonance = resolveSignalResonance({
         resonanceContext,
         currentPrice: row.close,
-        deltaLow: deltaBands.long.low,
-        deltaHigh: deltaBands.long.high,
-        barVol: deltaBands.barVol,
+        deltaLow: deltaBands?.long?.low ?? bandLow,
+        deltaHigh: deltaBands?.long?.high ?? market.costHigh,
+        barVol: deltaBands?.barVol ?? sigmaBar,
         atrPercent: atrPct,
         rows: rows.slice(0, index + 1),
         asOfTime: row.date,
@@ -256,13 +273,16 @@ export function detectIntradayPinSniperSignalAt({
         side: 'buy',
         signalClose: row.close,
         sessionVwap: longVwap,
-        deltaLow: deltaBands.long.low,
+        deltaLow: bandLow,
         low: pinLow,
+        floorPrice,
         halfLifeBars: mr.halfLifeBars,
         rho: mr.rhoPAdj,
+        maxRho: 0.975,
+        recoveryQuantile: 0.78,
         kappaP: mr.kappaPAdj,
         muA: mr.muA,
-        stopPrice: pinLow,
+        stopPrice: bufferedStop,
         maxRiskDistance,
         feeRate,
         fundingRate,
@@ -277,9 +297,13 @@ export function detectIntradayPinSniperSignalAt({
 
   // 2. Short euphoric-top pin (exact mirror symmetry)
   const upperWick = row.high - Math.max(row.open, row.close)
-  const bearishReversal = row.close < row.open && row.close < prevRow.close && row.close <= row.high - 0.45 * range
-  const starReversal = upperWick >= 0.4 * range && row.close <= row.high - 0.45 * range
-  const vwapCandidates = [positive(micro.utc24hVwap), positive(micro.funding8hVwap)].filter(Boolean)
+  const bearishReversal = row.close < row.open && row.close < prevRow.close && row.close <= row.high - 0.42 * range
+  const starReversal = upperWick >= 0.36 * range && row.close <= row.high - 0.42 * range
+  const vwapCandidates = [
+    positive(micro.utc24hVwap),
+    positive(micro.funding8hVwap),
+    positive(market.costAnchor),
+  ].filter(Boolean)
   const shortVwap = vwapCandidates.length ? Math.min(...vwapCandidates) : 0
   if (
     micro.allowShortFade !== false &&
@@ -296,13 +320,17 @@ export function detectIntradayPinSniperSignalAt({
       barsPerYear,
     })
     const pinHigh = Math.max(row.high, prevRow.high)
-    if (deltaBands?.short?.high && pinHigh > deltaBands.short.high) {
+    const bandHighCandidates = [positive(deltaBands?.short?.high), positive(market.costHigh)].filter(Boolean)
+    const bandHigh = bandHighCandidates.length ? Math.min(...bandHighCandidates) : 0
+    if (bandHigh > 0 && pinHigh >= bandHigh) {
+      const bufferedStop = pinHigh * Math.exp(0.25 * sigmaBar)
+      const ceilingPrice = bufferedStop * Math.pow(row.close / bufferedStop, 0.45)
       const resonance = resolveSignalResonance({
         resonanceContext,
         currentPrice: row.close,
-        deltaLow: deltaBands.short.low,
-        deltaHigh: deltaBands.short.high,
-        barVol: deltaBands.barVol,
+        deltaLow: deltaBands?.short?.low ?? market.costLow,
+        deltaHigh: deltaBands?.short?.high ?? bandHigh,
+        barVol: deltaBands?.barVol ?? sigmaBar,
         atrPercent: atrPct,
         rows: rows.slice(0, index + 1),
         asOfTime: row.date,
@@ -311,13 +339,16 @@ export function detectIntradayPinSniperSignalAt({
         side: 'sell',
         signalClose: row.close,
         sessionVwap: shortVwap,
-        deltaHigh: deltaBands.short.high,
+        deltaHigh: bandHigh,
         high: pinHigh,
+        ceilingPrice,
         halfLifeBars: mr.halfLifeBars,
         rho: mr.rhoPAdj,
+        maxRho: 0.975,
+        recoveryQuantile: 0.78,
         kappaP: mr.kappaPAdj,
         muA: mr.muA,
-        stopPrice: pinHigh,
+        stopPrice: bufferedStop,
         maxRiskDistance,
         feeRate,
         fundingRate,

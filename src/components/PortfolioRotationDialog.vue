@@ -184,7 +184,12 @@ onBeforeUnmount(() => {
             <strong :class="result.summary.totalNetReturn >= 0 ? 'green' : 'red'">
               {{ signedPct(result.summary.totalNetReturn) }}
             </strong>
-            <small>等权基准 {{ signedPct(result.summary.benchmarkReturn) }}</small>
+            <small>
+              基准 {{ signedPct(result.summary.benchmarkReturn) }}
+              <template v-if="Number.isFinite(result.summary.oosNetReturn)">
+                · 样本外 {{ signedPct(result.summary.oosNetReturn) }}
+              </template>
+            </small>
           </div>
           <div class="pr-kpi">
             <span>年化复利 CAGR</span>

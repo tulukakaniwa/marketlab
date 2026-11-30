@@ -20,6 +20,7 @@ import {
   scoreRotationCandidate,
   summarizePortfolioRotation,
 } from './portfolioRotationPresets.js'
+import { computeCausalUniverseBreadth, evaluateCrossSectionalCandidate } from './portfolioRotationRegime.js'
 import {
   buildMarketStressContext,
   computeSlotEquityValue,
@@ -36,6 +37,8 @@ export { CRYPTO_MAJOR_SYMBOLS, ROTATION_PRESETS, scoreRotationCandidate }
  */
 export function evaluatePortfolioRotation({
   universe = [],
+  interval: defaultInterval = null,
+  barsPerYear: defaultBarsPerYear = null,
   maxSlots = 5,
   riskBudgetPerSlot = 0.038,
   maxSlotWeight = 0.24,
@@ -48,7 +51,10 @@ export function evaluatePortfolioRotation({
 } = {}) {
   const validAssets = (universe ?? []).filter(
     (item) =>
-      item?.symbol && Array.isArray(item.rows) && item.rows.length >= 25 && positive(resolveAssetBarsPerYear(item)),
+      item?.symbol &&
+      Array.isArray(item.rows) &&
+      item.rows.length >= 25 &&
+      positive(resolveAssetBarsPerYear(item, defaultInterval, defaultBarsPerYear)),
   )
   if (!validAssets.length) return emptyPortfolioResult()
 
@@ -58,8 +64,8 @@ export function evaluatePortfolioRotation({
   const drag = Number.isFinite(feeRate) && feeRate >= 0 && feeRate < 0.05 ? Number(feeRate) : 0.001
 
   const prepared = validAssets.map((asset) => {
-    const barsPerYear = resolveAssetBarsPerYear(asset)
-    const interval = asset.interval ?? asset.timeframe ?? null
+    const barsPerYear = resolveAssetBarsPerYear(asset, defaultInterval, defaultBarsPerYear)
+    const interval = asset.interval ?? asset.timeframe ?? defaultInterval ?? null
     const isIntraday = barsPerYear > 366 || (interval !== null && normalizeInterval(interval) !== '1d')
     const rows = asset.rows
     const states = buildMarketStatePath(rows, barsPerYear)
@@ -154,6 +160,7 @@ export function evaluatePortfolioRotation({
     }
 
     if (openPositions.size < slotCap && cash > 0.02) {
+      const breadth = computeCausalUniverseBreadth(prepared, date)
       const candidates = []
       for (let assetIdx = 0; assetIdx < prepared.length; assetIdx += 1) {
         const asset = prepared[assetIdx]
@@ -161,13 +168,26 @@ export function evaluatePortfolioRotation({
         const barIdx = asset.indexByDate.get(date)
         if (barIdx === undefined) continue
         if (asset.pendingSignal.signalIndex === barIdx - 1) {
-          candidates.push({
+          const baseScore = scoreRotationCandidate(asset.pendingSignal, drag)
+          const csEval = evaluateCrossSectionalCandidate({
             asset,
-            assetIdx,
-            barIdx,
             signal: asset.pendingSignal,
-            score: scoreRotationCandidate(asset.pendingSignal, drag),
+            baseScore,
+            breadth,
+            universeSize: prepared.length,
           })
+          if (csEval) {
+            candidates.push({
+              asset,
+              assetIdx,
+              barIdx,
+              signal: asset.pendingSignal,
+              score: csEval.adjustedBaseScore,
+              riskScale: csEval.riskScale,
+            })
+          } else {
+            asset.pendingSignal = null
+          }
         } else if (asset.pendingSignal.signalIndex < barIdx - 1) {
           asset.pendingSignal = null
         }
@@ -223,14 +243,15 @@ export function evaluatePortfolioRotation({
         if (cand !== baseTop) rerankedCount += 1
         cand.asset.pendingSignal = null
         const sigmaYzBar = positive(cand.asset.states?.[cand.barIdx]?.yangZhangSigmaBar) ?? 0
+        const riskScale = Number.isFinite(cand.riskScale) ? cand.riskScale : 1
         const filled = openPortfolioSlot({
           signal: cand.signal,
           row: cand.asset.rows[cand.barIdx],
           barIdx: cand.barIdx,
           cash,
           totalEquity: currentTotalEquity,
-          riskBudget,
-          slotWeightCap,
+          riskBudget: riskBudget * riskScale,
+          slotWeightCap: slotWeightCap * riskScale,
           feeRate: drag,
           useMakerLadder,
           sigmaYzBar,
@@ -357,14 +378,17 @@ export function evaluatePortfolioRotation({
   })
 }
 
-function resolveAssetBarsPerYear(asset) {
+function resolveAssetBarsPerYear(asset, fallbackInterval = null, fallbackBarsPerYear = null) {
   if (!asset || typeof asset !== 'object') return null
   if (asset.barsPerYear !== undefined && asset.barsPerYear !== null) {
     return resolveAnnualBars({ barsPerYear: asset.barsPerYear, tradingDaysPerYear: asset.tradingDaysPerYear })
   }
-  const interval = asset.interval ?? asset.timeframe
+  const interval = asset.interval ?? asset.timeframe ?? fallbackInterval
   if (interval !== undefined && interval !== null) {
     return resolveBarsPerYear({ sample: asset, interval, tradingDaysPerYear: asset.tradingDaysPerYear }).barsPerYear
+  }
+  if (fallbackBarsPerYear !== undefined && fallbackBarsPerYear !== null) {
+    return resolveAnnualBars({ barsPerYear: fallbackBarsPerYear, tradingDaysPerYear: asset.tradingDaysPerYear })
   }
   return resolveAnnualBars({ tradingDaysPerYear: asset.tradingDaysPerYear })
 }
