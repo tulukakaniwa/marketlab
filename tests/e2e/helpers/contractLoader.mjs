@@ -119,7 +119,7 @@ export async function probeM4StudioReady() {
       rows,
       tradingDaysPerYear: 8760,
       cursor: 35,
-      sceneId: 'v1-vs-v2-fork',
+      sceneId: 'tactical-ballistics',
       surfacePolarity: 1,
     })
     const s2 = mod.buildFormulaStudioState({

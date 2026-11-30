@@ -35,11 +35,11 @@ afterEach(() => {
 })
 
 describeMilestone('M4', 'Tier 1 — F15: Three.js WebGL 3D Formula Studio & PRD Polarity', M4_CONTRACTS, () => {
-  it('builds distinct 3D surface geometries across spacetime-surface, v1-vs-v2-fork, and ou-barrier-wave', async () => {
+  it('builds distinct 3D surface geometries across tactical-ballistics, spacetime-surface, and ou-barrier-wave', async () => {
     const buildStudio = await requireApi(STUDIO_QUERY, 'buildFormulaStudioState', 'F15')
     const { rows } = generateIntradayOhlcv({ intervalMinutes: 15, count: 100, pattern: 'pin-sniper' })
-    const s1 = buildStudio({ rows, tradingDaysPerYear: 35040, cursor: 90, sceneId: 'spacetime-surface' })
-    const s2 = buildStudio({ rows, tradingDaysPerYear: 35040, cursor: 90, sceneId: 'v1-vs-v2-fork' })
+    const s1 = buildStudio({ rows, tradingDaysPerYear: 35040, cursor: 90, sceneId: 'tactical-ballistics' })
+    const s2 = buildStudio({ rows, tradingDaysPerYear: 35040, cursor: 90, sceneId: 'spacetime-surface' })
     const s3 = buildStudio({ rows, tradingDaysPerYear: 35040, cursor: 90, sceneId: 'ou-barrier-wave' })
     expect(s1.status).toBe('ready')
     expect(s2.status).toBe('ready')

@@ -5,6 +5,7 @@ import {
   evaluateAllFormulaPrds,
   evaluateFormulaPrd,
 } from '../formula-research/formulaPrdCatalog.js'
+import { formulaStages } from '../formulas/registry.js'
 
 const LAB_STORE_LIKE_SNAPSHOT = {
   market: {
@@ -90,7 +91,9 @@ describe('formulaPrdCatalog (F13B)', () => {
     const emptyAll = evaluateAllFormulaPrds({})
     expect(emptyAll).toHaveLength(8)
     for (const prd of emptyAll) {
-      expect(prd.background.length).toBeGreaterThan(10)
+      expect(prd.background.length).toBeGreaterThan(15)
+      expect(prd.designIntent.length).toBeGreaterThan(15)
+      expect(prd.reflection.length).toBeGreaterThan(15)
       expect(prd.scenarios.whenToUse.length).toBeGreaterThan(5)
       expect(prd.scenarios.whenForbidden.length).toBeGreaterThan(5)
       expect(prd.scenarios.currentStatus).toBe('missing-input')
@@ -99,6 +102,12 @@ describe('formulaPrdCatalog (F13B)', () => {
       expect(prd.counterparties.valueTransfer).toBeTruthy()
       expect(prd.perspectives.length).toBeGreaterThanOrEqual(2)
       expect(prd.activePerspectiveId).toBe(prd.perspectives[0].id)
+    }
+    expect(formulaStages.length).toBeGreaterThanOrEqual(22)
+    for (const stage of formulaStages) {
+      expect(stage.rationale?.background?.length, `stage ${stage.id} missing background`).toBeGreaterThan(15)
+      expect(stage.rationale?.designIntent?.length, `stage ${stage.id} missing designIntent`).toBeGreaterThan(15)
+      expect(stage.rationale?.reflection?.length, `stage ${stage.id} missing reflection`).toBeGreaterThan(15)
     }
     expect(evaluateFormulaPrd('non-existent-id', {})).toBeNull()
   })

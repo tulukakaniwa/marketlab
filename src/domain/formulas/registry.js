@@ -1,7 +1,11 @@
+import { FORMULA_STAGE_RATIONALES } from './formulaStageRationales.js'
 import { formulaCoreStages } from './registryCoreStages.js'
 import { formulaFusionStages } from './registryFusionStages.js'
 
-export const formulaStages = [...formulaCoreStages, ...formulaFusionStages]
+export const formulaStages = [...formulaCoreStages, ...formulaFusionStages].map((stage) => ({
+  ...stage,
+  rationale: FORMULA_STAGE_RATIONALES[stage.id] ?? null,
+}))
 
 export const formulaEdges = formulaStages.flatMap((stage) =>
   stage.feeds.map((target) => ({ source: stage.id, target })),

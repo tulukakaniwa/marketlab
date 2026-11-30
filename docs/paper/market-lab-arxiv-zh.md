@@ -216,10 +216,10 @@ $$F^{\text{tail}}_{\text{exact}} = \max\!\Big(v_{\min},\; \mathbb{E}[r_m^2 \mid 
 为保持主交易工作台简洁，算子几何与参数曲面拆分为按需懒加载路由 `?view=formula-studio`。渲染层基于 **`Three.js` WebGL2**（位于 `src/infrastructure/webgl/`，打包为独立 chunk `vendor-three`，首屏不加载，`src/domain/` 不依赖 `three`）构建由实时行情与游标驱动的三维公式曲面视图：
 
 - **渲染与资源释放**：`THREE.WebGLRenderer` 适配设备像素比 DPR，组件卸载时释放 `Geometry / Material / Renderer` 显存资源（非 WebGL 环境提供降级提示）；支持阻尼 `OrbitControls`、透视/正交相机切换、GPU `THREE.Raycaster` 网格拾取（在 `.fs-telemetry` 显示 `(P, H, V / Bleed)`），以及坐标网格与刻度标签。
-- **三组实盘数据驱动视图**：
-  1. **`spacetime-surface`（时空 K 线与指数 `GetDelta` 曲面）**：`InstancedMesh` K 线叠加 Bregman 损耗与 $\Psi(\eta)$ 死区曲面、价格带边界，以及按圆锥 KKT 权重 $w_j^*$ 映射厚度的 $\sqrt{P}$ 双向挂单层；
-  2. **`v1-vs-v2-fork`（新旧算子边界对比视图）**：同屏对比移动锚表观回归与 Stambaugh–Kendall 正交修正、Padé 与指数对比（$\omega \ge 1$ 发散与 $e^{4\omega}$ 光滑延伸），以及固定 `[0.25, 0.35, 0.40]` 权重与 $(2d+1)$ 态圆锥 KKT 权重；
-  3. **`ou-barrier-wave`（对数坐标 OU 双吸收壁概率演化）**：展示概率密度在对数均值回归漂移与 $\sigma_{\text{YZ}}$ 常扩散驱动下向止盈/止损吸收壁演化的过程，并随 Formula PRD 的 `surfacePolarity`（`+1 ↔ -1`）同步翻转曲面极性。
+- **三组实盘数据驱动战术视图**：
+  1. **`tactical-ballistics`（阵地布防与前向弹道推演）**：支持场景内直接拖拽止损墙、止盈墙与上下轨立柱实时反推波动率与圆锥 KKT 挂单权重 $w_j^*$，并发射对数 OU 分位数走廊与准随机路径束，标注触档与撞壁落点；
+  2. **`spacetime-surface`（净值死区与正交剖面）**：`InstancedMesh` K 线叠加 Bregman 损耗与 $\Psi(\eta)$ 手续费死区分区、$\text{EV}=0$ 盈亏平衡等高线、点击锁钉双正交剖面及残影（Ghost）对比；
+  3. **`ou-barrier-wave`（对数坐标 OU 双吸收壁概率演化）**：展示概率密度在对数均值回归漂移与 $\sigma_{\text{YZ}}$ 常扩散驱动下向止盈/止损吸收壁演化的过程，并支持一键将推演参数写回主工作台 K 线。
 
 ---
 

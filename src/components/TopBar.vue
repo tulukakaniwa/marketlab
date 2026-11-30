@@ -205,7 +205,7 @@ function pctSign(v) {
 
     <div class="tb-actions tb-desktop-only">
       <nav class="tb-nav-pills" aria-label="研究视图切换">
-        <button class="tb-nav-pill" type="button" @click="openFormulaStudio">三维曲面</button>
+        <button class="tb-nav-pill" type="button" @click="openFormulaStudio">三维推演</button>
         <button class="tb-nav-pill" type="button" @click="openPortfolioRotation">组合轮动</button>
         <button class="tb-nav-pill" type="button" @click="openImpactResearch">冲击研究</button>
         <a class="tb-nav-pill" href="?surface=eth-replay" @click.prevent="openEthReplay">ETH 回放</a>
@@ -251,7 +251,7 @@ function pctSign(v) {
         </button>
         <div v-if="overflowOpen" class="tb-overflow-menu" @click.stop>
           <div class="tb-overflow-section">专项视图</div>
-          <button class="tb-overflow-item" type="button" @click="openFormulaStudio">三维公式视图</button>
+          <button class="tb-overflow-item" type="button" @click="openFormulaStudio">三维战术推演</button>
           <button class="tb-overflow-item" type="button" @click="openPortfolioRotation">多标的组合轮动</button>
           <button class="tb-overflow-item" type="button" @click="openImpactResearch">ETH 市场冲击研究</button>
           <a class="tb-overflow-item" href="?surface=eth-replay" @click.prevent="openEthReplay">ETH 分钟决策回放</a>

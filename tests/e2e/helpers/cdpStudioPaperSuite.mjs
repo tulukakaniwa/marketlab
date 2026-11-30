@@ -84,7 +84,7 @@ export async function runFullStudioSuite(cdp, baseUrl, mock) {
   )
 
   // 2. Navigate to ?view=formula-studio & verify lazy-loaded chunk + WebGL2 non-blank render
-  await clickActionByText(cdp, '.topbar', /3D\s*公式沙盘/i)
+  await clickActionByText(cdp, '.topbar', /三维推演|三维曲面|3D\s*公式沙盘/i)
   await cdp.waitFor(() => window.location.search.includes('view=formula-studio'), {
     timeoutMs: 10_000,
     label: 'studio URL',
@@ -158,9 +158,13 @@ export async function runFullStudioSuite(cdp, baseUrl, mock) {
     'GPU Raycaster hover picking did not update telemetry across canvas coordinates',
   )
 
-  // 5. All 3 scenes (spacetime-surface, v1-vs-v2-fork, ou-barrier-wave)
+  // 5. All 3 tactical scenes (tactical-ballistics, spacetime-surface, ou-barrier-wave)
   const sceneShots = []
-  for (const pat of [/时空立体|spacetime-surface/i, /拆谎|v1.*v2|v1-vs-v2-fork/i, /OU|吸收壁|ou-barrier-wave/i]) {
+  for (const pat of [
+    /阵地与弹道|tactical-ballistics/i,
+    /净值与死区|spacetime-surface/i,
+    /OU|触壁波|ou-barrier-wave/i,
+  ]) {
     await clickActionByText(cdp, 'main.formula-studio', pat)
     await sleep(350)
     sceneShots.push(await inspectCanvasPixels(cdp, STUDIO_CANVAS_SEL))
@@ -247,17 +251,37 @@ export async function runFullStudioSuite(cdp, baseUrl, mock) {
   const barDuringPlay = await getInnerText(cdp, '.fs-playback .fs-badge')
   assert(barDuringPlay !== barBeforePlay, 'Studio continuous playback did not advance active bar')
   await clickActionByText(cdp, '.fs-playback', /^暂停$/i)
-  await sleep(150)
+  await cdp.waitFor(
+    () => Boolean([...document.querySelectorAll('.fs-playback button')].find((b) => /^播放$/.test(b.innerText.trim()))),
+    { timeoutMs: 5_000, label: 'Studio playback paused' },
+  )
+  await sleep(160)
 
   const preTune = await getInnerText(cdp, '.fs-telemetry')
   await cdp.fillSelector('.fs-telemetry input[type="range"]', '0.85')
-  await sleep(160)
+  await sleep(180)
   const tuned = await getInnerText(cdp, '.fs-telemetry')
   assert(tuned !== preTune, 'Studio tuning slider did not update telemetry')
   await clickActionByText(cdp, '.fs-telemetry', /重置|Reset/i)
   await sleep(220)
   const afterReset = await getInnerText(cdp, '.fs-telemetry')
-  assert(afterReset === preTune, 'Studio Reset did not restore pre-tune telemetry')
+  assert(
+    afterReset === preTune,
+    `Studio Reset did not restore pre-tune telemetry:\nPRE: ${preTune}\nPOST: ${afterReset}`,
+  )
+
+  // 8. Verify Ghost reference lock + Blueprint write-back in real Chrome
+  await clickActionByText(cdp, '.fs-tactical-tools-card', /锁定残影/i)
+  await sleep(120)
+  assert(
+    await cdp.evaluate(() => Boolean(document.querySelector('[data-ghost-comparison]'))),
+    'Ghost comparison bar did not appear after locking Ghost reference',
+  )
+  await clickActionByText(cdp, '.fs-header', /写回参数/i)
+  await cdp.waitFor(() => Boolean(document.querySelector('[data-blueprint-synced]')), {
+    timeoutMs: 5_000,
+    label: 'Blueprint write-back confirmation badge',
+  })
   cdp.assertNoRuntimeErrors()
   return { lazyChunk: 'ok', webgl2Colors: initialShot.distinctColors, scenes: 3, prdPolarity: 'ok' }
 }

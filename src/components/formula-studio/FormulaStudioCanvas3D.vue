@@ -7,6 +7,9 @@ const props = defineProps({
   playbackFrames: { type: Array, default: () => [] },
   activeBarIndex: { type: Number, default: 0 },
   activeProbe: { type: Object, default: null },
+  pinnedCoords: { type: Object, default: null },
+  ghostSurface: { type: Object, default: null },
+  baseline: { type: Object, default: null },
   surfaceMode: { type: String, default: 'value' },
   surfacePolarity: { type: Number, default: 1 },
   cameraProjection: { type: String, default: 'perspective' },
@@ -14,7 +17,19 @@ const props = defineProps({
   cameraResetNonce: { type: Number, default: 0 },
 })
 
-const emit = defineEmits(['hover-probe', 'set-preset', 'toggle-projection', 'reset-camera'])
+const emit = defineEmits([
+  'hover-probe',
+  'gizmo-drag',
+  'pin-probe',
+  'bar-click',
+  'set-preset',
+  'toggle-projection',
+  'reset-camera',
+  'toggle-ghost',
+  'clear-pin',
+  'step-bar',
+  'toggle-play',
+])
 
 const canvasRef = ref(null)
 const webglSupported = ref(true)
@@ -28,6 +43,8 @@ function syncScene() {
     activeBarIndex: props.activeBarIndex,
     surfaceMode: props.surfaceMode,
     surfacePolarity: props.surfacePolarity,
+    pinnedCoords: props.pinnedCoords,
+    ghostSurface: props.ghostSurface,
   })
 }
 
@@ -36,6 +53,19 @@ function onKeyDown(e) {
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
   if (e.key === 'r' || e.key === 'R') {
     emit('reset-camera')
+  } else if (e.key === 'o' || e.key === 'O') {
+    emit('toggle-projection')
+  } else if (e.key === 'g' || e.key === 'G') {
+    emit('toggle-ghost')
+  } else if (e.key === 'Escape') {
+    emit('clear-pin')
+  } else if (e.key === '[') {
+    emit('step-bar', -1)
+  } else if (e.key === ']') {
+    emit('step-bar', 1)
+  } else if (e.key === ' ' && tag !== 'BUTTON') {
+    e.preventDefault()
+    emit('toggle-play')
   }
 }
 
@@ -48,12 +78,16 @@ onMounted(() => {
     onHoverPick(hit) {
       if (hit?.kind === 'surface') {
         emit('hover-probe', { hIndex: hit.hIndex, pIndex: hit.pIndex })
-      } else if (hit?.kind === 'bar') {
-        const grid = props.surface3d?.grid
-        if (Array.isArray(grid) && grid.length && grid[0]?.length) {
-          emit('hover-probe', { hIndex: Math.floor(grid.length / 2), pIndex: Math.floor(grid[0].length / 2) })
-        }
       }
+    },
+    onGizmoDrag(payload) {
+      emit('gizmo-drag', payload)
+    },
+    onSurfacePin(coords) {
+      emit('pin-probe', coords)
+    },
+    onBarClick(barIndex) {
+      emit('bar-click', barIndex)
     },
   })
   webglSupported.value = Boolean(engine?.supported)
@@ -73,7 +107,14 @@ onBeforeUnmount(() => {
 })
 
 watch(
-  [() => props.surface3d, () => props.activeBarIndex, () => props.surfaceMode, () => props.surfacePolarity],
+  [
+    () => props.surface3d,
+    () => props.activeBarIndex,
+    () => props.surfaceMode,
+    () => props.surfacePolarity,
+    () => props.pinnedCoords,
+    () => props.ghostSurface,
+  ],
   () => syncScene(),
   { flush: 'post' },
 )
@@ -91,9 +132,12 @@ watch([() => props.cameraPreset, () => props.cameraResetNonce], ([preset]) => {
 </script>
 
 <template>
-  <section class="fs-canvas-card" aria-label="3D WebGL 公式曲面视口">
+  <section class="fs-canvas-card" aria-label="3D WebGL 战术推演视口">
     <div class="fs-canvas-meta">
-      <span>WebGL2 · OrbitControls 拖拽/滚轮 · GPU Raycaster 精确拾取</span>
+      <span class="fs-hint-strip">
+        操作：拖拽立柱改止损/止盈/上下轨 · 单击曲面锁钉剖面 · 单击K线柱跳帧 · <code>G</code>残影 ·
+        <code>[ / ]</code>步进
+      </span>
       <div class="fs-cam-bar" role="group" aria-label="相机预设与投影">
         <button
           type="button"
@@ -109,7 +153,7 @@ watch([() => props.cameraPreset, () => props.cameraResetNonce], ([preset]) => {
           :aria-pressed="cameraPreset === 'side'"
           @click="emit('set-preset', 'side')"
         >
-          侧视悬崖
+          侧视防线
         </button>
         <button
           type="button"
@@ -117,7 +161,7 @@ watch([() => props.cameraPreset, () => props.cameraResetNonce], ([preset]) => {
           :aria-pressed="cameraPreset === 'oblique'"
           @click="emit('set-preset', 'oblique')"
         >
-          时空斜轴
+          战术斜轴
         </button>
         <button type="button" @click="emit('reset-camera')">复位 (R)</button>
         <button
@@ -134,12 +178,23 @@ watch([() => props.cameraPreset, () => props.cameraResetNonce], ([preset]) => {
     <div class="fs-canvas-wrap">
       <canvas ref="canvasRef" class="fs-canvas" />
       <div v-if="!webglSupported" class="fs-webgl-fallback" role="status">
-        当前环境未启用 WebGL2 上下文（离线/无头单测模式），纯数学曲面与 Raycaster 探针状态已就绪。
+        当前环境未启用 WebGL2 上下文（离线/无头单测模式），三维弹道、正交剖面与手柄反算状态已就绪。
       </div>
+
+      <div class="fs-legend-hud">
+        <span class="fs-zone-dot is-pos">正期望区</span>
+        <span class="fs-zone-dot is-dead">手续费死区</span>
+        <span class="fs-zone-dot is-neg">负期望/止损区</span>
+        <span class="fs-zone-dot is-contour">EV=0 平衡线</span>
+      </div>
+
       <div v-if="activeProbe" class="fs-probe-hud">
+        <span v-if="pinnedCoords" class="fs-pin-flag">已锁钉</span>
         <span>P={{ Number.isFinite(activeProbe.price) ? activeProbe.price.toFixed(2) : '—' }}</span>
         <span>H={{ activeProbe.horizonBars ?? '—' }}b</span>
         <span>V={{ Number.isFinite(activeProbe.value) ? activeProbe.value.toFixed(2) : '—' }}</span>
+        <span v-if="Number.isFinite(baseline?.uTargetProb)">u={{ (baseline.uTargetProb * 100).toFixed(1) }}%</span>
+        <span v-if="Number.isFinite(baseline?.expectedNetBps)">EV={{ baseline.expectedNetBps.toFixed(1) }}bps</span>
       </div>
     </div>
   </section>

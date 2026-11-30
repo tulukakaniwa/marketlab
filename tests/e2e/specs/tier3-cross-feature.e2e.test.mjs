@@ -435,10 +435,10 @@ describeMilestone('M3', 'Tier 3 — Frontend Alignment x Overlays x PRD Cross-Fe
 })
 
 describeMilestone('M4', 'Tier 3 — Three.js Studio 3-Scene & PRD Polarity Integration', M4_WEBGL, () => {
-  it('T3-17: formulaStudioQuery drives spacetime-surface, v1-vs-v2-fork, ou-barrier-wave + PRD polarity', async () => {
+  it('T3-17: formulaStudioQuery drives tactical-ballistics, spacetime-surface, ou-barrier-wave + PRD polarity', async () => {
     const buildStudioState = await requireApi(STUDIO_MOD, 'buildFormulaStudioState', 'T3-17')
     const { rows } = generateIntradayOhlcv({ intervalMinutes: 15, count: 100, pattern: 'pin-sniper' })
-    const scenes = ['spacetime-surface', 'v1-vs-v2-fork', 'ou-barrier-wave']
+    const scenes = ['tactical-ballistics', 'spacetime-surface', 'ou-barrier-wave']
     const outputs = scenes.map((sceneId) => buildStudioState({ rows, tradingDaysPerYear: 35040, cursor: 95, sceneId }))
     expect(outputs.every((o) => o.surface3d?.grid?.length > 0)).toBe(true)
     const prdFlipA = buildStudioState({

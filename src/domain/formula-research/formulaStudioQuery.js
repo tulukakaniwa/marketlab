@@ -1,12 +1,33 @@
 import { FORMULA_PRD_IDS, evaluateAllFormulaPrds } from './formulaPrdCatalog.js'
+import { simulateForwardBallistics } from './formulaStudioBallistics.js'
 import { evolveOuBarrierDensityWave } from './formulaStudioOuWaveScene.js'
 import { buildFormulaStudioPlayback, resolveStudioAnnualBarsAndInterval } from './formulaStudioPlayback.js'
 import { buildFormulaStudioSurface } from './formulaStudioSurface.js'
+import {
+  STRESS_SHOCK_PRESETS,
+  computeGhostComparison,
+  computeSurfaceIsoContour,
+  detectPlaybackBookmarks,
+  extractOrthogonalSlices,
+  solveBandGizmoInversion,
+} from './formulaStudioTacticalTools.js'
 import { buildFormulaStudioWoodbury } from './formulaStudioWoodbury.js'
 
-export { buildFormulaStudioPlayback, buildFormulaStudioSurface, buildFormulaStudioWoodbury, evolveOuBarrierDensityWave }
+export {
+  STRESS_SHOCK_PRESETS,
+  buildFormulaStudioPlayback,
+  buildFormulaStudioSurface,
+  buildFormulaStudioWoodbury,
+  computeGhostComparison,
+  computeSurfaceIsoContour,
+  detectPlaybackBookmarks,
+  evolveOuBarrierDensityWave,
+  extractOrthogonalSlices,
+  simulateForwardBallistics,
+  solveBandGizmoInversion,
+}
 
-export const STUDIO_SCENE_IDS = Object.freeze(['spacetime-surface', 'v1-vs-v2-fork', 'ou-barrier-wave'])
+export const STUDIO_SCENE_IDS = Object.freeze(['tactical-ballistics', 'spacetime-surface', 'ou-barrier-wave'])
 
 export function buildPrdSnapshotFromStudio({
   frame,
@@ -93,6 +114,12 @@ export function buildStudioBaseline({ frame, surface3d } = {}) {
     hysteresisBuffer: surface3d.curvatureAtMark?.hysteresisBuffer ?? frame.hysteresisBuffer,
     uTargetProb: surface3d.wallTelemetry?.uTargetProb ?? frame.ouPassage?.uTargetProb ?? null,
     expectedBars: surface3d.wallTelemetry?.expectedBars ?? frame.ouPassage?.expectedBars ?? null,
+    stopPrice: surface3d.wallTelemetry?.stopWallPrice ?? surface3d.sqrtLinearization?.stopPrice ?? null,
+    targetPrice: surface3d.wallTelemetry?.targetWallPrice ?? surface3d.sqrtLinearization?.targetPrice ?? null,
+    expectedEntryPrice: surface3d.ballistics?.expectedEntryPrice ?? frame.markPrice,
+    breakevenPrice: surface3d.ballistics?.breakevenPrice ?? null,
+    constantRiskWeight: surface3d.ballistics?.constantRiskWeight ?? frame.ladder?.constantRiskWeight ?? null,
+    expectedNetBps: surface3d.ballistics?.expectedNetBps ?? null,
     ledgerMode: frame.ledgerMode,
     ledger: frame.ledger,
     netCarryPerBar: frame.netCarryPerBar,
@@ -112,7 +139,7 @@ export function buildFormulaStudioState({
   interval = null,
   sample = null,
   cursor = null,
-  sceneId = 'spacetime-surface',
+  sceneId = 'tactical-ballistics',
   surfacePolarity = null,
   activeFormulaId = 'exponential-delta-bands',
   perspectiveId = null,
@@ -131,9 +158,12 @@ export function buildFormulaStudioState({
   perpTwap = null,
   spotTwap = null,
   fundingCrowdingDelta = 0,
+  stopPriceOverride = null,
+  targetPriceOverride = null,
+  stressJumpSigma = 0,
   universe = null,
 } = {}) {
-  const resolvedSceneId = STUDIO_SCENE_IDS.includes(sceneId) ? sceneId : 'spacetime-surface'
+  const resolvedSceneId = STUDIO_SCENE_IDS.includes(sceneId) ? sceneId : 'tactical-ballistics'
   const resolvedFormulaId = FORMULA_PRD_IDS.includes(activeFormulaId) ? activeFormulaId : 'exponential-delta-bands'
   const meta = resolveStudioAnnualBarsAndInterval({ rows, interval, barsPerYear, tradingDaysPerYear, sample })
   if (!Array.isArray(rows) || rows.length < 5 || !(meta.annualBars > 0)) {
@@ -221,8 +251,6 @@ export function buildFormulaStudioState({
 
   const surface3d = buildFormulaStudioSurface({
     frame,
-    rows,
-    activeBarIndex,
     annualBars: playback.annualBars,
     sceneId: resolvedSceneId,
     surfacePolarity: resolvedPolarity,
@@ -235,6 +263,9 @@ export function buildFormulaStudioState({
     fundingCrowding,
     feeRate,
     slippageRate,
+    stopPriceOverride,
+    targetPriceOverride,
+    stressJumpSigma,
   })
 
   const prdEvaluations = evaluateAllFormulaPrds(

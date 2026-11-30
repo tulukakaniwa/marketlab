@@ -222,7 +222,7 @@ In \texttt{formulaPrdCatalog.js}, the 8 Formula PRDs (Table~\ref{tab:prd}) are p
 \label{tab:prd}
 \end{table}
 
-On-demand 3D formula surface rendering is isolated in lazy-loaded \texttt{vendor-three} (\texttt{?view=formula-studio}, \texttt{THREE.WebGLRenderer} with VRAM disposal, damped \texttt{OrbitControls}, GPU \texttt{Raycaster}, and live \texttt{surfacePolarity} inversion across \texttt{spacetime-surface}, \texttt{v1-vs-v2-fork}, and \texttt{ou-barrier-wave}). Automated checks enforce \texttt{check:domain-boundary}, \texttt{check:cqrs}, \texttt{check:size} ($\le 500$ lines), \texttt{v21ExactProofsVerification.test.js}, \texttt{v2FirstPrinciplesInvariants.test.js}, \texttt{audit:formulas}, and legacy compatibility \texttt{verify:pine} ($30/30$, $< 10^{-10}$).
+On-demand 3D tactical surface and trajectory rendering is isolated in lazy-loaded \texttt{vendor-three} (\texttt{?view=formula-studio}, \texttt{THREE.WebGLRenderer} with VRAM disposal, damped \texttt{OrbitControls}, GPU \texttt{Raycaster} with draggable wall gizmos and orthogonal slicing planes, and live \texttt{surfacePolarity} inversion across \texttt{tactical-ballistics}, \texttt{spacetime-surface}, and \texttt{ou-barrier-wave}). Automated checks enforce \texttt{check:domain-boundary}, \texttt{check:cqrs}, \texttt{check:size} ($\le 500$ lines), \texttt{v21ExactProofsVerification.test.js}, \texttt{v2FirstPrinciplesInvariants.test.js}, \texttt{audit:formulas}, and legacy compatibility \texttt{verify:pine} ($30/30$, $< 10^{-10}$).
 
 \appendix
 \section{Compact Proofs of Core v2.1 Lemmas}

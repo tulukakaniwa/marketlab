@@ -4,6 +4,7 @@ import { useLabStore } from '../../stores/labStore.js'
 import { useFormulaStudio } from '../../composables/useFormulaStudio.js'
 import FormulaStudioCanvas3D from './FormulaStudioCanvas3D.vue'
 import FormulaStudioPrdBar from './FormulaStudioPrdBar.vue'
+import FormulaStudioSliceAndGhostCard from './FormulaStudioSliceAndGhostCard.vue'
 import FormulaStudioTelemetry from './FormulaStudioTelemetry.vue'
 import FormulaStudioPlaybackStrip from './FormulaStudioPlaybackStrip.vue'
 import '../../styles/formula-studio.css'
@@ -27,7 +28,7 @@ watch(
 
 onMounted(() => {
   if (typeof document !== 'undefined') {
-    document.title = '三维公式视图 · Market Lab'
+    document.title = '三维战术推演沙盘 · Market Lab'
   }
 })
 
@@ -55,6 +56,11 @@ function onSubmitPair() {
   if (!sym) return
   switchPair(sym)
 }
+
+function onApplyAndReturn() {
+  studio.commitBlueprint()
+  emit('back')
+}
 </script>
 
 <template>
@@ -62,10 +68,15 @@ function onSubmitPair() {
     <header class="fs-header">
       <div class="fs-header-left">
         <button type="button" @click="emit('back')">← 返回工作台</button>
-        <h1 class="fs-title">三维公式视图</h1>
+        <h1 class="fs-title">三维战术推演</h1>
         <span class="fs-badge" :class="{ 'is-live': lab.cryptoFeedState?.mode === 'live' }">
           {{ activeSymbol }} · {{ activeInterval }} ·
           {{ lab.cryptoFeedState?.mode === 'live' ? '实时' : '静态兜底' }}
+        </span>
+        <button type="button" class="fs-commit-btn" @click="studio.commitBlueprint">写回参数</button>
+        <button type="button" class="fs-commit-btn is-primary" @click="onApplyAndReturn">应用到主图 K 线</button>
+        <span v-if="studio.blueprintSyncBadge.value" class="fs-badge is-active" data-blueprint-synced>
+          {{ studio.blueprintSyncBadge.value }}
         </span>
       </div>
 
@@ -103,22 +114,22 @@ function onSubmitPair() {
           <button type="submit">切换</button>
         </form>
 
-        <div class="fs-scene-group" role="group" aria-label="3D 物理场景切换">
+        <div class="fs-scene-group" role="group" aria-label="3D 战术场景切换">
+          <button
+            type="button"
+            :class="{ active: studio.sceneId.value === 'tactical-ballistics' }"
+            :aria-pressed="studio.sceneId.value === 'tactical-ballistics'"
+            @click="studio.setSceneId('tactical-ballistics')"
+          >
+            阵地与弹道
+          </button>
           <button
             type="button"
             :class="{ active: studio.sceneId.value === 'spacetime-surface' }"
             :aria-pressed="studio.sceneId.value === 'spacetime-surface'"
             @click="studio.setSceneId('spacetime-surface')"
           >
-            时空立体
-          </button>
-          <button
-            type="button"
-            :class="{ active: studio.sceneId.value === 'v1-vs-v2-fork' }"
-            :aria-pressed="studio.sceneId.value === 'v1-vs-v2-fork'"
-            @click="studio.setSceneId('v1-vs-v2-fork')"
-          >
-            Padé 与指数对比
+            净值与死区
           </button>
           <button
             type="button"
@@ -126,7 +137,7 @@ function onSubmitPair() {
             :aria-pressed="studio.sceneId.value === 'ou-barrier-wave'"
             @click="studio.setSceneId('ou-barrier-wave')"
           >
-            OU 吸收壁
+            OU 触壁波
           </button>
         </div>
 
@@ -136,7 +147,7 @@ function onSubmitPair() {
             :class="{ active: studio.surfaceMode.value === 'value' }"
             @click="studio.setSurfaceMode('value')"
           >
-            V(P) 收益曲面
+            净值/边际曲面
           </button>
           <button
             type="button"
@@ -183,21 +194,45 @@ function onSubmitPair() {
     </header>
 
     <div class="fs-workspace">
-      <FormulaStudioCanvas3D
-        :surface3d="studio.surface3d.value"
-        :playback-frames="studio.playback.value.frames"
-        :active-bar-index="studio.activeBarIndex.value"
-        :active-probe="studio.activeProbe.value"
-        :surface-mode="studio.surfaceMode.value"
-        :surface-polarity="studio.surfacePolarity.value"
-        :camera-projection="studio.cameraProjection.value"
-        :camera-preset="studio.cameraPreset.value"
-        :camera-reset-nonce="studio.cameraResetNonce.value"
-        @hover-probe="studio.setHoverCoords"
-        @set-preset="studio.setCameraPreset"
-        @toggle-projection="studio.toggleCameraProjection"
-        @reset-camera="studio.triggerCameraReset"
-      />
+      <div class="fs-main-col">
+        <FormulaStudioCanvas3D
+          :surface3d="studio.surface3d.value"
+          :playback-frames="studio.playback.value.frames"
+          :active-bar-index="studio.activeBarIndex.value"
+          :active-probe="studio.activeProbe.value"
+          :pinned-coords="studio.pinnedCoords.value"
+          :ghost-surface="studio.ghostSurface.value"
+          :baseline="studio.baseline.value"
+          :surface-mode="studio.surfaceMode.value"
+          :surface-polarity="studio.surfacePolarity.value"
+          :camera-projection="studio.cameraProjection.value"
+          :camera-preset="studio.cameraPreset.value"
+          :camera-reset-nonce="studio.cameraResetNonce.value"
+          @hover-probe="studio.setHoverCoords"
+          @gizmo-drag="studio.dragGizmo"
+          @pin-probe="studio.togglePinCoords"
+          @bar-click="studio.setPlaybackCursor"
+          @set-preset="studio.setCameraPreset"
+          @toggle-projection="studio.toggleCameraProjection"
+          @reset-camera="studio.triggerCameraReset"
+          @toggle-ghost="studio.toggleGhostLock"
+          @clear-pin="studio.clearPin"
+          @step-bar="studio.stepPlayback"
+          @toggle-play="studio.togglePlaying"
+        />
+
+        <FormulaStudioSliceAndGhostCard
+          :slices="studio.orthogonalSlices.value"
+          :pinned-coords="studio.pinnedCoords.value"
+          :ghost-locked="Boolean(studio.ghostSurface.value)"
+          :ghost-comparison="studio.ghostComparison.value"
+          :shock-presets="studio.shockPresets"
+          :active-shock-id="studio.activeShockId.value"
+          @clear-pin="studio.clearPin"
+          @toggle-ghost="studio.toggleGhostLock"
+          @select-shock="studio.applyShockPreset"
+        />
+      </div>
 
       <div class="fs-sidebar">
         <FormulaStudioPrdBar
@@ -225,6 +260,7 @@ function onSubmitPair() {
       :active-frame="studio.activeFrame.value"
       :active-bar-index="studio.activeBarIndex.value"
       :total-bars="studio.playback.value.frames.length"
+      :bookmarks="studio.bookmarks.value"
       :playing="studio.playing.value"
       :speed="studio.speed.value"
       @toggle-play="studio.togglePlaying"

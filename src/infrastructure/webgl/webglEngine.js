@@ -2,8 +2,10 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { disposeObjectTree } from './webglAxesAndLabels.js'
 import { createRaycasterPicker } from './webglRaycasterPicker.js'
-import { buildOuBarrierWaveScene, buildV1VsV2ForkScene } from './webglSceneForkAndWave.js'
+import { buildBallisticsScene } from './webglSceneBallistics.js'
+import { buildOuBarrierWaveScene } from './webglSceneOuWave.js'
 import { buildSpacetimeScene } from './webglSceneSpacetime.js'
+import { TACTICAL_PALETTE } from './webglTacticalPalette.js'
 
 const PRESET_VECTORS = Object.freeze({
   oblique: new THREE.Vector3(5.6, 4.6, 6.2),
@@ -11,7 +13,7 @@ const PRESET_VECTORS = Object.freeze({
   side: new THREE.Vector3(0, 1.4, 8.6),
 })
 
-export function createStudioWebGLEngine({ canvas, onHoverPick } = {}) {
+export function createStudioWebGLEngine({ canvas, onHoverPick, onGizmoDrag, onSurfacePin, onBarClick } = {}) {
   if (!canvas || typeof window === 'undefined') {
     return {
       supported: false,
@@ -25,7 +27,7 @@ export function createStudioWebGLEngine({ canvas, onHoverPick } = {}) {
 
   let renderer
   try {
-    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' })
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' })
   } catch (err) {
     return {
       supported: false,
@@ -39,18 +41,17 @@ export function createStudioWebGLEngine({ canvas, onHoverPick } = {}) {
 
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1))
   renderer.outputColorSpace = THREE.SRGBColorSpace
-  renderer.toneMapping = THREE.ACESFilmicToneMapping
-  renderer.toneMappingExposure = 1.05
+  renderer.toneMapping = THREE.NoToneMapping
 
   const scene = new THREE.Scene()
-  scene.background = new THREE.Color(0x0b1220)
+  scene.background = new THREE.Color(TACTICAL_PALETTE.paperBg)
 
-  const ambientLight = new THREE.AmbientLight(0xdbeafe, 0.72)
-  const keyLight = new THREE.DirectionalLight(0xffffff, 1.15)
-  keyLight.position.set(6, 10, 7)
-  const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.45)
-  rimLight.position.set(-7, 4, -6)
-  scene.add(ambientLight, keyLight, rimLight)
+  const ambientLight = new THREE.AmbientLight(0xffffff, 1.35)
+  const keyLight = new THREE.DirectionalLight(0xffffff, 0.95)
+  keyLight.position.set(6, 11, 7)
+  const fillLight = new THREE.DirectionalLight(0xe2e8f0, 0.45)
+  fillLight.position.set(-7, 5, -6)
+  scene.add(ambientLight, keyLight, fillLight)
 
   const width = Math.max(320, canvas.clientWidth || 640)
   const height = Math.max(220, canvas.clientHeight || 420)
@@ -92,14 +93,21 @@ export function createStudioWebGLEngine({ canvas, onHoverPick } = {}) {
   controls.addEventListener('end', onControlEnd)
 
   let contentGroup = null
-  let pickables = { surfaceMesh: null, barsMesh: null }
+  let pickables = { surfaceMesh: null, barsMesh: null, gizmoMeshes: [] }
 
   const picker = createRaycasterPicker({
     canvas,
     getCamera: () => activeCamera,
     getPickables: () => pickables,
     getControlsDragging: () => controlsDragging,
+    setControlsEnabled: (enabled) => {
+      controls.enabled = Boolean(enabled)
+      if (!enabled) controlsDragging = false
+    },
     onHoverPick,
+    onGizmoDrag,
+    onSurfacePin,
+    onBarClick,
   })
   scene.add(picker.marker)
 
@@ -171,6 +179,8 @@ export function createStudioWebGLEngine({ canvas, onHoverPick } = {}) {
     activeBarIndex = 0,
     surfaceMode = 'value',
     surfacePolarity = 1,
+    pinnedCoords = null,
+    ghostSurface = null,
   } = {}) {
     if (contentGroup) {
       scene.remove(contentGroup)
@@ -179,21 +189,47 @@ export function createStudioWebGLEngine({ canvas, onHoverPick } = {}) {
     }
     picker.resetMarker()
     if (!surface3d?.grid?.length) {
-      pickables = { surfaceMesh: null, barsMesh: null }
+      pickables = { surfaceMesh: null, barsMesh: null, gizmoMeshes: [] }
       return
     }
 
-    const sceneId = surface3d.sceneId ?? 'spacetime-surface'
+    const sceneId = surface3d.sceneId ?? 'tactical-ballistics'
     const built =
-      sceneId === 'v1-vs-v2-fork'
-        ? buildV1VsV2ForkScene({ surface3d, surfaceMode, surfacePolarity })
+      sceneId === 'spacetime-surface'
+        ? buildSpacetimeScene({
+            surface3d,
+            playbackFrames,
+            activeBarIndex,
+            surfaceMode,
+            surfacePolarity,
+            pinnedCoords,
+            ghostSurface,
+          })
         : sceneId === 'ou-barrier-wave'
-          ? buildOuBarrierWaveScene({ surface3d, surfaceMode, surfacePolarity })
-          : buildSpacetimeScene({ surface3d, playbackFrames, activeBarIndex, surfaceMode, surfacePolarity })
+          ? buildOuBarrierWaveScene({
+              surface3d,
+              surfaceMode,
+              surfacePolarity,
+              pinnedCoords,
+              ghostSurface,
+            })
+          : buildBallisticsScene({
+              surface3d,
+              playbackFrames,
+              activeBarIndex,
+              surfaceMode,
+              surfacePolarity,
+              pinnedCoords,
+              ghostSurface,
+            })
 
     contentGroup = built.group
     scene.add(contentGroup)
-    pickables = { surfaceMesh: built.surfaceMesh, barsMesh: built.barsMesh }
+    pickables = {
+      surfaceMesh: built.surfaceMesh,
+      barsMesh: built.barsMesh,
+      gizmoMeshes: built.gizmoMeshes ?? [],
+    }
   }
 
   let rafId = 0
@@ -225,7 +261,11 @@ export function createStudioWebGLEngine({ canvas, onHoverPick } = {}) {
     updateScene,
     setProjection,
     applyPreset,
-    getDebugInfo: () => ({ projection: activeProjection, hasSurface: Boolean(pickables.surfaceMesh) }),
+    getDebugInfo: () => ({
+      projection: activeProjection,
+      hasSurface: Boolean(pickables.surfaceMesh),
+      gizmoCount: pickables.gizmoMeshes?.length ?? 0,
+    }),
     dispose,
   }
 }

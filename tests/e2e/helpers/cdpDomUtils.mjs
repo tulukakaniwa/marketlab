@@ -48,7 +48,7 @@ export async function findActionCenter(
         }
         const label = [el.innerText, el.getAttribute('aria-label'), el.getAttribute('title')].filter(Boolean).join(' ')
         if (!re.test(label.trim())) continue
-        el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+        el.scrollIntoView({ block: 'center', inline: 'nearest' })
         const r = el.getBoundingClientRect()
         if (r.width <= 0 || r.height <= 0) continue
         return {

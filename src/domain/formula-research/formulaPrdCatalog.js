@@ -107,7 +107,12 @@ const PRD_CATALOG = {
   'invariant-market-state': {
     id: 'invariant-market-state',
     title: '指数衰减市场成本与 Yang-Zhang 波动率',
-    background: '采用成交量加权指数衰减记忆以降低历史截断差异，并在波动率估计中计入高低极差与隔夜跳空。',
+    background:
+      '固定窗口均线或全量累计 VWAP 会随拉取 K 线起点变化而漂移；仅看收盘价算波动则会漏掉长上下影扫损与隔夜跳空。',
+    designIntent:
+      '用成交量加权指数衰减记忆配合 Kish 有效样本量 N_eff 在线递推成本锚，并以最小方差权重融合跳空与盘中极差得到 σ_YZ。',
+    reflection:
+      '链下与加密盘面存在刷量对倒与结算脉冲，成交量放大未必代表真实换手；极端封板或流动性抽干闪崩时，历史极差仍会滞后于真实尾部风险。',
     scenarios: {
       whenToUse: '多周期 K 线成本锚递推、有效样本量 N_eff 统计及高低极差波动率估计。',
       whenForbidden: '成交量长期缺失或行情停牌时退化为等权近端均值，不宜直接用于高杠杆仓位计算。',
@@ -163,7 +168,12 @@ const PRD_CATALOG = {
   'exponential-delta-bands': {
     id: 'exponential-delta-bands',
     title: '指数GetDelta 价格带与逆映射',
-    background: '以指数映射 r_T = e^{4ω}z 替代有理近似 (1+ω)²/(1-ω)²，避免高波动 ω ≥ 1 区间出现分母发散。',
+    background:
+      '旧有理分式 (1+ω)²/(1-ω)² 在高波动或长周期（ω ≥ 1）下分母发散，且实盘常需由人工拖定的上下轨反推隐含波动率。',
+    designIntent:
+      '由分段 C¹ 备兑价值函数导出 r_T = e^{4ω}z 与闭式对数逆映射，保证高波区严格正定可逆，并在计价物倒数下满足 Möbius 对合。',
+    reflection:
+      '指数价格带只是风险几何划分而非方向预测信号；若波动率估计失真或盘口深度断层，平滑的价格带并不能阻止单边行情直接击穿。',
     scenarios: {
       whenToUse: '计算目标斜率对应的价格走廊 [P_low, P_high]、由区间宽度反算隐含波动率及多空对偶带。',
       whenForbidden: '参数 z < 1 时定义域不成立；单边流动性不足时不宜做窄区间双边报价。',
@@ -217,7 +227,12 @@ const PRD_CATALOG = {
   'exact-convexity-bleed': {
     id: 'exact-convexity-bleed',
     title: 'Bregman凸性损耗 与手续费死区积分',
-    background: '采用分段 C¹ 价值函数的有限差分 ΔV_exact 与正态死区超越积分 Ψ(η) 估计做市凸性损耗。',
+    background:
+      '被动做市与集中流动性常因小幅震荡频繁调仓亏光手续费，或在大跳空出界时用二阶泰勒近似严重低估真实库存亏损。',
+    designIntent:
+      '以价值函数的精确 Bregman 有限差分 ΔV_exact 替代局部泰勒近似，并用无相消高斯超越积分 Ψ(η) 扣除手续费死区内免调仓部分。',
+    reflection:
+      '事前死区衰减依赖单步小扩散近似正态的假设；真实盘面具有厚尾跳跃与毒流抢跑，一旦发生跨边界跳空，死区缓冲将完全失效。',
     scenarios: {
       whenToUse: '比较做市费率收入与凸性损耗，区分死区内小幅波动与跨边界跳跃损耗。',
       whenForbidden: '价格持续跳出区间时，死区衰减不再提供保护，需按完整有限差分计提亏损。',
@@ -285,6 +300,8 @@ export const FORMULA_PRD_SPECS = Object.freeze(
           id: s.id,
           title: s.title,
           background: s.background,
+          designIntent: s.designIntent,
+          reflection: s.reflection,
           scenarios: s.scenarios,
           counterparties: s.counterparties,
         }),
@@ -303,6 +320,8 @@ export function evaluateFormulaPrd(formulaId, snapshot = {}, perspectiveId = nul
     id: spec.id,
     title: spec.title,
     background: spec.background,
+    designIntent: spec.designIntent,
+    reflection: spec.reflection,
     scenarios: { ...spec.scenarios, currentStatus },
     counterparties: { ...spec.counterparties },
     perspectives,

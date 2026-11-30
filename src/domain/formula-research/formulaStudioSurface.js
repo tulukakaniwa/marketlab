@@ -12,8 +12,9 @@ import {
   deriveSqrtPriceLadderRungs,
   resolveCrowdingSkewedRungs,
 } from '../strategy-planning/makerLadderRules.js'
-import { buildForkSurface } from './formulaStudioForkScene.js'
+import { buildTacticalBallisticsSurface, simulateForwardBallistics } from './formulaStudioBallistics.js'
 import { buildOuWaveSurface } from './formulaStudioOuWaveScene.js'
+import { computeSurfaceIsoContour } from './formulaStudioTacticalTools.js'
 
 export const DEFAULT_DELTA_SLOPE = 0.5
 const HORIZON_STEPS = 13
@@ -25,10 +26,8 @@ const pos = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : nu
 
 export function buildFormulaStudioSurface({
   frame,
-  rows = null,
-  activeBarIndex = 0,
   annualBars,
-  sceneId = 'spacetime-surface',
+  sceneId = 'tactical-ballistics',
   surfacePolarity = 1,
   sideMode = 'auto',
   ivDelta = 0,
@@ -39,11 +38,11 @@ export function buildFormulaStudioSurface({
   fundingCrowding = 0,
   feeRate = 0.001,
   slippageRate = 0.0002,
+  stopPriceOverride = null,
+  targetPriceOverride = null,
+  stressJumpSigma = 0,
 } = {}) {
-  if (!frame || !(frame.anchorPrice > 0) || !(frame.markPrice > 0) || !(annualBars > 0)) {
-    return null
-  }
-
+  if (!frame || !(frame.anchorPrice > 0) || !(frame.markPrice > 0) || !(annualBars > 0)) return null
   const resolvedSide =
     sideMode === 'buy' || sideMode === 'sell'
       ? sideMode
@@ -57,8 +56,6 @@ export function buildFormulaStudioSurface({
   const safeCrowding = safeNum(fundingCrowding)
   const safeFee = Math.max(0, safeNum(feeRate, 0.001))
   const safeSlip = Math.max(0, safeNum(slippageRate, 0.0002))
-
-  // Singularity-free exponential GetDelta (never clamped at omega >= 1)
   const deltaBand = getExponentialDeltaBands({
     entryPrice: frame.anchorPrice,
     horizonBars: effectiveHorizon,
@@ -81,26 +78,52 @@ export function buildFormulaStudioSurface({
     safeCrowding,
     feeRate: safeFee,
     slippageRate: safeSlip,
+    stopPriceOverride,
+    targetPriceOverride,
   })
 
-  if (sceneId === 'v1-vs-v2-fork') {
-    return buildForkSurface({
+  const runBallistics = (stopP, targetP) =>
+    simulateForwardBallistics({
+      spotPrice: frame.markPrice,
+      anchorPrice: frame.anchorPrice,
+      stopPrice: stopP,
+      targetPrice: targetP,
+      rungs: sqrtLinearization.rungs,
+      side: resolvedSide,
+      kappaP: Math.max(0, safeNum(frame.kappaPAdj, 0.05)),
+      muA: safeNum(frame.muA, 0),
+      sigmaAnnual: effectiveIv,
+      barsPerYear: annualBars,
+      horizonBars: effectiveHorizon,
+      feeRate: safeFee,
+      slippageRate: safeSlip,
+      stressJumpSigma,
+    })
+
+  if (sceneId === 'tactical-ballistics') {
+    const builtBal = buildTacticalBallisticsSurface({
       frame,
-      rows,
-      activeBarIndex,
       annualBars,
       effectiveIv,
       effectiveSlope,
       effectiveHorizon,
       safeArb,
+      safeFee,
+      safeSlip,
+      stressJumpSigma,
       surfacePolarity,
       side: resolvedSide,
       sqrtLinearization,
     })
+    if (!builtBal) return null
+    return {
+      ...builtBal,
+      breakevenContour: computeSurfaceIsoContour(builtBal.grid, (c) => c?.netEdgeBps ?? 0, 0),
+    }
   }
 
   if (sceneId === 'ou-barrier-wave') {
-    return buildOuWaveSurface({
+    const builtWave = buildOuWaveSurface({
       frame,
       annualBars,
       effectiveIv,
@@ -111,6 +134,12 @@ export function buildFormulaStudioSurface({
       side: resolvedSide,
       sqrtLinearization,
     })
+    if (!builtWave) return null
+    return {
+      ...builtWave,
+      ballistics: runBallistics(builtWave.wallTelemetry.stopWallPrice, builtWave.wallTelemetry.targetWallPrice),
+      breakevenContour: computeSurfaceIsoContour(builtWave.grid, (c) => c?.normDensity ?? 0, 0.25),
+    }
   }
 
   const inversion = invertExponentialDeltaBand({
@@ -243,6 +272,16 @@ export function buildFormulaStudioSurface({
     grid.push(rowCells)
   }
 
+  const ballistics = runBallistics(sqrtLinearization.stopPrice, sqrtLinearization.targetPrice)
+  const feeCarryPerBar = safeNum(frame.netCarryPerBar, safeNum(frame.feeCarryPerBar, 0))
+  for (let hIdx = 0; hIdx < grid.length; hIdx += 1) {
+    for (let pIdx = 0; pIdx < grid[hIdx].length; pIdx += 1) {
+      const c = grid[hIdx][pIdx]
+      c.netEdgeBps =
+        (feeCarryPerBar * c.horizonBars - c.exactBregmanLoss / frame.markPrice) * (surfacePolarity < 0 ? -1 : 1) * 1e4
+    }
+  }
+
   return {
     sceneId: 'spacetime-surface',
     surfacePolarity,
@@ -260,6 +299,17 @@ export function buildFormulaStudioSurface({
     priceAxis,
     grid,
     sqrtLinearization,
+    ballistics,
+    wallTelemetry: {
+      side: resolvedSide,
+      targetWallPrice: sqrtLinearization.targetPrice,
+      stopWallPrice: sqrtLinearization.stopPrice,
+      anchorPrice: frame.anchorPrice,
+      uTargetProb: ballistics.ouTargetProb,
+      stopProb: ballistics.ouStopProb,
+      expectedBars: ballistics.ouExpectedBars,
+    },
+    breakevenContour: computeSurfaceIsoContour(grid, (c) => c?.netEdgeBps ?? 0, 0),
   }
 }
 
@@ -275,6 +325,8 @@ function buildConditionalSqrtLinearization({
   safeCrowding,
   feeRate,
   slippageRate,
+  stopPriceOverride = null,
+  targetPriceOverride = null,
 }) {
   const low = deltaBand.long.low
   const high = deltaBand.long.high
@@ -290,34 +342,52 @@ function buildConditionalSqrtLinearization({
 
   if (!isSell) {
     const candidateFloor = low < markPrice ? low : markPrice * 0.96
-    stopPrice = clampStopPrice({
+    const defaultStop = clampStopPrice({
       side: 'buy',
       entryPrice: markPrice,
       candidateStop: candidateFloor * 0.99,
       maxRiskDistance: 0.12,
       minStopBuffer: 0.002,
     })
+    stopPrice = pos(stopPriceOverride)
+      ? Math.max(markPrice * 0.65, Math.min(markPrice * 0.995, Number(stopPriceOverride)))
+      : defaultStop
     const minFloorAboveStop =
-      stopPrice * 1.005 < markPrice * 0.996 ? stopPrice * 1.005 : stopPrice + (markPrice - stopPrice) * 0.05
-    effectiveFloor = Math.min(markPrice * 0.999, Math.max(candidateFloor, minFloorAboveStop))
+      stopPrice * 1.005 < markPrice * 0.996 ? stopPrice * 1.005 : stopPrice + (markPrice - stopPrice) * 0.08
+    effectiveFloor = Math.min(
+      markPrice * 0.999,
+      Math.max(pos(stopPriceOverride) ? stopPrice * 1.006 : candidateFloor, minFloorAboveStop),
+    )
     baseRungs = deriveSqrtPriceLadderRungs({ signalClose: markPrice, floorPrice: effectiveFloor, side: 'buy' })
-    targetPrice = Math.max(anchorPrice, high)
+    const defaultTarget = Math.max(anchorPrice, high)
+    targetPrice = pos(targetPriceOverride)
+      ? Math.max(markPrice * 1.005, Math.min(markPrice * 1.75, Number(targetPriceOverride)))
+      : defaultTarget
   } else {
     const shortHigh = deltaBand.short.high
     const shortLow = deltaBand.short.low
     const candidateCeiling = shortHigh > markPrice ? shortHigh : markPrice * 1.04
-    stopPrice = clampStopPrice({
+    const defaultStop = clampStopPrice({
       side: 'sell',
       entryPrice: markPrice,
       candidateStop: candidateCeiling * 1.01,
       maxRiskDistance: 0.12,
       minStopBuffer: 0.002,
     })
+    stopPrice = pos(stopPriceOverride)
+      ? Math.min(markPrice * 1.45, Math.max(markPrice * 1.005, Number(stopPriceOverride)))
+      : defaultStop
     const maxCeilBelowStop =
-      stopPrice * 0.995 > markPrice * 1.004 ? stopPrice * 0.995 : stopPrice - (stopPrice - markPrice) * 0.05
-    effectiveCeiling = Math.max(markPrice * 1.001, Math.min(candidateCeiling, maxCeilBelowStop))
+      stopPrice * 0.995 > markPrice * 1.004 ? stopPrice * 0.995 : stopPrice - (stopPrice - markPrice) * 0.08
+    effectiveCeiling = Math.max(
+      markPrice * 1.001,
+      Math.min(pos(stopPriceOverride) ? stopPrice * 0.994 : candidateCeiling, maxCeilBelowStop),
+    )
     baseRungs = deriveSqrtPriceLadderRungs({ signalClose: markPrice, ceilingPrice: effectiveCeiling, side: 'sell' })
-    targetPrice = Math.min(anchorPrice, shortLow)
+    const defaultTarget = Math.min(anchorPrice, shortLow)
+    targetPrice = pos(targetPriceOverride)
+      ? Math.min(markPrice * 0.995, Math.max(markPrice * 0.45, Number(targetPriceOverride)))
+      : defaultTarget
   }
 
   const skewed =

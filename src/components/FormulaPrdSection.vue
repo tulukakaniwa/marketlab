@@ -60,7 +60,9 @@ function fmtEdge(v) {
       </button>
     </div>
     <div class="cd-prd-block">
-      <p><b>背景：</b>{{ activePrd.background }}</p>
+      <p><b>使用背景：</b>{{ activePrd.background }}</p>
+      <p v-if="activePrd.designIntent"><b>设计意图：</b>{{ activePrd.designIntent }}</p>
+      <p v-if="activePrd.reflection"><b>思考与反思：</b>{{ activePrd.reflection }}</p>
       <p><b>适用：</b>{{ activePrd.scenarios.whenToUse }}</p>
       <p><b>禁区：</b>{{ activePrd.scenarios.whenForbidden }}</p>
       <p>

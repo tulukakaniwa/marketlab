@@ -210,6 +210,13 @@ function pct(v) {
       <p>{{ decisionImpact }}</p>
     </section>
 
+    <section v-if="stage.rationale" class="fdc-block fdc-rationale">
+      <h4>背景 · 设计意图 · 市场反思</h4>
+      <p><b>使用背景</b>{{ stage.rationale.background }}</p>
+      <p><b>设计意图</b>{{ stage.rationale.designIntent }}</p>
+      <p><b>思考反思</b>{{ stage.rationale.reflection }}</p>
+    </section>
+
     <section class="fdc-block">
       <h4>输入 / 输出</h4>
       <dl>
