@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>MathFin v2.1 — Market Lab Strict Mathematical Finance Journal Edition</title>
+    <title>Market Lab 数理推导与形式化证明报告（Formal Mathematical Proofs）</title>
     <style>
       :root {
         --paper-bg: #fdfdfb;
@@ -603,28 +603,28 @@
 
     <nav class="screen-toolbar" aria-label="Preprint Reader Controls">
       <div class="toolbar-left">
-        <span class="arxiv-badge">MathFin · v2.1</span>
-        <span><strong>Market Lab</strong> · 严谨数理金融学术版 (Mathematical Finance / SIAM Monograph)</span>
+        <span class="arxiv-badge">Market Lab · Formal Proofs</span>
+        <span>Market Lab 数理推导与形式化证明报告（Formal Mathematical Proofs）</span>
       </div>
       <div class="toolbar-controls">
         <label class="toolbar-btn" for="density-standard">标准排版</label>
-        <label class="toolbar-btn" for="density-compact">紧凑双栏感</label>
-        <a class="toolbar-btn edition-switch-btn" href="/paper/index.html" title="切换至实战冷幽默预印本版">
-          切换：实战冷幽默版 [Witty] ⇄
+        <label class="toolbar-btn" for="density-compact">紧凑排版</label>
+        <a class="toolbar-btn edition-switch-btn" href="/paper/index.html" title="切换至工程推导版">
+          切换至：工程推导版 →
         </a>
-        <a class="toolbar-btn" href="/" target="_top">返回工作台</a>
-        <span class="print-hint">按 <kbd>Cmd/Ctrl + P</kbd> 导出学术 PDF</span>
+        <a class="toolbar-btn" href="/" target="_top">← 返回工作台</a>
+        <span class="print-hint">按 <kbd>Cmd/Ctrl + P</kbd> 导出 PDF</span>
       </div>
     </nav>
 
     <article class="paper-sheet">
       <div class="arxiv-stamp" aria-hidden="true">
-        MathFin / SIAM Monograph · arXiv:2611.0XFFv2.1 [q-fin.MF] 30 Nov 2026
+        Market Lab Quantitative Research · Formal Proofs Technical Report (v2.1)
       </div>
 
       <header class="preprint-topline">
-        <span>MATHEMATICAL FINANCE / SIAM J. FINANCIAL MATH MONOGRAPH</span>
-        <span>arXiv:2611.0XFFv2.1 [q-fin.MF · q-fin.TR · q-fin.PM]</span>
+        <span>MARKET LAB QUANTITATIVE RESEARCH — FORMAL PROOFS TECHNICAL REPORT</span>
+        <span>Market Lab 数理推导与形式化证明报告（Formal Mathematical Proofs）</span>
       </header>
 
       <h1 class="paper-title">
@@ -639,10 +639,9 @@
 
       <div class="authors-block">
         <div class="author-name">Market Lab Quantitative Research</div>
-        <div class="affil">Static Prefix-Causal Financial Engineering Architecture · https://www.0xff.tools/</div>
+        <div class="affil">Market Lab 数理推导与形式化证明报告（Formal Mathematical Proofs）</div>
         <div class="meta-classifications">
-          MSC 2020: 91G10, 91G20, 60G40, 62M10, 65L12, 90C20 · JEL: C61, G11, G12, G13 · Edition I (v2.1 Complete
-          Proofs)
+          Technical Report v2.1 · Prefix-Causal State, Concentrated Liquidity, Barrier Stopping &amp; Conic Execution
         </div>
       </div>
 
@@ -653,7 +652,7 @@
             <p>
               本文在前缀因果过滤概率空间
               <span class="math">(Ω, &#x2131;, (&#x2131;<sub>t</sub>)<sub>t≥0</sub>, ℙ)</span>
-              上建立 Market Lab v2.1 的四层认识论契约与无删节完整证明体系：(1) 导出成交量加权指数记忆锚点与 Kish
+              上建立 Market Lab v2.1 的四层认识论契约与形式化证明体系：(1) 导出成交量加权指数记忆锚点与 Kish
               <span class="math">N<sub>eff</sub>(t)</span> 的精确左截断商摄动界、指数衰减 West–Welford
               交叉项相消恒等式，并基于 Girsanov 漂移独立桥与高斯二次型迹
               <span class="math">s<sub>2</sub> − 2s<sub>3</sub> + s<sub>2</sub><sup>2</sup></span>
@@ -677,7 +676,7 @@
           <div class="abstract-col">
             <h3>Abstract (English Summary)</h3>
             <p>
-              We establish the v2.1 formal mathematical finance monograph of Market Lab on a prefix-causal filtered
+              We present the v2.1 formal mathematical proofs technical report for Market Lab on a prefix-causal filtered
               space
               <span class="math">(Ω, &#x2131;, (&#x2131;<sub>t</sub>)<sub>t≥0</sub>, ℙ)</span> under a strict four-tier
               epistemological stratification. First, we prove finite-window left-truncation bounds for turnover-EWMA
@@ -774,7 +773,7 @@
             <tr>
               <td><strong>Tier II</strong></td>
               <td><code>Definition</code><br />结构化算子定义</td>
-              <td>良定（well-posed）、全域无奇点的映射构造与状态空间几何规范，不依赖近似截断</td>
+              <td>正半轴良定（globally well-defined on (0, ∞)）的映射构造与状态空间几何规范，不依赖有理截断</td>
               <td>
                 Kish <span class="math">N<sub>eff</sub></span
                 >、指数半群 <span class="math">r<sub>T</sub> = e<sup>4ω</sup>z</span>、双物理账本现金流分解算子
@@ -782,7 +781,7 @@
             </tr>
             <tr>
               <td><strong>Tier III</strong></td>
-              <td><code>Theorem / Lemma / Proposition</code><br />定理与无删节完整证明</td>
+              <td><code>Theorem / Lemma / Proposition</code><br />定理与形式化证明</td>
               <td>在 Tier I–II 前提下 100% 演绎成立的解析恒等式、最优性充要条件与截断误差上界</td>
               <td>
                 定理 2.2–2.4、定理 3.3–3.4、定理 4.2 &amp; 4.4、定理 5.2、定理 6.3（数值残差
@@ -1482,7 +1481,7 @@
 
       <!-- SECTION 3 -->
       <h2 class="sec-heading" id="sec-3">
-        <span class="sec-num">3.</span>全域无奇点指数 <code>GetDelta</code>、现金备兑斜率对偶 vs. Möbius 计价物对合与
+        <span class="sec-num">3.</span>指数型 <code>GetDelta</code>、现金备兑斜率对偶 vs. Möbius 计价物对合与
         Meyer–Itô–Tanaka 死区流血 (Exponential Corridors, Möbius Involution &amp; Exact Convexity Bleed)
       </h2>
 
@@ -1495,7 +1494,7 @@
           >1 − d</span
         >）”与“计价物倒数变换
         <span class="math">&#x1D4A5;(P) = P<sub>0</sub><sup>2</sup>/P</span> 下的走廊几何对合”。本节在
-        <code>exponentialDeltaBands.js</code> 与 <code>exactConvexityBleed.js</code> 中彻底厘清二者边界并给出完整证明。
+        <code>exponentialDeltaBands.js</code> 与 <code>exactConvexityBleed.js</code> 中区分二者边界并给出完整证明。
       </p>
 
       <div class="def-box">
@@ -1575,7 +1574,7 @@
       </div>
 
       <div class="thm-box">
-        <div class="thm-title">引理 3.2（无奇点指数半群 <code>GetDelta</code> 与全局光滑逆双射 / Lemma 3.2）</div>
+        <div class="thm-title">引理 3.2（正半轴良定指数半群 <code>GetDelta</code> 与光滑逆双射 / Lemma 3.2）</div>
         给定年化 K 线数 <span class="math">N<sub>bars/year</sub> &gt; 0</span>、预测跨度
         <span class="math">H<sub>bars</sub> &gt; 0</span>、年化波动率
         <span class="math">σ<sub>YZ</sub> &gt; 0</span> 及底垫因子
@@ -1599,7 +1598,7 @@
         >。则： <br />(i) 映射 <span class="math">ω ↦ r<sub>T</sub>(ω)</span> 是
         <span class="math">(0, +∞) → (z, +∞)</span> 上的严格递增 <span class="math">C<sup>∞</sup></span> 微分同胚，一阶
         Taylor 展开 <span class="math">z(1 + 4ω + 8ω<sup>2</sup> + &#x1D4AA;(ω<sup>3</sup>))</span> 与 Padé
-        分子分母在低波区二阶相切，但在 <span class="math">ω ≥ 1/2</span> 全域无极点； <br />(ii) 任意观测走廊
+        分子分母在低波区二阶相切，且在正半轴 <span class="math">(0, +∞)</span> 上良定无极点； <br />(ii) 任意观测走廊
         <span class="math">0 &lt; P<sub>L</sub> &lt; P<sub>U</sub></span
         >（满足
         <span class="math"
@@ -3241,7 +3240,7 @@
         <span class="math"><span class="rm">Var</span>(r<sub>m</sub> ∣ 𝒞)</span
         >，导致当市场发生一致性暴跌（如所有尾部样本均在
         <span class="math">−12%</span>
-        附近、条件内部离散度极小）时因子方差荒谬坍缩为零，或误以为对固定特质方差做加法秩一更新会增大对角精度。本节在双账本引擎与
+        附近、条件内部离散度极小）时因子方差退化趋近于零，或误以为对固定特质方差做加法秩一更新会增大对角精度。本节在双账本引擎与
         <code>portfolioRotationEngine.js</code
         >（<code>solveTailAwareWoodburyPrecision</code>）中给出严格物理分离与矩阵分析证明。
       </p>
@@ -3611,7 +3610,7 @@
       </h2>
 
       <p>
-        在衍生品协议与量化工程中，若把纯统计滤波器（如波动率估计器、偏误修正回归器）硬套上虚拟“现金流对手盘”，会造成会计守恒范畴错误；反之，若在双边做市、集中流动性或停时挂单中忽视真实对手盘，交易者便往往沦为未计价凸性风险的隐性买单方。为此，<code
+        在衍生品协议与量化工程中，若把纯统计滤波器（如波动率估计器、偏误修正回归器）套用虚拟“现金流对手盘”，会造成会计守恒范畴混淆；反之，若在双边做市、集中流动性或停时挂单中忽视真实对手盘，交易者便容易成为未计价凸性风险的被动承担方。为此，<code
           >formulaPrdCatalog.js</code
         >
         将全站八大核心算子严格划分为两类不混同的数学对偶结构。
@@ -3650,7 +3649,7 @@
         <span class="math">Z<sub>m</sub>(x, y; π) = ς<sub>m</sub>(π) Z<sub>m,0</sub>(x, y)</span> 均为严格对合（<span
           class="math"
           >ς<sub>m</sub>(π<sub>−</sub>) = −ς<sub>m</sub>(π<sub>+</sub>)</span
-        >），实时驱动工作台归因符号与 WebGL 3D 曲面共轭翻转。
+        >），实时驱动工作台归因符号与三维公式视图曲面共轭翻转。
       </div>
 
       <div class="proof-box">
@@ -3753,7 +3752,7 @@
               <td><code>orthogonal-mean-reversion</code></td>
               <td><strong>Class II</strong> (统计原对偶)</td>
               <td>正交偏误修正回归方</td>
-              <td>锚坍塌顺势动量猎手</td>
+              <td>锚坍塌顺势动量交易方</td>
               <td><code>mr-trader</code> (+1), <code>trend-predator</code> (−1)</td>
             </tr>
             <tr>
@@ -3855,8 +3854,8 @@
         <figcaption>
           <strong>图 3（定理 7.2 两类对偶范畴解耦）：</strong>(a) Class I
           交易与清算算子满足逐路径双边现金流零和守恒（摩擦外零泄漏）；(b) Class II
-          统计状态与精度矩阵估计器不虚构对手盘转账，而是通过 Wald/Sion 原对偶极小极大鞍点实现风险决策视角与 WebGL 3D
-          势能曲面的精确共轭反号。
+          统计状态与精度矩阵估计器不虚构对手盘转账，而是通过 Wald/Sion
+          原对偶极小极大鞍点实现风险决策视角与三维公式视图曲面的共轭反号。
         </figcaption>
       </figure>
 
@@ -3870,7 +3869,7 @@
         本文全部定理与代数不变量均在纯静态、零外部依赖的领域核心层
         <code>src/domain/</code> 中逐式落地，并由确定性证明测试套件
         <code>v21ExactProofsVerification.test.js</code>、<code>v2FirstPrinciplesInvariants.test.js</code>
-        以及仓库八大自动化发布门禁全量守护：
+        以及仓库八项自动化工程门禁验证：
       </p>
 
       <div class="table-wrap">

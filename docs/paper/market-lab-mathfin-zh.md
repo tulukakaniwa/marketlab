@@ -1,8 +1,8 @@
 # 时间平移不变市场态、Möbius 集中流动性走廊与强马尔可夫停时下的圆锥最优挂单
 
-> **Edition I · Strict Mathematical Finance Journal Monograph**  
-> **版本标识**: `Mathematical Finance / SIAM J. Financial Math Monograph · arXiv:2611.0XFFv2.1 [q-fin.MF · q-fin.TR · q-fin.PM]`  
-> **配套文件**: [English Formal LaTeX Manuscript (`market-lab-mathfin.tex`)](./market-lab-mathfin.tex) · [共享文献库 (`references.bib`)](./references.bib) · [离线双栏可打印 HTML (`/paper/mathfin.html`)](../../public/paper/mathfin.html) · [Edition II · 实战冷幽默版 (`market-lab-arxiv-zh.md`)](./market-lab-arxiv-zh.md)
+> **Market Lab Quantitative Research — Formal Proofs Technical Report**  
+> **报告定位**: Market Lab 数理推导与形式化证明报告（Formal Mathematical Proofs）  
+> **配套文件**: [English Formal LaTeX Report (`market-lab-mathfin.tex`)](./market-lab-mathfin.tex) · [共享文献库 (`references.bib`)](./references.bib) · [双栏可打印版 (`/paper/mathfin.html`)](../../public/paper/mathfin.html) · [工程推导版 (`market-lab-arxiv-zh.md`)](./market-lab-arxiv-zh.md)
 
 ---
 
@@ -16,7 +16,7 @@
 
 ## 1. 认识论四层契约与基本公理 (Epistemological Stratification & Standing Axioms)
 
-为杜绝量化金融文献中将经验启发式系数伪装成先验数学定理的范畴谬误，本专论对 `src/domain/` 全部算子强制执行**认识论四层契约（Epistemological Four-Tier Contract）**：
+为避免量化建模中将经验启发式系数与先验数学定理混同，本报告对 `src/domain/` 全部算子执行**认识论四层契约（Epistemological Four-Tier Contract）**：
 
 1. **第 I 层 · 公理与随机基假设（Axiom / Standing Assumption）**：完备过滤概率空间 $(\Omega, \mathcal{F}, (\mathcal{F}_t)_{t \ge 0}, \mathbb{P})$、正价格右连左极（càdlàg）半鞅假设、局部无套利及前缀因果非前瞻可测性。
 2. **第 II 层 · 精确领域算子定义（Definition）**：`src/domain/` 中零外部状态、零 I/O 的确定性数学映射，且严格隔离 `markPrice`、`entryPrice`、`costAnchor`、`strikePrice` 与 `startPrice` 五类价格语义。
@@ -159,11 +159,11 @@ $$V(P; C, r) = \begin{cases} P, & P \le C/r, \\[4pt] \dfrac{2\sqrt{PCr} - P - C}
 $$V(P; C, r) = \frac{\sqrt{Cr}}{r - 1}\left[\left(\frac{1}{\sqrt{P}} - \frac{1}{\sqrt{Cr}}\right)P + \left(\sqrt{P} - \sqrt{\frac{C}{r}}\right)\right] = \frac{\sqrt{Cr}}{r - 1}\left(2\sqrt{P} - \frac{P}{\sqrt{Cr}} - \sqrt{\frac{C}{r}}\right) = \frac{2\sqrt{PCr} - P - C}{r - 1}.$$
 当 $P \ge Cr$ 时 $x(Cr) = 0$，$V(P) = y(Cr) = \frac{2Cr - Cr - C}{r - 1} = C$；对 $P$ 逐项求一阶、二阶导数即得 $V'$ 与 $V''$。$\square$
 
-### 引理 3.2（ATM 跨式期权 $2\pi$ 时间标度与全域无奇点逆算子）
+### 引理 3.2（ATM 跨式期权 $2\pi$ 时间标度与正半轴良定逆算子）
 
 在平值（ATM）无漂移扩散极限下，跨式组合标准价值为 $S_{\text{ATM}}(P_0, \sigma, T) = \frac{2}{\sqrt{2\pi}} P_0 \sigma\sqrt{T}$；匹配中心对称（$d = 1/2, C = P_0, z = 1$）集中流动性的本征波动率标度即确定典范角度时间 $\tau = \frac{T}{2\pi} = \frac{H_{\text{bars}}}{2\pi N_{\text{bars/year}}}$、无量纲相位 $\omega = \sigma\sqrt{\tau} \in (0, \infty)$ 与指数半群走廊比 $r_T = e^{4\omega} z > z \ge 1$（`exponentialDeltaBands.js`；旧版有理逼近 $r_{\text{Padé}}(\omega) = \big(\frac{1+\omega}{1-\omega}\big)^2 z$ 满足 $\ln\frac{r_{\text{Padé}}}{r_T} = \frac{4}{3}\omega^3 + \mathcal{O}(\omega^5)$ 但在 $\omega = 1$ 处发散，故 `mode: 'pade-legacy'` 严格仅限 `verify:pine`）。对任意满足 $0 < P_L \le P_0 \le P_U$ 且 $r := \sqrt{P_U/P_L} > z$ 的价格带，全局闭式逆算子 `invertExponentialDeltaBand`
 $$C_{\text{imp}} = \sqrt{P_L P_U}, \qquad \omega_{\text{imp}} = \frac{1}{4}\ln\!\left(\frac{r}{z}\right), \qquad \sigma_{\text{imp}} = \frac{\ln(r/z)}{4\sqrt{\tau}}, \qquad d_{\text{imp}} = \frac{\sqrt{P_U/P_0} - 1}{r - 1} \in [0, 1]$$
-在一切 $\omega \in (0, \infty)$（含 $\omega \ge 1$ 极端高波区）上构成 $C^\infty$ 严格双射且永不退化为空值。
+在正半轴 $\omega \in (0, \infty)$（含 $\omega \ge 1$ 高波区）上良定并构成 $C^\infty$ 严格双射。
 
 **证明**：由 $P_L = C/r_T$ 与 $P_U = C r_T$ 相乘、相除并开方得 $C = \sqrt{P_L P_U}$ 与 $r_T = \sqrt{P_U/P_L} = r > z$。因 $\omega \mapsto e^{4\omega}z$ 是 $(0,\infty) \to (z, \infty)$ 的光滑严格递增满射，取对数唯一反解 $\omega_{\text{imp}} = \frac{1}{4}\ln(r/z) > 0$；再由 $V'(P_0; C, r) = \frac{\sqrt{Cr/P_0}-1}{r-1} = \frac{\sqrt{P_U/P_0}-1}{r-1} = d$ 及 $P_0 \in [P_L, P_U] \implies \sqrt{P_U/P_0} \in [1, r]$，唯一还原 $d_{\text{imp}} \in [0, 1]$。$\square$
 
@@ -468,7 +468,7 @@ _本构校准边界声明_：组合轮动对话框中叠加的启发式截面重
 
 ## 7. 第 I 类双边零和现金流守恒 vs. 第 II 类统计估计器原对偶视角 (`formulaPrdCatalog.js`)
 
-v2.1 彻底修正将统计滤波算子强行塞入现金流零和等式的范畴混淆，在 `formulaPrdCatalog.js` 中将全部 8 个核心算子严格划分为两类正交认识论结构，同时统一驱动主工作台提示与 `?view=formula-studio` WebGL 三维曲面极性场 $Z_m(P, t; \pi) = \varsigma_m(\pi)\cdot Z_{m,0}(P, t)$（$\varsigma_m(\pi) \in \{+1, -1, 0\}$）：
+v2.1 修正将统计滤波算子归入现金流零和等式的范畴混淆，在 `formulaPrdCatalog.js` 中将全部 8 个核心算子划分为两类正交认识论结构，同时统一驱动主工作台提示与 `?view=formula-studio` 三维公式视图曲面极性场 $Z_m(P, t; \pi) = \varsigma_m(\pi)\cdot Z_{m,0}(P, t)$（$\varsigma_m(\pi) \in \{+1, -1, 0\}$）：
 
 1. **第 I 类 · 双边现金流结算守恒算子（Class I: Bilateral Cashflow Conservation Operators，共 5 项）**：主体 $\mathcal{S}_m$ 与真实市场交易对手盘 $\mathcal{O}_m$ 在同一条价格实现轨道 $\omega \in \Omega$ 上发生直接财富转移，扣除显式协议与执行摩擦 $\mathrm{Friction}_m(\omega) \ge 0$（手续费、滑点、链上 Gas）后满足逐轨道双边结算守恒：
    $$\Phi_m(\omega; \pi_{\mathcal{S}}) + \Phi_m(\omega; \pi_{\mathcal{O}}) = -\mathrm{Friction}_m(\omega) \le 0, \qquad \lim_{\mathrm{Friction}_m \to 0^+} \Big[\Phi_m(\omega; \pi_{\mathcal{S}}) + \Phi_m(\omega; \pi_{\mathcal{O}})\Big] = 0.$$
@@ -488,13 +488,13 @@ v2.1 彻底修正将统计滤波算子强行塞入现金流零和等式的范畴
 
 ---
 
-## 8. 机械形式化验证溯源与八大工程门禁 (Mechanical Verification & Release Gates)
+## 8. 自动化验证溯源与工程门禁 (Automated Verification & Release Gates)
 
-本文第 2–7 节的全部定理、引理、反例与机器精度界均与 `src/domain/` 生产实现一一绑定，并通过确定性自动化验证套件与八大工程门禁闭环：
+本文第 2–7 节的全部定理、引理、反例与机器精度界均与 `src/domain/` 生产实现一一绑定，并通过确定性自动化验证套件与八项工程门禁闭环：
 
 1. **v2.1 精确证明对拍测试集（`tests/v21ExactProofsVerification.test.js` 联合 `tests/v2FirstPrinciplesInvariants.test.js`）**：
    - **定理 2.2–2.4 对拍**：验证全历史 $3{,}000+$ 根与截断 $500$ 根 K 线的 `costAnchor` / $N_{\text{eff}}$ 显式商界（相对误差 $< 10^{-6}$）；验证 West–Welford 递推与离线精确加权方差残差 $< 10^{-14}$ 及 Kish 可靠性无偏性；验证 `optimalWeightedYzK` 在等权下精确退化为 `kishWeight` 且与异质成交量权重解耦；
-   - **定理 3.3–3.4 对拍**：在 $\omega \ge 1$ 极端高波域验证 `invertExponentialDeltaBand` 全域可逆闭合（$< 10^{-12}$）；验证 `mobiusReciprocalDelta` 对合性 $\mathcal{I}_{r_T}(\mathcal{I}_{r_T}(d)) = d$、不动点 $\frac{1}{\sqrt{r_T}+1}$ 及显式反例 $P_0 = 100, r_T = 2, d = 0.3 \implies \mathcal{I}_2(0.3) = 7/13 \neq 0.7$；验证 $V \in C^1(\mathbb{R}_{>0})$ 端点导数连续、Bregman 非负性及两步消去 Laplace 连分式 `gaussianDeadbandAttenuation` 在大 $\eta$ 尾部相对误差 $< 10^{-14}$；
+   - **定理 3.3–3.4 对拍**：在 $\omega \ge 1$ 高波区间验证 `invertExponentialDeltaBand` 正半轴可逆闭合（$< 10^{-12}$）；验证 `mobiusReciprocalDelta` 对合性 $\mathcal{I}_{r_T}(\mathcal{I}_{r_T}(d)) = d$、不动点 $\frac{1}{\sqrt{r_T}+1}$ 及显式反例 $P_0 = 100, r_T = 2, d = 0.3 \implies \mathcal{I}_2(0.3) = 7/13 \neq 0.7$；验证 $V \in C^1(\mathbb{R}_{>0})$ 端点导数连续、Bregman 非负性及两步消去 Laplace 连分式 `gaussianDeadbandAttenuation` 在大 $\eta$ 尾部相对误差 $< 10^{-14}$；
    - **引理 4.1 与定理 4.2, 4.4 对拍**：验证 OLS 残差投影恒等式 $\hat{\rho}_x = 1 - (\hat{\kappa}_P + \hat{\kappa}_A)$、Stambaugh–Kendall 静态锚退化与无噪路径零偏性；验证对数网格 Bernoulli 指数流 OU 求解器在任意 $G \ge 2$ 下对对数鞅（$\mu_A = 0$）、原价鞅（$\mu_A = -\frac{1}{2}\sigma_{\text{bar}}^2$）及倒数镜像 $\mathcal{J}(P) = P_0^2 / P$ 均达到 $< 10^{-14}$ 机器精度精确；
    - **引理 5.1、定理 5.2 与定理 6.3–命题 6.4 对拍**：验证 $(2d+1)$ 状态离散协方差最小特征值 $\ge -10^{-15}$、圆锥夏普 KKT 互补松弛残差 $< 10^{-13}$ 与负边际档位严格 $w_j^* = 0$；验证两体制混合样本精确匹配全方差公式 $F^{\text{tail}}_{\text{exact}} = \mathbb{E}[r_m^2\mid\mathcal{C}] - \alpha\mathbb{E}[r_m\mid\mathcal{C}]^2$、Woodbury 求逆精度 $< 10^{-13}$ 及高共线性克隆负非对角交叉精度惩罚 $(\Sigma^{-1})_{ij} < 0$。
 2. **八项核心发布门禁（8 Release Gates）**：
@@ -505,7 +505,7 @@ v2.1 彻底修正将统计滤波算子强行塞入现金流零和等式的范畴
    5. `pnpm test`：运行含 `v21ExactProofsVerification.test.js` 在内的全量确定性单元与不变量测试；
    6. `pnpm run verify:pine`：在隔离的 `adaptive-prefix` 与 `pade-legacy` 历史兼容模式下维持 **30/30** Pine Script 跨语言相对误差 $< 10^{-10}$ 对拍；
    7. `pnpm run audit:formulas`：审计全部核心算子数值一致性、视角极性与全链路接线；
-   8. `pnpm run build`：生成包含主工作台、`/paper/mathfin.html`、`/paper/index.html`、`/recommended-pool/index.html` 与懒加载 `vendor-three` 3D 实验室的纯静态发布包 `dist/`。
+   8. `pnpm run build`：生成包含主工作台、`/paper/mathfin.html`、`/paper/index.html`、`/recommended-pool/index.html` 与懒加载 `vendor-three` 三维公式视图的纯静态发布包 `dist/`。
 
 ---
 

@@ -51,7 +51,7 @@ export const formulaCoreStages = [
     id: 'delta-band',
     layer: '波动',
     label: 'GetDelta 指数带',
-    role: '全域无奇点精确指数律 GetDelta + 精确 Bregman 跳跃差分流血 ΔV_exact',
+    role: '指数型 GetDelta 价格带与 Bregman 有限差分损耗 ΔV_exact',
     inputs: [
       '入场价 P',
       '公式周期 horizonBars（交易会话）',

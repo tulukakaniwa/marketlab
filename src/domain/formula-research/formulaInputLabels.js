@@ -146,7 +146,7 @@ const BLOCK_REASON_LABELS = Object.freeze({
   'delta-band-model-domain': '指数 GetDelta 输入参数不满足正定条件（需 P > 0、σ_YZ > 0、H > 0）',
   'delta-band-inputs-unavailable': '指数 GetDelta 所需输入尚未齐备',
   'non-positive-adjusted-kappa-p': '正交回归 Stambaugh–Kendall 二元修正后价格主动回归率 κ_{P,adj} ≤ 0，无有效均值回归',
-  'anchor-collapse-with-non-positive-kappa-p': '成本锚与价格同向坍塌且 κ_{P,adj} ≤ 0，拒绝慢熊伪回归幻觉',
+  'anchor-collapse-with-non-positive-kappa-p': '成本锚与价格同向移动且 κ_{P,adj} ≤ 0，不满足均值回归条件',
   'anchor-drift-dominates-reversion': '锚点顺向漂移强度压过价格主动回归拉力，均值回归不成立',
   'insignificant-kappa-p-tstat': '价格主动回归率 κ_P 的 t 统计量未达到显著性门禁',
   'oscillating-overcorrection': '正交回归呈现过度振荡（κ_P ≥ 1），非单调衰减',

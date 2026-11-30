@@ -272,15 +272,15 @@ describe('Vela research view', () => {
     mocks.lab = createLabState(rows, {
       chartStrategyCatalog: [
         { id: 'off', scope: 'all', shortLabel: '关闭', role: 'off' },
-        { id: 'lp-carry-hybrid', scope: 'daily', shortLabel: 'LP收租+趋势', role: 'daily' },
-        { id: 'intraday-pin-sniper', scope: 'intraday', shortLabel: '插针狙击', role: 'intraday' },
+        { id: 'lp-carry-hybrid', scope: 'daily', shortLabel: 'LP做市+趋势', role: 'daily' },
+        { id: 'intraday-pin-sniper', scope: 'intraday', shortLabel: '偏离承接', role: 'intraday' },
       ],
       intradayHudTelemetry: { interval: '1d' },
     })
     const wrapper = mount(VelaChart, { global: { stubs } })
     await flushPromises()
-    expect(wrapper.text()).toContain('LP收租+趋势')
-    expect(wrapper.text()).not.toContain('插针狙击')
+    expect(wrapper.text()).toContain('LP做市+趋势')
+    expect(wrapper.text()).not.toContain('偏离承接')
 
     mocks.options.onMarketChange({ symbol: 'BTCUSDT', interval: '15m' })
     expect(mocks.lab.setInterval).toHaveBeenCalledWith('15m')

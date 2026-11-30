@@ -4,7 +4,7 @@
 
 - 纯静态 Market Lab：Vue 3、JavaScript、Vite、Pinia、`@luxalgo/vela`（`0.8.3`）、`Three.js`（`0.187.0`）、`HQChart`、pnpm。
 - 构建产物纯静态部署：`pnpm run build` 生成 `dist/`（含 `/paper/` 与 `/recommended-pool/` 静态子页）。
-- 主工作台保持紧凑、低噪；长篇数理推导与实证研究归档于 `docs/paper/` 及可打印双版本预印本（`/paper/mathfin.html` 与 `/paper/index.html`），真 WebGL 3D 物理实验室按需懒加载于 `?view=formula-studio`（独立 `vendor-three` chunk）。
+- 主工作台保持紧凑、低噪；数理推导与技术说明归档于 `docs/paper/` 及可打印双版本文档（`/paper/mathfin.html` 与 `/paper/index.html`），WebGL 三维公式视图按需懒加载于 `?view=formula-studio`（独立 `vendor-three` chunk）。
 
 ## 架构分层（DDD / MVVM / CQRS）
 
@@ -14,7 +14,7 @@
 - `src/components/`：紧凑工作台组件（`TopBar`、`VelaChart`、`ChartStrategyBar`、`LeftPanel`、`ComputeDrawer`、`PortfolioRotationDialog`）及按需懒加载 `formula-studio/`、`PaperPreprintPage.vue`；组件禁止直写业务公式、禁止用 `v-model` 直接篡改 Store 属性（`check:cqrs` 强制单向数据流）。
 - `src/styles/`、`src/data/`、`public/data/`、`public/paper/`：按界面域拆分的样式、构建期内联数据索引及静态预印本页面。
 
-## 核心数学公理（v2.1 精确算子与形式化证明体系，全链路零旧算法残留）
+## 核心算子与数学约束（v2.1）
 
 1. **左截断无关 $N_{\text{eff}}$ 市场状态与加权最小方差 Yang–Zhang 波动率**（`invariantMarketState.js`、`cost.js`、`yangZhangVolatility.js`）：
    - 全站默认采用成交量加权指数衰减记忆、West–Welford 在线方差递推与 Kish 有效样本量 $N_{\text{eff}}(t) = \frac{(\sum w_i)^2}{\sum w_i^2}$ 递推 `costAnchor` / `costLow` / `costHigh`（`turnover-ewma-invariant`），保证截断至近 `500` 根与全量 `3,000+` 根 K 线末端相对误差 $< 10^{-6}$。

@@ -62,7 +62,7 @@ describe('M4 Workbench Components', () => {
       props: { strategyId: 'off', catalog: CHART_STRATEGY_CATALOG, isIntraday: false },
     })
     expect(dailyWrapper.text()).toContain('结构低吸')
-    expect(dailyWrapper.text()).not.toContain('插针狙击')
+    expect(dailyWrapper.text()).not.toContain('偏离承接')
 
     const makeStrategy = (id, shortLabel, extraDiag = {}) => ({
       active: true,
@@ -74,9 +74,9 @@ describe('M4 Workbench Components', () => {
     })
 
     const hudTexts = [
-      makeStrategy('intraday-pin-sniper', '插针狙击', { rungs: [{ limitPrice: 60000, weight: 0.25 }] }),
+      makeStrategy('intraday-pin-sniper', '偏离承接', { rungs: [{ limitPrice: 60000, weight: 0.25 }] }),
       makeStrategy('session-squeeze-breakout', '时段压缩突破', { slotImpliedVolQuantile: 0.18, slotVolumeRatio: 1.9 }),
-      makeStrategy('intraday-lp-hybrid', '二阶收租+趋势', {
+      makeStrategy('intraday-lp-hybrid', '做市+趋势', {
         mode: 'lp-carry',
         netCarryPerBar: 0.0004,
         curvatureBleedPerBar: 0.0002,

@@ -66,9 +66,9 @@ export function buildV1VsV2ForkScene({ surface3d, surfaceMode = 'value', surface
   const hAxis = surface3d.horizonAxis ?? []
   group.add(
     buildWorldAxesGroup({
-      xTitle: 'P (v1 Padé 奇点 vs v2 e^{4ω}z)',
-      yTitle: surfacePolarity < 0 ? 'v1 误差/爆炸惩罚' : 'v2 真理 vs v1 幻觉',
-      zTitle: 'H_bars (跨尺度)',
+      xTitle: 'P (Padé 有理近似 vs e^{4ω}z)',
+      yTitle: surfacePolarity < 0 ? '有理近似偏差' : '指数映射 vs Padé 偏差',
+      zTitle: 'H_bars (周期步数)',
       minPrice: v2Built.minP,
       maxPrice: v2Built.maxP,
       minH: hAxis[0],
@@ -77,7 +77,7 @@ export function buildV1VsV2ForkScene({ surface3d, surfaceMode = 'value', surface
   )
 
   const sp = createSpriteLabel(
-    `Padé爆炸格: ${diag.padeBlowupCells ?? 0}/${diag.totalCells ?? 0} · 归零梯队: ${diag.zeroedRungCount ?? 0}`,
+    `Padé发散格: ${diag.padeBlowupCells ?? 0}/${diag.totalCells ?? 0} · 归零档位: ${diag.zeroedRungCount ?? 0}`,
     { color: '#fda4af', scale: 0.4 },
   )
   if (sp) {

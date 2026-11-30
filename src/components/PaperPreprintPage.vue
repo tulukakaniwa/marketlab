@@ -8,15 +8,15 @@ const EDITIONS = {
     id: 'witty',
     src: '/paper/index.html',
     html: wittyHtml,
-    title: 'arXiv:2611.0XFFv2 [q-fin.TR] · 实战冷幽默版 [Witty]',
-    frameTitle: 'arXiv:2611.0XFFv2 — Market Lab Witty Practitioner Preprint',
+    title: 'Market Lab 技术报告 · 工程推导版',
+    frameTitle: 'Market Lab Technical Notes — Engineering Edition',
   },
   mathfin: {
     id: 'mathfin',
     src: '/paper/mathfin.html',
     html: mathfinHtml,
-    title: 'Mathematical Finance / SIAM v2.0 · 严谨数理金融版 [MathFin]',
-    frameTitle: 'Market Lab v2.0 — Formal Mathematical Finance Edition',
+    title: 'Market Lab 技术报告 · 数理证明版',
+    frameTitle: 'Market Lab Technical Notes — Formal Proofs Edition',
   },
 }
 
@@ -113,7 +113,7 @@ function printPaper() {
           :aria-pressed="edition === 'witty'"
           @click="setEdition('witty')"
         >
-          实战冷幽默版 [Witty]
+          工程推导版
         </button>
         <button
           type="button"
@@ -122,7 +122,7 @@ function printPaper() {
           :aria-pressed="edition === 'mathfin'"
           @click="setEdition('mathfin')"
         >
-          严谨数理金融版 [MathFin]
+          数理证明版
         </button>
       </div>
       <span class="paper-surface-title">{{ activeEdition.title }}</span>

@@ -14,17 +14,17 @@ export function makePerspective(id, label, polarity, pnlSign, liveEdge, exposure
 export const STRATEGY_PRD_ENTRIES = {
   'orthogonal-mean-reversion': {
     id: 'orthogonal-mean-reversion',
-    title: '正交漂移分解与伪回归拦截 (Stambaugh–Kendall κ_P)',
-    background: '揭穿 v1 移动锚跌下来迁就价格却伪造 0<ρ<1 的“慢熊伪回归”幻觉，区分价格主动修复与锚点坍塌。',
+    title: '正交漂移分解与伪回归过滤 (Stambaugh–Kendall κ_P)',
+    background: '拆分对数价格变动与成本锚漂移，过滤单边下跌中移动锚下移造成的表观回归偏差。',
     scenarios: {
       whenToUse:
-        '判别均值回归策略可交易性：仅当 Stambaugh–Kendall 二元修正后 κ_{P,adj} > 0、t 检验显著且无锚坍塌时放行。',
-      whenForbidden: 'anchorCollapseDetected 为真或 κ_{P,adj} <= 0 时严禁任何左侧接针或逆势加仓。',
+        '均值回归准入检验：仅在 Stambaugh–Kendall 偏误修正后 κ_{P,adj} > 0、t 统计量达标且无锚点同向漂移时启用。',
+      whenForbidden: 'anchorCollapseDetected 为真或 κ_{P,adj} <= 0 时停用逆势挂单。',
     },
     counterparties: {
-      subject: '均值回归做多/做空交易者',
-      object: '单边趋势推动方 (动量基金/强平瀑布)',
-      valueTransfer: '在真实平稳区间，回归者收割过度偏离流动性溢价；在锚坍塌趋势，逆势者沦为趋势方的退出流动性。',
+      subject: '均值回归方向决策视角',
+      object: '单边趋势延续风险视角',
+      valueTransfer: '平稳区间内价格向成本锚收敛；单边趋势中成本锚随价格同向移动，逆势头寸面临持续浮亏。',
     },
     eval(x) {
       const ready = x.kappaP !== null
@@ -35,24 +35,24 @@ export const STRATEGY_PRD_ENTRIES = {
         perspectives: [
           makePerspective(
             'mr-trader',
-            '正交回归交易视角',
+            '均值回归视角',
             validMr ? 'long-pin' : 'risk-neutral',
             validMr ? 1 : -1,
             x.kappaP,
             `κ_P=${x.kappaP !== null ? x.kappaP.toFixed(4) : '--'} · HL=${x.halfLifeBars?.toFixed(1) ?? '--'}`,
-            validMr ? '价格存在真实主动回归拉力，允许按有限分位推导周期' : '伪回归或锚点同向坍塌，严禁盲目抄底/摸顶',
+            validMr ? '价格回归项显著为正，可按分位推导参考恢复周期' : '未检出有效回归或成本锚同向移动，暂停左侧入场',
             1,
           ),
           makePerspective(
             'trend-predator',
-            '趋势猎杀逆向视角',
+            '顺势延续视角',
             'long-gamma',
             -1,
             x.kappaP !== null ? -x.kappaP : null,
-            `锚坍塌=${x.anchorCollapseDetected ? '是' : '否'}`,
+            `锚同向漂移=${x.anchorCollapseDetected ? '是' : '否'}`,
             x.anchorCollapseDetected
-              ? '锚追随价格坍塌，顺势追击胜率远高于左侧回归'
-              : '处于平稳回归区，追突破易遭反复打脸',
+              ? '成本锚随价格同向移动，顺势方向优于逆势回归'
+              : '处于均值回归区间，追涨杀跌易受双向磨损',
             -1,
           ),
         ],
@@ -61,17 +61,16 @@ export const STRATEGY_PRD_ENTRIES = {
   },
   'ou-barrier-passage': {
     id: 'ou-barrier-passage',
-    title: '对数坐标统一 OU 双吸收壁 Bernoulli 三对角穿越',
-    background:
-      '终结 v1 算术漂移与生成元分裂，在 y = ln P 常扩散坐标下以 Bernoulli 指数拟合同时精确求解 u(P) 与 m(P)。',
+    title: '对数坐标 OU 双吸收壁三对角求解',
+    background: '在均匀对数价格网格 y = ln P 上采用 Bernoulli 指数差分同步求解触壁概率 u(P) 与条件期望步数 m(P)。',
     scenarios: {
-      whenToUse: '多空双向止盈前于止损命中率 u(P) = P(τ_T < τ_S) 与条件预期持仓时长 m(P) 统一计算。',
-      whenForbidden: '区间边界排序违法或极低波动高 Péclet 病态溢出时触发求解器安全拒绝。',
+      whenToUse: '给定止损壁 S 与止盈壁 T 时，估计先触及目标壁的概率 u(P) 及预期持仓 K 线数 m(P)。',
+      whenForbidden: '边界顺序不合法或扩散项退化导致三对角条件数异常时返回不可用。',
     },
     counterparties: {
-      subject: '双壁路径依赖期权/限价策略持有人',
-      object: '吸收壁对手盘 (止盈流动性 / 止损强平盘口)',
-      valueTransfer: '止盈壁与止损壁构成零和概率守恒 u + (1-u) = 1，决定策略期望净收益边界。',
+      subject: '双边界限价持仓方',
+      object: '止盈与止损成交对手盘',
+      valueTransfer: '上壁与下壁命中概率满足 u + (1-u) = 1，决定扣费后的条件期望净值。',
     },
     eval(x) {
       const ready = x.uTargetProb !== null
@@ -82,32 +81,32 @@ export const STRATEGY_PRD_ENTRIES = {
         perspectives: [
           makePerspective(
             'long-dip-buyer',
-            '多头触底回升视角',
+            '多头触壁视角',
             'long-pin',
             1,
             winBias,
             `u(P)=${ready ? (x.uTargetProb * 100).toFixed(1) + '%' : '--'} · E[τ]=${x.expectedBars?.toFixed(1) ?? '--'}`,
-            '在 [Stop, Target] 走廊内评估真实先止盈后止损胜率',
+            '在 [Stop, Target] 区间内评估先触及止盈壁的概率',
             1,
           ),
           makePerspective(
             'short-top-seller',
-            '空头见顶回落视角',
+            '空头触壁视角',
             'short-squeeze',
             -1,
             winBias !== null ? -winBias : null,
             `1-u=${ready ? ((1 - x.uTargetProb) * 100).toFixed(1) + '%' : '--'}`,
-            '镜像切换边界方向，计算先跌破目标再触发上方止损的概率',
+            '按对数倒数对称关系评估空头先触及下方目标壁的概率',
             -1,
           ),
           makePerspective(
             'risk-liquidator',
-            '风控清算引擎视角',
+            '止损风控视角',
             'risk-neutral',
             0,
             ready ? -(1 - x.uTargetProb) : null,
             `触壁守恒 u+(1-u)=1`,
-            '监控止损壁吸收通量，防止高 Péclet 漂移下误判持仓周期',
+            '跟踪止损侧触壁概率与持仓步数预期',
             0,
           ),
         ],
@@ -116,17 +115,16 @@ export const STRATEGY_PRD_ENTRIES = {
   },
   'conditional-ladder-weights': {
     id: 'conditional-ladder-weights',
-    title: '路径条件期望最优挂单权重 (嵌套停时圆锥 KKT w*)',
-    background:
-      '废除写死 [0.25, 0.35, 0.40] 与伪对角配权，建立 (2d+1) 态嵌套成交正定协方差并精确求解圆锥二次规划 KKT。',
+    title: '路径条件期望最优挂单权重 (嵌套停时 KKT w*)',
+    background: '构造嵌套停时事件的 (2d+1) 状态协方差矩阵，求解非负约束二次规划分配各档限价单权重。',
     scenarios: {
-      whenToUse: '多空双向 √P 限价梯队配权：联合触档概率、OU 后验胜率与资金费率毒流惩罚自动归零负期望档位。',
-      whenForbidden: '全档边际期望 e_j <= 0 时强制阻断盲挂左侧单 (allBlocked=true)。',
+      whenToUse: '多空 √P 限价梯队配权：结合触档概率、触壁胜率与费率拥挤度折减，将负期望档位权重置零。',
+      whenForbidden: '全部档位边际期望 e_j <= 0 时不生成挂单 (allBlocked=true)。',
     },
     counterparties: {
-      subject: '被动限价挂单梯队提供方',
-      object: '急跌/急涨知情毒流市价单 (Toxic Order Flow)',
-      valueTransfer: '知情毒流专挑最深档位成交并打穿止损；条件最优权重通过自动归零深档切断逆向选择输血。',
+      subject: '被动限价挂单方',
+      object: '主动市价成交方 (Order Flow)',
+      valueTransfer: '急跌/急涨行情中深档更易成交且面临止损风险；将负期望深档置零可降低逆向选择损耗。',
     },
     eval(x) {
       const list = Array.isArray(x.rungs) ? x.rungs : []
@@ -146,22 +144,22 @@ export const STRATEGY_PRD_ENTRIES = {
         perspectives: [
           makePerspective(
             'conditional-maker',
-            '条件最优挂单视角',
+            '被动挂单视角',
             'long-pin',
             1,
             avgWeight,
             `有效档位=${activeCnt}/${list.length}`,
-            activeCnt === 0 ? '全档净期望 e_j <= 0，拒绝成为瀑布接盘流动性' : '仅向正边际期望档位分配风险预算权重',
+            activeCnt === 0 ? '各档净期望 e_j <= 0，暂停限价挂单' : '仅对正边际期望档位分配权重',
             1,
           ),
           makePerspective(
             'toxic-flow-attacker',
-            '毒流市价冲击视角',
+            '逆向成交风险视角',
             'long-gamma',
             -1,
             x.fundingRate !== null ? Math.abs(x.fundingRate) : null,
-            `费率拥挤度=${x.fundingRate !== null ? (x.fundingRate * 1e4).toFixed(2) + 'bps' : '--'}`,
-            '费率极端拥挤时深档最易被强平瀑布扫穿，需警惕逆向选择',
+            `费率偏离=${x.fundingRate !== null ? (x.fundingRate * 1e4).toFixed(2) + 'bps' : '--'}`,
+            '资金费率显著拥挤时深档逆向成交风险上升，宜收缩挂单深度',
             -1,
           ),
         ],
@@ -170,18 +168,17 @@ export const STRATEGY_PRD_ENTRIES = {
   },
   'dual-physical-ledger': {
     id: 'dual-physical-ledger',
-    title: '双物理账本 (CEX 永续做市 vs 链上 V3 对冲)',
-    background: '严禁在 Binance 等 CEX 永续合约上虚构链上 Uniswap 手续费，按真实物理结算规则彻底隔离两套账本。',
+    title: '双账本核算 (CEX 永续做市 vs 链上 V3 对冲)',
+    background: '区分中心化永续合约与链上集中流动性的真实费用结构，分别独立核算成本与利差。',
     scenarios: {
       whenToUse:
-        'cex-perp-mm 建模双边限价排队价差 + 8h 资金费率；onchain-v3-hedged 建模 V3 池费 - ΔV_exact - 对冲 Taker/Gas。',
-      whenForbidden: '严禁在 CEX 默认模式混入 poolFeeTier 或 lpFeeTier 虚构收益。',
+        'cex-perp-mm 核算排队点差、Maker 费率与 8h 资金费率；onchain-v3-hedged 核算池费、ΔV_exact 与对冲摩擦。',
+      whenForbidden: '不在中心化永续合约模拟中计入链上流动性池手续费。',
     },
     counterparties: {
-      subject: '双边做市/中性对冲策略账户',
-      object: '交易所永续资金费率对手方 / 链上套利聚合器',
-      valueTransfer:
-        'CEX 账本赚取被动点差与正向费率但承担排队逆向选择；链上账本赚池费但支付精确跳跃凸性与 Taker/Gas 成本。',
+      subject: '做市 / 中性对冲账户',
+      object: '永续合约资金费对手方 / 链上套利交易者',
+      valueTransfer: 'CEX 账户获取点差与资金费但承担逆向成交；链上账户获取池费但承担再平衡损耗与 Gas。',
     },
     eval(x) {
       const ready = x.netCarryPerBar !== null
@@ -191,22 +188,22 @@ export const STRATEGY_PRD_ENTRIES = {
         perspectives: [
           makePerspective(
             'cex-perp-mm',
-            'CEX 永续做市账本视角',
+            'CEX 永续做市视角',
             'short-gamma',
             x.netCarryPerBar >= 0 ? 1 : -1,
             x.netCarryPerBar,
-            `模式=${x.ledgerMode} · 净收益=${ready ? (x.netCarryPerBar * 1e4).toFixed(2) + 'bps/bar' : '--'}`,
-            '真实计提双边排队成交价差、Maker 费率、逆向选择与 8h 资金费率',
+            `模式=${x.ledgerMode} · 净值=${ready ? (x.netCarryPerBar * 1e4).toFixed(2) + 'bps/bar' : '--'}`,
+            '计入排队点差、Maker 费率、逆向选择折减与 8h 资金费率',
             1,
           ),
           makePerspective(
             'onchain-v3-hedged',
-            '链上 V3 对冲账本视角',
+            '链上 V3 对冲视角',
             'long-gamma',
             x.netCarryPerBar >= 0 ? -1 : 1,
             x.bleedPerBar !== null && x.netCarryPerBar !== null ? x.netCarryPerBar - x.bleedPerBar : x.netCarryPerBar,
-            `跳跃差分+Taker+Gas 显式扣减`,
-            '对比链上真实跳跃无常损失与 CEX 对冲摩擦后的净留存',
+            `扣减 ΔV_exact + Taker + Gas`,
+            '比较链上池费与跳跃再平衡损耗及对冲摩擦后的净留存',
             -1,
           ),
         ],
@@ -215,17 +212,16 @@ export const STRATEGY_PRD_ENTRIES = {
   },
   'tail-aware-woodbury': {
     id: 'tail-aware-woodbury',
-    title: '全方差混合分布下尾 Woodbury 精度矩阵',
-    background:
-      '由两状态混合全方差公式导出 F^tail_exact = E[r_m²|C] - α·E[r_m|C]²，在 >1σ_YZ 崩盘帧精确压缩高 β^- 克隆标的。',
+    title: '混合分布下尾 Woodbury 精度矩阵',
+    background: '按两状态混合分布全方差公式计算尾部因子方差 F^tail_exact，在下尾压力样本中下调高同向波动标的权重。',
     scenarios: {
-      whenToUse: '多资产截面组合轮动风控、识别高下尾共振克隆资产并保护真实低 β^- 负相关对冲标的。',
-      whenForbidden: '资产样本长度不足 minSamples 或全部标的方差退化为零时回退不可用状态。',
+      whenToUse: '多标的轮动组合的尾部共线性降权与低相关资产筛选。',
+      whenForbidden: '有效样本数低于 minSamples 或截面方差退化时返回不可用。',
     },
     counterparties: {
-      subject: '组合风险预算分配引擎',
-      object: '隐藏尾部高共振资产 (Crash-Resonant Beta)',
-      valueTransfer: '防止高 β^- 假分散标的窃取多槽位杠杆预算，将稀缺保证金保留给真实分散化或反向对冲仓位。',
+      subject: '组合权重分配视图',
+      object: '尾部压力情景审视视图',
+      valueTransfer: '下调下跌期高同向标的权重占比，避免多槽位集中暴露于同一尾部因子。',
     },
     eval(x) {
       const ready = x.wb?.status === 'ready' || x.crashFrameCount !== null
@@ -236,22 +232,22 @@ export const STRATEGY_PRD_ENTRIES = {
         perspectives: [
           makePerspective(
             'portfolio-allocator',
-            '组合分散化配置视角',
+            '组合配置视角',
             'risk-neutral',
             1,
             x.tailFactorShare !== null ? 1 - x.tailFactorShare : null,
             `压力帧=${x.crashFrameCount ?? '--'} · 降权标的=${penCnt}`,
-            '在保持 O(Mk²) 精确 Woodbury 可逆前提下压缩下尾共振仓位',
+            '通过 O(Mk²) Woodbury 精度矩阵更新压缩下尾同向暴露',
             1,
           ),
           makePerspective(
             'crash-stress-auditor',
-            '暴跌尾部压力测试视角',
+            '尾部压力检验视角',
             'short-squeeze',
             -1,
             x.tailFactorShare !== null ? -x.tailFactorShare : null,
-            `尾部因子方差占比=${x.tailFactorShare !== null ? (x.tailFactorShare * 100).toFixed(1) + '%' : '--'}`,
-            '聚焦 -1σ_YZ 崩盘帧，暴露平时零相关资产在危机中的同步跌穿风险',
+            `尾部因子占比=${x.tailFactorShare !== null ? (x.tailFactorShare * 100).toFixed(1) + '%' : '--'}`,
+            '检视超过 -1σ_YZ 下跌帧中的跨标的同步回撤比例',
             -1,
           ),
         ],

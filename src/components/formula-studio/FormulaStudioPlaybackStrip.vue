@@ -19,9 +19,9 @@ function fmtPct(v, digits = 1) {
 
 function modeText(lpMode, side) {
   const dir = side === 'sell' ? '空头' : '多头'
-  if (lpMode === 'lp-carry') return '双边做市收租'
+  if (lpMode === 'lp-carry') return '双边做市'
   if (lpMode === 'breakout-trend') return `压缩突破 (${dir})`
-  if (lpMode === 'pin-sniper') return `插针狙击 (${dir})`
+  if (lpMode === 'pin-sniper') return `偏离承接 (${dir})`
   return '观望等待'
 }
 </script>
